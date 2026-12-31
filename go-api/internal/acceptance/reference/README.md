@@ -26,3 +26,19 @@ Run `go test -race -v -count=1 -run '^TestReferenceAdmissions$' ./internal/accep
 For retained routes it uses an anonymous request with a synthetic ID, never following redirects. The check distinguishes built-in 404 and 405 responses from application errors. Every retained method and route pair must reach a handler. The check has no exceptions. An admission probe alone cannot establish correct authorization, successful responses or background processing. Those require the corresponding functional and integration tests.
 
 A wildcard handler, access denial or resource-specific 404 can pass this first check. Match counts are an upper bound. Review authenticated behavior, responses and effects separately. Any outstanding gaps block retirement.
+
+## Background execution
+
+`workers.tsv` is a reviewed cross-reference, maintained separately from the three generated snapshots. Its columns give the Celery task name, disposition, Go declaration and a related test. An exclusion instead names the exact locked policy ID. Run
+
+```sh
+go test -race -count=1 -v ./internal/acceptance -run '^Test(ReferenceInventory|WorkerReconciliation|SpaceOperationQueues)$'
+```
+
+The check joins all 141 task names and 55 schedules to their dispositions and verifies source and test declarations. Run the referenced packages for behavioral evidence. One test can exercise several related paths. These counts do not measure branch coverage or guarantee delivery in a live deployment.
+
+* 110 tasks run through Go workers, including 30 scheduled entries. Postgres row claims, Redis leases and periodic reconciliation replace Celery dispatch and acknowledgement. The three Cloud execution queues share the Go workflow worker pool. It claims by due time and run ID with `SKIP LOCKED`. Per-app concurrency and Cloud quota checks still run at admission. There is no dedicated executor capacity per plan. Lease recovery and polling intervals can differ, for example the log export scanner checks for work every second.
+* Two tasks use Go workers with the external KnowledgeFS executor. `TestSpaceOperationQueues` checks all 21 scheduled operations against the captured queue, expiry, operation and cadence. Operation readiness depends on the connected runtime, configuration and dependencies.
+* Three workflow history writers persist inline. Trace events are recorded in the originating process with separate export retries and durable Agent collection. The pre-cutover broker must still be drained.
+* Four registrations are drain-only. Two initial-source preview jobs and the draft-variable file deletion task have no live producer in the pinned release. Current previews use KnowledgeFS source jobs. App removal handles draft file cleanup. The legacy `process_trace_tasks` entry point discards obsolete payloads. Drain those deliveries on the original fleet before cutover.
+* The policy removes or defers 21 registrations and four schedules. No Go handler is expected for them.
