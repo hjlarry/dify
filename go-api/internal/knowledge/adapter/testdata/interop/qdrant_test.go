@@ -74,7 +74,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	} else {
 		text := "workflow knowledge"
-		if k.Backend == "clickzetta" || k.Backend == "couchbase" || k.Backend == "pgvector" || k.Backend == "opengauss" || k.Backend == "vastbase" || k.Backend == "hologres" || k.Backend == "matrixone" || k.Backend == "oceanbase" {
+		if k.Backend == "clickzetta" || k.Backend == "couchbase" || k.Backend == "pgvector" || k.Backend == "opengauss" || k.Backend == "vastbase" || k.Backend == "hologres" || k.Backend == "matrixone" || k.Backend == "oceanbase" || k.Backend == "iris" {
 			text = "Dify"
 		} // Use a shared term for engines with field-specific or all-term queries.
 		found, err = store.Search(ctx, k, domain.VectorQuery{Text: text, Limit: 2})

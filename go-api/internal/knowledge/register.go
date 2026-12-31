@@ -246,6 +246,13 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 			Metric: cmp.Or(os.Getenv("ALIBABACLOUD_MYSQL_DISTANCE_FUNCTION"), "cosine"), HNSWM: setting("ALIBABACLOUD_MYSQL_HNSW_M", 6), CAFile: os.Getenv("ALIBABACLOUD_MYSQL_CA_FILE"),
 		},
 		"oceanbase": ocean, "seekdb": ocean,
+		"iris": &adapter.IRIS{
+			Host: cmp.Or(os.Getenv("IRIS_HOST"), "localhost"), Port: setting("IRIS_SUPER_SERVER_PORT", 1972),
+			User: cmp.Or(os.Getenv("IRIS_USER"), "_SYSTEM"), Password: cmp.Or(os.Getenv("IRIS_PASSWORD"), "Dify@1234"),
+			Namespace: cmp.Or(os.Getenv("IRIS_DATABASE"), "USER"), Schema: cmp.Or(os.Getenv("IRIS_SCHEMA"), "dify"),
+			MinConnections: setting("IRIS_MIN_CONNECTION", 1), MaxConnections: setting("IRIS_MAX_CONNECTION", 3),
+			TextIndex: !strings.EqualFold(os.Getenv("IRIS_TEXT_INDEX"), "false"), Language: cmp.Or(os.Getenv("IRIS_TEXT_INDEX_LANGUAGE"), "en"),
+		},
 		"oracle": &adapter.Oracle{
 			User: cmp.Or(os.Getenv("ORACLE_USER"), "system"), Password: cmp.Or(os.Getenv("ORACLE_PASSWORD"), "oracle"),
 			DSN: cmp.Or(os.Getenv("ORACLE_DSN"), "oracle:1521/freepdb1"), ConfigDir: os.Getenv("ORACLE_CONFIG_DIR"),
