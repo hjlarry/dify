@@ -73,8 +73,10 @@ func (s *Service) title(ctx context.Context, c domain.Caller, id, message, query
 		query = string(chars[:300]) + "...[TRUNCATED]..." + string(chars[len(chars)-300:])
 	}
 	query = strings.ReplaceAll(query, "\n", " ")
+	prompt := titlePrompt + query + "\n"
+	start := time.Now()
 	result, err := provider.Complete(ctx, s.Workflows.Client, provider.LLMRequest{Model: model,
-		Messages: []provider.Object{{"role": "user", "content": titlePrompt + query + "\n"}}, Parameters: provider.Object{"max_tokens": 500, "temperature": 1}}, nil)
+		Messages: []provider.Object{{"role": "user", "content": prompt}}, Parameters: provider.Object{"max_tokens": 500, "temperature": 1}}, nil)
 	if err != nil {
 		return "", err
 	}
@@ -92,6 +94,7 @@ func (s *Service) title(ctx context.Context, c domain.Caller, id, message, query
 	if chars := []rune(name); len(chars) > 75 {
 		name = string(chars[:75]) + "..."
 	}
+	s.Store.Events.Title(ctx, messageScope(c), c.User, id, message, prompt, name, time.Since(start).Seconds())
 	return name, nil
 }
 

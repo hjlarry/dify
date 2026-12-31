@@ -262,6 +262,7 @@ func (a *classicAgent) invoke(ctx context.Context, v *domain.Thought, call *doma
 				}
 				v.Files = append(v.Files, ids...)
 			}
+			a.service.Store.Events.Tool(ctx, messageScope(a.g.Caller), a.g.Message, a.g.Trace, call.Name, call.Input, text, time.Since(start).Seconds())
 		}
 	}
 	call.Output = &text

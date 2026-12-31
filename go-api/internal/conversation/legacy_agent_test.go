@@ -87,9 +87,11 @@ func TestClassicAgentFunctions(t *testing.T) {
 		return true
 	})
 	h.classic("function_call")
+	checkActivity := h.activityQueue()
 	b := chatBody()
 	b["response_mode"] = "streaming"
 	events := h.stream(chatPath, b)
+	checkActivity(map[string]int{"dify.tool.execution": 2, "dify.message.run": 1})
 	raw, _ := json.Marshal(events)
 	var kinds []string
 	for _, e := range events {

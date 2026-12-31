@@ -18,6 +18,10 @@ type respond func(context.Context, *domain.DirectResult, usecase.Emit) error
 
 // Generate resolves the model before creating a message. Provider reads and
 // generation happen outside admission and finalization transactions.
+func messageScope(c domain.Caller) telemetry.Scope {
+	return telemetry.Scope{Tenant: c.Tenant, App: c.App}
+}
+
 func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.Emit) (usecase.Object, error) {
 	if r.Mode == "agent" {
 		return s.generateAgent(ctx, r, emit)
@@ -38,6 +42,9 @@ func (s *Service) Generate(ctx context.Context, r domain.Request, emit usecase.E
 		preset, err := rule.Input(ctx, g.Values, g.InputOrder, g.Query)
 		if err != nil {
 			return err
+		}
+		if rule.HasInput() {
+			s.Store.Events.Moderation(ctx, messageScope(g.Caller), g.Message, g.Trace, g.Query, preset)
 		}
 		if preset != "" {
 			out.Answer = preset
@@ -115,7 +122,7 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 	}
 	span.End(telemetry.Outcome{Status: status, Input: result.Usage.Prompt, Output: result.Usage.Completion, Total: result.Usage.Total})
 	if commitErr == nil && t.Mode != "agent" {
-		s.Store.Events.Message(finish, telemetry.Scope{Tenant: t.Tenant, App: t.App}, t.Message, t.Trace)
+		s.Store.Events.Message(finish, messageScope(t.Caller), t.Message, t.Trace)
 	}
 	if result.Launch != nil {
 		var saved map[string]any

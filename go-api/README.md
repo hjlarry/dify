@@ -196,10 +196,14 @@ record references unless content is explicitly enabled.
 
 Events enter Redis after the database commit. Delivery is best effort with a
 24-hour queue lifetime, one-hour event ID deduplication and periodic OTLP flush.
-Metrics include workspace and app IDs. Feedback text is excluded before queueing
-unless `ENTERPRISE_INCLUDE_CONTENT=true`; enabling content also allows sensitive
-data in structured logs. Large payloads use the shared `telemetry/` storage
-prefix. Set an object lifecycle beyond the queue lifetime to cover abandoned jobs.
+Message, title generation and legacy dataset retrieval metrics carry workspace
+and app IDs. As in 1.21.1, the IDs on tool, moderation and suggested question
+metrics are empty. The Worker still verifies ownership using the queued IDs.
+Feedback, preset answers and chat content are excluded before queueing unless
+`ENTERPRISE_INCLUDE_CONTENT=true`. Enabling content also allows sensitive data in
+structured logs. The tool event omits configured plugin parameters in both modes.
+Large payloads use the shared `telemetry/` storage prefix. Set an object lifecycle
+beyond the queue lifetime to cover abandoned jobs.
 
 ### Worker maintenance
 

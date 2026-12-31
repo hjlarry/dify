@@ -79,6 +79,8 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 			if err = s.Store.SavePreset(ctx, &t, e.Owner.Workflow); err != nil {
 				return domain.Turn{}, err
 			}
+			s.Store.Events.Moderation(ctx, messageScope(t.Caller), t.Message, t.Trace, t.Query, t.Preset)
+			s.Store.Events.Message(ctx, messageScope(t.Caller), t.Message, t.Trace)
 			return t, nil
 		}
 	}
@@ -86,6 +88,9 @@ func (s *Service) Chatflow(ctx context.Context, r domain.Request) (domain.Turn, 
 	a.Store = s.Workflows.Runs.WithMessage(func(ctx context.Context, q *sqlc.Queries) error { return repo.Begin(ctx, q, &t) })
 	if err = a.Schedule(ctx, e); err != nil {
 		return domain.Turn{}, err
+	}
+	if rule.HasInput() {
+		s.Store.Events.Moderation(ctx, messageScope(t.Caller), t.Message, t.Trace, t.Query, t.Preset)
 	}
 	return t, nil
 }

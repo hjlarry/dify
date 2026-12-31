@@ -66,6 +66,7 @@ func (s *Service) SuggestedQuestions(ctx context.Context, c domain.Caller, messa
 	if err != nil {
 		return nil, usecase.DirectFailure(err)
 	}
+	start := time.Now()
 	req := provider.LLMRequest{Model: model, Messages: []provider.Object{{"role": "user", "content": domain.SuggestionPrompt(history[skip:], settings.Config)}}}
 	cfg, _ := settings.Config["model"].(provider.Object)
 	key, _ := cfg["provider"].(string)
@@ -88,8 +89,10 @@ func (s *Service) SuggestedQuestions(ctx context.Context, c domain.Caller, messa
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	result, err := provider.Complete(ctx, client, req, nil)
-	if err != nil {
-		return empty, nil
+	questions := empty
+	if err == nil {
+		questions = domain.SuggestionList(result.Text)
 	}
-	return domain.SuggestionList(result.Text), nil
+	s.Store.Events.Suggestions(ctx, messageScope(c), message, questions, time.Since(start).Seconds())
+	return questions, nil
 }

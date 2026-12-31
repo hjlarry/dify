@@ -3,11 +3,13 @@ package conversation
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/telemetry"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/nodes"
 )
@@ -20,9 +22,24 @@ func (s *Service) retrieve(ctx context.Context, g *generation, out *domain.Direc
 	if s.Workflows.Knowledge == nil {
 		return nil, knowledge.ErrRetrieval
 	}
+	start := time.Now()
 	result, err := s.Workflows.Knowledge.Retrieve(ctx, r)
 	if err != nil {
 		return nil, err
+	}
+	if s.Store.Events != nil {
+		elapsed := time.Since(start).Seconds()
+		docs := make([]telemetry.RetrievedDocument, 0, len(result.Sources))
+		for _, item := range result.Sources {
+			m, _ := item["metadata"].(knowledge.Object)
+			doc := telemetry.RetrievedDocument{Score: m["score"]}
+			doc.Dataset, _ = m["dataset_id"].(string)
+			doc.Name, _ = m["dataset_name"].(string)
+			doc.Document, _ = m["document_id"].(string)
+			doc.Segment, _ = m["segment_id"].(string)
+			docs = append(docs, doc)
+		}
+		s.Store.Events.Retrieval(ctx, messageScope(g.Caller), g.Message, g.Trace, docs, elapsed)
 	}
 	if g.Config.Sources.Enabled {
 		addSources(out, r, result)
