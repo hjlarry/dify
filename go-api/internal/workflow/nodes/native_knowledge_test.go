@@ -72,3 +72,43 @@ func TestNativeKnowledgeLegacyModel(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeKnowledgeInvalidQueriesAndFilters(t *testing.T) {
+	makeSet := func() engine.Fields {
+		return engine.Fields{"id": "one", "name": "Guide", "datasets": []engine.Fields{{"id": "ds"}},
+			"query":     engine.Fields{"mode": "generated_query"},
+			"retrieval": engine.Fields{"mode": "single", "model": engine.Fields{"name": "model"}, "weights": engine.Fields{"unused": true}}}
+	}
+	pool := engine.NewPool()
+	layer, err := nodes.NativeKnowledge([]engine.Fields{makeSet()}, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(layer)
+	if err != nil || !strings.Contains(string(encoded), `"weights":null`) || !strings.Contains(string(encoded), `"metadata_filtering":{"mode":"disabled"`) {
+		t.Fatal(string(encoded), err)
+	}
+	reject := func(key string, value any) {
+		t.Helper()
+		fixture := makeSet()
+		fixture[key] = value
+		if layer, err := nodes.NativeKnowledge([]engine.Fields{fixture}, pool); err != domain.ErrAgentRequest || layer != nil {
+			t.Fatalf("%s %#v: got %v %v", key, value, layer, err)
+		}
+	}
+	reject("datasets", []engine.Fields{{"id": "ds"}, {"id": " ds "}})
+	reject("datasets", "ds")
+	reject("query", engine.Fields{"mode": "user_query", "value": "  "})
+	reject("query", engine.Fields{"mode": "unknown"})
+	reject("retrieval", make(chan int))
+	reject("retrieval", engine.Fields{"mode": "multiple", "top_k": 1.5})
+	reject("retrieval", engine.Fields{"mode": "single"})
+	reject("retrieval", engine.Fields{"mode": "other"})
+	for _, mode := range []string{"manual", "automatic", "unsupported"} {
+		reject("metadata_filtering", engine.Fields{"mode": mode})
+	}
+	for _, value := range []any{true, []any{1}, []string{"{{#s.missing#}}"}} {
+		condition := engine.Fields{"name": "field", "comparison_operator": "in", "value": value}
+		reject("metadata_filtering", engine.Fields{"mode": "manual", "conditions": engine.Fields{"conditions": []engine.Fields{condition}}})
+	}
+}
