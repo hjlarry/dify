@@ -114,6 +114,9 @@ func (s *Service) execute(ctx context.Context, t *domain.Turn, auto bool, emit u
 		status = "failed"
 	}
 	span.End(telemetry.Outcome{Status: status, Input: result.Usage.Prompt, Output: result.Usage.Completion, Total: result.Usage.Total})
+	if commitErr == nil && t.Mode != "agent" {
+		s.Store.Events.Message(finish, telemetry.Scope{Tenant: t.Tenant, App: t.App}, t.Message, t.Trace)
+	}
 	if result.Launch != nil {
 		var saved map[string]any
 		if x := result.Agent; commitErr == nil && x != nil && x.Saved {

@@ -178,6 +178,12 @@ child spans. Metrics are independent of sampling. Set `OTEL_SDK_DISABLED=true`
 to disable this exporter.
 `DISABLE_TELEMETRY` controls Community installation telemetry separately.
 
+Chat, legacy Agent Chat and Chatflow messages emit token counts, durations,
+recorded time to first token and structured logs. Enterprise inference requires
+the credential policy service (`ENTERPRISE_PLUGIN_MANAGER_API_URL` and
+`ENTERPRISE_PLUGIN_MANAGER_API_SECRET_KEY`) by default. A rejected policy
+prevents generation and emits no completed-message event.
+
 Finished workflows and single-node drafts emit correlated spans and structured
 detail logs. Approval pauses emit no terminal event. The Worker reopens each
 record by workspace, application and execution ID, retrying transient read errors

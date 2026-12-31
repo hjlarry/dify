@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 
 	"io"
 	"net/http"
@@ -248,5 +249,139 @@ func TestEnterpriseWorkflowTelemetryJourney(t *testing.T) {
 	}
 	if seen["dify.workflow.run"] != 1 || seen["dify.node.execution"] != 3 || seen["dify.node.execution.draft"] != 1 || total != 5 {
 		t.Fatal(seen, total)
+	}
+}
+
+func TestEnterpriseChatTelemetryJourney(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	d.openModel()
+	keys := map[string]string{}
+	var chatKey string
+	modes := map[string]string{}
+	for _, mode := range []string{"chat", "agent-chat", "advanced-chat"} {
+		app := d.openChatApp(mode)
+		keys[app] = d.JSON("POST", "apps/"+app+"/api-keys", object{}, 201)["token"].(string)
+		modes[app] = mode
+		if mode == "chat" {
+			chatKey = keys[app]
+		}
+	}
+	stop()
+	ee := enterpriseSignalsAPI(t, d.Tenant)
+	var checks atomic.Int32
+	var allow atomic.Bool
+	pm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var v object
+		if r.URL.Path != "/v1/plugin-manager/inner/check-credential-policy-compliance" || r.Header.Get("Plugin-Manager-Inner-Api-Secret-Key") != "pm" || r.Header.Get("Enterprise-Api-Secret-Key") != "" || json.NewDecoder(r.Body).Decode(&v) != nil || v["provider"] != "langgenius/demo/demo" || v["credential_type"] != float64(0) || v["dify_credential_id"] == "" {
+			t.Error("unexpected model policy check")
+		}
+		checks.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(object{"result": allow.Load()})
+	}))
+	t.Cleanup(pm.Close)
+	const secret = "telemetry-test-private"
+	messages := map[string]int64{}
+	tokens := map[string]int64{}
+	var mu sync.Mutex
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil || bytes.Contains(data, []byte(secret)) || r.Header.Get("Authorization") != "Bearer receiver" {
+			t.Error("invalid telemetry export")
+		}
+		switch r.URL.Path {
+		case "/v1/traces":
+			var tracesPacket traces.ExportTraceServiceRequest
+			if err := proto.Unmarshal(data, &tracesPacket); err != nil {
+				t.Error(err)
+				return
+			}
+			for _, rs := range tracesPacket.ResourceSpans {
+				for _, ss := range rs.ScopeSpans {
+					for _, s := range ss.Spans {
+						if s.Name == "dify.message.run" {
+							t.Error("unexpected message span")
+						}
+					}
+				}
+			}
+		case "/v1/metrics":
+			mu.Lock()
+			defer mu.Unlock()
+			var batch collect.ExportMetricsServiceRequest
+			if err := proto.Unmarshal(data, &batch); err != nil {
+				t.Error(err)
+				return
+			}
+			for _, rs := range batch.ResourceMetrics {
+				for _, ss := range rs.ScopeMetrics {
+					for _, m := range ss.Metrics {
+						if m.GetSum() == nil {
+							continue
+						}
+						for _, pt := range m.GetSum().DataPoints {
+							tags := map[string]string{}
+							for _, a := range pt.Attributes {
+								tags[a.Key] = a.Value.GetStringValue()
+							}
+							app := tags["app_id"]
+							if tags["tenant_id"] != d.Tenant || modes[app] == "" {
+								t.Error("wrong app scope")
+							}
+							if m.Name == "dify.requests.total" && tags["type"] == "message" && tags["invoke_from"] == "api" && tags["status"] == "normal" {
+								messages[modes[app]] += pt.GetAsInt()
+							}
+							if m.Name == "dify.tokens.total" && tags["operation_type"] == "message" {
+								tokens[modes[app]] += pt.GetAsInt()
+							}
+						}
+					}
+				}
+			}
+		default:
+			t.Error("wrong OTLP path")
+		}
+		w.Header().Set("Content-Type", "application/x-protobuf")
+		w.WriteHeader(200)
+	}))
+	t.Cleanup(receiver.Close)
+	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=local",
+		"ENTERPRISE_TELEMETRY_ENABLED=true", "ENTERPRISE_OTLP_ENDPOINT="+receiver.URL, "ENTERPRISE_OTLP_API_KEY=receiver")
+	d.env = append(d.env, "ENTERPRISE_PLUGIN_MANAGER_API_URL="+pm.URL, "ENTERPRISE_PLUGIN_MANAGER_API_SECRET_KEY=pm")
+	stop = d.start("api")
+	body := object{"query": secret, "inputs": object{"name": "Sam"}, "response_mode": "streaming", "user": "visitor", "auto_generate_name": false}
+	d.service(chatKey, "POST", "/v1/chat-messages", body, 500)
+	if checks.Load() != 1 || d.cache.Exists("go:enterprise_telemetry:due") {
+		t.Fatal("rejected credential started a generation")
+	}
+	allow.Store(true)
+	for app, key := range keys {
+		t.Log(modes[app])
+		frames := d.stream(key, "POST", "/v1/chat-messages", body)
+		if len(frames) == 0 || frames[len(frames)-1]["event"] != "message_end" {
+			t.Fatal(modes[app], "missing terminal event")
+		}
+	}
+	stop()
+	const due = "go:enterprise_telemetry:due"
+	ids, err := d.cache.ZMembers(due)
+	if err != nil || len(ids) != 4 {
+		t.Fatal("expected three messages and one workflow", len(ids), err)
+	}
+	for _, id := range ids {
+		v, err := d.cache.Get("go:enterprise_telemetry:body:" + id)
+		if err != nil || strings.Contains(v, secret) {
+			t.Fatal("unredacted job")
+		}
+	}
+	stop = d.start("worker")
+	d.await("chat telemetry", func() bool { return !d.cache.Exists(due) })
+	stop()
+	mu.Lock()
+	defer mu.Unlock()
+	if messages["chat"] != 1 || messages["advanced-chat"] != 1 || messages["agent-chat"] != 1 || tokens["chat"] != 7 || tokens["agent-chat"] != 7 || tokens["advanced-chat"] != 0 {
+		t.Fatal(messages, tokens)
 	}
 }

@@ -130,6 +130,9 @@ func (w Worker) execute(parent, ctx context.Context, j domain.Job) error {
 			w.Forms.release(parent, j)
 			if state != "paused" {
 				w.Enterprise.Workflow(parent, op.Scope, owner.Run, j.Trace, false)
+				if owner.Mode == "advanced-chat" && j.Message != "" {
+					w.Enterprise.Message(parent, op.Scope, j.Message, j.Trace)
+				}
 			}
 			if managed && state != "paused" {
 				w.Admission.Tracing.CompleteWorkflow(parent, owner)
