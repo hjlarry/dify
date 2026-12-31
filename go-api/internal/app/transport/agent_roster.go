@@ -85,7 +85,9 @@ func (a API) agentResource(w http.ResponseWriter, r *http.Request, sc domain.Sco
 	if err != nil {
 		return err
 	}
-	a.setAppURLs(r, doc)
+	if err := a.prepareDetail(r, sc.Tenant, doc); err != nil {
+		return err
+	}
 	httpserver.WriteJSON(w, status, doc)
 	return nil
 }
@@ -155,6 +157,9 @@ func (a API) agentList(w http.ResponseWriter, r *http.Request, sc domain.Scope) 
 	if err != nil {
 		return err
 	}
+	if err := a.prepareIcons(r, sc.Tenant, page.Data); err != nil {
+		return err
+	}
 	httpserver.WriteJSON(w, 200, page)
 	return nil
 }
@@ -174,6 +179,9 @@ func (a API) copyAgent(w http.ResponseWriter, r *http.Request, sc domain.Scope) 
 	}
 	v, err := a.Service.CopyAgent(ctx, sc, input)
 	if err != nil {
+		return err
+	}
+	if err := a.prepareDetail(r, sc.Tenant, v); err != nil {
 		return err
 	}
 	httpserver.WriteJSON(w, 201, v)

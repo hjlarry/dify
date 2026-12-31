@@ -1,6 +1,7 @@
 package transport
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -215,11 +216,14 @@ func (a API) list(w http.ResponseWriter, r *http.Request, s domain.Scope) error 
 	if err != nil {
 		return err
 	}
+	if err := a.prepareIcons(r, s.Tenant, page.Data); err != nil {
+		return err
+	}
 	if recent {
 		for _, item := range page.Data {
 			for k := range item {
 				switch k {
-				case "id", "name", "icon", "icon_type", "icon_background", "mode", "author_name", "updated_at", "permission_keys", "maintainer":
+				case "id", "name", "icon", "icon_url", "icon_type", "icon_background", "mode", "author_name", "updated_at", "permission_keys", "maintainer":
 				default:
 					delete(item, k)
 				}
@@ -250,7 +254,9 @@ func (a API) writeDetail(w http.ResponseWriter, r *http.Request, s domain.Scope,
 	if err != nil {
 		return err
 	}
-	a.setAppURLs(r, app)
+	if err := a.prepareDetail(r, s.Tenant, app); err != nil {
+		return err
+	}
 	if r.Method == "POST" && status == 200 {
 		for _, k := range []string{"api_base_url", "icon_type", "max_active_requests", "deleted_tools", "site", "bound_agent_id", "app_id"} {
 			delete(app, k)
@@ -385,13 +391,40 @@ func (a API) serveKeys(w http.ResponseWriter, r *http.Request, s domain.Scope, o
 	return nil
 }
 
-func (a API) setAppURLs(r *http.Request, app domain.View) {
+func (a API) prepareIcons(r *http.Request, tenant string, items []domain.View) error {
+	for _, item := range items {
+		if err := usecase.SetIconURL(r.Context(), tenant, item, a.Files); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// The 1.21.1 Console requires these fields even for disabled capabilities.
+// Only the final HTTP response gets the fixed values. Never load settings
+// from legacy columns or carry them into drafts, exports or execution.
+//
+//go:embed console-model-disabled.json
+var disabledModelFields []byte
+
+func (a API) prepareDetail(r *http.Request, tenant string, app domain.View) error {
+	if err := usecase.SetIconURL(r.Context(), tenant, app, a.Files); err != nil {
+		return err
+	}
+	if model, _ := app["model_config"].(domain.View); model != nil {
+		if err := json.Unmarshal(disabledModelFields, &model); err != nil {
+			return err
+		}
+	}
 	api, web := a.appURLs(r)
 	app["api_base_url"] = api
 	if site, _ := app["site"].(domain.View); site != nil {
 		site["app_base_url"] = web
+		return usecase.SetIconURL(r.Context(), tenant, site, a.Files)
 	}
+	return nil
 }
+
 func fullPatch(in domain.Metadata) domain.Patch {
 	if in.MaxActive == nil {
 		in.MaxActive = new(int32)

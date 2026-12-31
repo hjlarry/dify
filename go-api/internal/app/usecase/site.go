@@ -83,19 +83,39 @@ func (s *Service) PublicSite(ctx context.Context, sub identity.ServiceSubject, f
 	}
 	settings := site.Settings
 	delete(settings, "prompt_public")
-	settings["icon_url"] = nil
-	if id, _ := settings["icon"].(string); settings["icon_type"] == "image" && id != "" {
-		uploaded, err := files.Store.Upload(ctx, sub.TenantID, id)
-		if err != nil && !errors.Is(err, file.ErrFile) {
-			return nil, err
-		}
-		if err == nil {
-			url, err := files.URL(uploaded.ID, "file", false)
-			if err != nil {
-				return nil, err
-			}
-			settings["icon_url"] = url
-		}
+	if err := SetIconURL(ctx, sub.TenantID, settings, files); err != nil {
+		return nil, err
 	}
 	return settings, nil
+}
+
+// SetIconURL signs only uploads belonging to the viewer's workspace.
+// The Console and public site schemas require an explicit null for emoji,
+// missing files and references to an upload outside that workspace.
+func SetIconURL(ctx context.Context, tenant string, item domain.View, files uploads.Files) error {
+	text := func(value any) string {
+		if ptr, ok := value.(*string); ok && ptr != nil {
+			return *ptr
+		}
+		v, _ := value.(string)
+		return v
+	}
+	item["icon_url"] = nil
+	id := text(item["icon"])
+	if !strings.EqualFold(text(item["icon_type"]), "image") || id == "" {
+		return nil
+	}
+	u, err := files.Store.Upload(ctx, tenant, id)
+	if errors.Is(err, file.ErrFile) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	url, err := files.URL(u.ID, "file", false)
+	if err != nil {
+		return err
+	}
+	item["icon_url"] = url
+	return nil
 }
