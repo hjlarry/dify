@@ -1,6 +1,11 @@
 package acceptance_test
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -89,4 +94,99 @@ func TestAccountResetCommand(t *testing.T) {
 	}
 	pgtest.Exec(t, db, `INSERT INTO accounts(name,email,status) VALUES('Duplicate','ab@gmail.com','active')`)
 	d.accountCommand(false, secret+"\n"+secret+"\n", "reset-password", "--email", "ab@gmail.com")
+}
+
+func TestAccountCreateTenantCommand(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.start("api")
+	d.Login()
+	args := []string{"create-tenant", "--email", "  A.B+signup@Googlemail.com ", "--name", " 研发团队 ", "--language", "zh-Hans"}
+	// A denied workspace must not strand a new local account.
+	d.env = append(d.env, "ALLOW_CREATE_WORKSPACE=false")
+	if out := d.accountCommand(false, "", args...); strings.Contains(out, "Password:") {
+		t.Fatal("secret returned on denied registration")
+	}
+	d.env = append(d.env, "ALLOW_CREATE_WORKSPACE=true", "ALLOW_REGISTER=false")
+	d.accountCommand(false, "", args...)
+	d.env = append(d.env, "ALLOW_REGISTER=true")
+	out := d.accountCommand(true, "", args...)
+	const email = "a.b+signup@googlemail.com"
+	prefix, secret, ok := strings.Cut(strings.TrimSpace(out), "Password: ")
+	if !ok || len(secret) != 22 || !strings.HasSuffix(prefix, "Account: "+email+"\n") {
+		t.Fatal("unexpected account receipt")
+	}
+	var account, tenant string
+	err := db.QueryRow(ctx, `SELECT a.id::text,t.id::text FROM accounts a JOIN tenant_account_joins j ON j.account_id=a.id JOIN tenants t ON t.id=j.tenant_id
+ WHERE a.email=$1 AND a.normalized_email='ab@gmail.com' AND a.name='a.b+signup' AND a.interface_language='zh-Hans'
+ AND a.timezone='Asia/Shanghai' AND a.initialized_at IS NOT NULL AND a.last_login_at IS NULL AND a.last_login_ip IS NULL
+ AND t.name='研发团队' AND t.encrypt_public_key IS NOT NULL AND j.role='owner'`, email).Scan(&account, &tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, err := os.Stat(filepath.Join(d.dir, "storage", "privkeys", tenant, "private.pem")); err != nil || k.Size() == 0 {
+		t.Fatal("missing private key", err)
+	}
+	d.accountCommand(false, "", "create-tenant", "--email", "ab@gmail.com")
+	d.JSON("POST", "login", map[string]string{"email": email, "password": base64.StdEncoding.EncodeToString([]byte(secret))}, 200)
+	if d.JSON("GET", "account/profile", nil, 200)["id"] != account {
+		t.Fatal("new workspace owner could not sign in")
+	}
+	d.accountCommand(true, "", "create-tenant", "--email", "second@example.org", "--language", "unknown")
+	var n int
+	if err = db.QueryRow(ctx, `SELECT count(*) FROM accounts a JOIN tenant_account_joins j ON j.account_id=a.id JOIN tenants t ON t.id=j.tenant_id
+ WHERE a.email='second@example.org' AND a.interface_language='en-US' AND t.name='second''s Workspace'`).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestAccountEnterpriseDefaultCommand(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO tenants(id,name) VALUES($1,'Default')`, tenant)
+	ee := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("Enterprise-Api-Secret-Key") != "local" {
+			http.Error(w, "missing key", 403)
+			return
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /inner/api/info":
+			json.NewEncoder(w).Encode(object{"IsAllowRegister": true, "IsAllowCreateWorkspace": false})
+		case "POST /inner/api/default-workspace/members":
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+				http.Error(w, "invalid", 400)
+				return
+			}
+			result, err := db.Exec(r.Context(), `INSERT INTO tenant_account_joins(tenant_id,account_id,role)
+    SELECT $1,id,'normal' FROM accounts WHERE id=$2 AND email='default@example.org'`, tenant, body["account_id"])
+			if err != nil {
+				t.Error(err)
+				http.Error(w, "join failed", 500)
+				return
+			}
+			json.NewEncoder(w).Encode(object{"joined": result.RowsAffected() == 1, "message": "ok"})
+		default:
+			t.Error(r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ee.Close)
+	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=local")
+	d.accountCommand(true, "", "create-tenant", "--email", "default@example.org")
+	// A disabled default and no creation permission leave the registered
+	// account available to the operator but never report full success.
+	out := d.accountCommand(false, "", "create-tenant", "--email", "unjoined@example.org")
+	if !strings.Contains(out, "account created, workspace provisioning failed") || strings.Contains(out, "Password:") {
+		t.Fatal("missing partial registration warning")
+	}
+	var valid bool
+	if err := db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM tenants)=1 AND (SELECT count(*) FROM accounts)=2
+ AND (SELECT count(*) FROM tenant_account_joins WHERE tenant_id=$1)=1`, tenant).Scan(&valid); err != nil || !valid {
+		t.Fatal(valid, err)
+	}
 }

@@ -63,14 +63,14 @@ func (q *Queries) AccountAvatar(ctx context.Context, arg AccountAvatarParams) (A
 	return i, err
 }
 
-const accountDeletionMemberships = `-- name: AccountDeletionMemberships :many
+const accountMembershipIDs = `-- name: AccountMembershipIDs :many
 SELECT tenant_id::text AS tenant_id FROM tenant_account_joins
 WHERE account_id=$1::text::uuid
 ORDER BY tenant_id
 `
 
-func (q *Queries) AccountDeletionMemberships(ctx context.Context, account string) ([]string, error) {
-	rows, err := q.db.Query(ctx, accountDeletionMemberships, account)
+func (q *Queries) AccountMembershipIDs(ctx context.Context, account string) ([]string, error) {
+	rows, err := q.db.Query(ctx, accountMembershipIDs, account)
 	if err != nil {
 		return nil, err
 	}

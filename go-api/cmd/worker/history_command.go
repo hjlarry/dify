@@ -28,11 +28,13 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	archiveCommand: runArchive, archivePlanCommand: runArchive,
 	archiveBackfillCommand: runArchiveBackfill,
 	accountBackfillCommand: runAccountBackfill,
-	resetEmailCommand:      runAccountReset, resetPasswordCommand: runAccountReset,
-	freeLogCommand:       runFreeLogs,
-	orphanDraftCommand:   runDraftCleanup,
-	logExportCommand:     runLogExport,
-	archiveDeleteCommand: runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
+	resetEmailCommand:      runAccountReset,
+	resetPasswordCommand:   runAccountReset,
+	"create-tenant":        runCreateTenant,
+	freeLogCommand:         runFreeLogs,
+	orphanDraftCommand:     runDraftCleanup,
+	logExportCommand:       runLogExport,
+	archiveDeleteCommand:   runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
 }
 
 type cleanupOptions struct {

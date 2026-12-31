@@ -74,6 +74,6 @@ func (s *Sessions) SettleAccountDeletion(ctx context.Context, j domain.AccountDe
 	return deliveryError(s.deletionQueue().Settle(ctx, j.ID, j.Lease, j, retry))
 }
 
-func (s *Store) DeletionMemberships(ctx context.Context, account string) ([]string, error) {
-	return sqlc.New(s.pool).AccountDeletionMemberships(ctx, account)
+func (s *Store) MembershipIDs(ctx context.Context, account string) ([]string, error) {
+	return sqlc.New(s.pool).AccountMembershipIDs(ctx, account)
 }

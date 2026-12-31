@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +17,8 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/langgenius/dify/go-api/internal/commercial/httpclient"
+	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/identity/repo"
 	"github.com/langgenius/dify/go-api/internal/identity/usecase"
@@ -153,4 +157,59 @@ func runAccountReset(ctx context.Context, cfg config.Config, logger *slog.Logger
 	}
 	logger.InfoContext(ctx, "Email updated successfully.", "account_id", a.ID)
 	return nil
+}
+
+func runCreateTenant(ctx context.Context, cfg config.Config, _ *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	email := f.String("email", "", "tenant account email")
+	name := f.String("name", "", "workspace name")
+	lang := f.String("language", "", "account language (defaults to en-US)")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 {
+		return errors.New("unexpected tenant arguments")
+	}
+	fields := []accountField{{"Email", email, false}}
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		fields = append(fields, accountField{"Workspace name", name, false}, accountField{"Language (en-US)", lang, false})
+	}
+	if err := promptAccount(ctx, help, fields...); err != nil {
+		return err
+	}
+	*email = strings.ToLower(strings.TrimSpace(*email))
+	*name = strings.TrimSpace(*name)
+	if !accountAddress.MatchString(*email) || utf8.RuneCountInString(*email) > 255 {
+		return errors.New("invalid account email")
+	}
+	if !utf8.ValidString(*name) || utf8.RuneCountInString(*name) > 255 {
+		return errors.New("invalid workspace name")
+	}
+	saas, enterprise, err := httpclient.New(cfg)
+	if err != nil {
+		return err
+	}
+	conn, err := maintenanceDB(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	console, _ := identity.Register(nil, cfg, conn, saas, enterprise)
+	for range 100 {
+		var password [16]byte
+		if _, err = rand.Read(password[:]); err != nil {
+			return err
+		}
+		secret := base64.RawURLEncoding.EncodeToString(password[:])
+		if !domain.ValidPassword(secret) {
+			continue
+		}
+		if err = console.Auth.CreateTenant(ctx, *email, *name, *lang, secret); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(os.Stdout, "Account and tenant created.\nAccount: %s\nPassword: %s\n", *email, secret)
+		return err
+	}
+	return errors.New("could not generate an initial account password")
 }

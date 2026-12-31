@@ -139,3 +139,51 @@ func (c *Console) createLoginAccount(ctx context.Context, email, password, langu
 	}
 	return in, err
 }
+
+// CreateTenant registers an initialized account without issuing a session.
+// An Enterprise default membership takes precedence over a new workspace.
+func (c *Console) CreateTenant(ctx context.Context, email, name, language, password string) error {
+	if err := c.RequireRegistration(ctx); err != nil {
+		return err
+	}
+	if !domain.ValidPassword(password) {
+		return domain.ErrInvalidPassword
+	}
+	if err := c.accountCapacity(ctx, 1, domain.ErrSeatLimit); err != nil {
+		return err
+	}
+	if err := c.checkEmailFreeze(ctx, email); err != nil {
+		return err
+	}
+	local, _, _ := strings.Cut(email, "@")
+	if name == "" {
+		name = local + "'s Workspace"
+	}
+	language, zone := domain.LanguageZone(language)
+	digest, salt, err := c.newPassword(password)
+	if err != nil {
+		return err
+	}
+	in := domain.Registration{ID: uuid.NewString(), Name: local, Email: email, Language: language, Zone: zone, Initialized: true, Status: "active", Digest: digest, Salt: salt}
+	if !c.Config.EnterpriseEnabled {
+		return c.withOwnerWorkspace(ctx, in.ID, name, func(ctx context.Context, w domain.OwnerWorkspace) error {
+			in.Workspace = &w
+			return c.Accounts.RegisterAccount(ctx, in)
+		})
+	}
+	// The Enterprise service resolves the account from its committed ID.
+	if err = c.Accounts.RegisterAccount(ctx, in); err != nil {
+		return err
+	}
+	if err = c.Enterprise.JoinDefaultWorkspace(ctx, in.ID); err != nil {
+		slog.WarnContext(ctx, "Could not join enterprise default workspace after registration")
+	}
+	ids, err := c.Accounts.MembershipIDs(ctx, in.ID)
+	if err == nil && len(ids) == 0 {
+		_, err = c.ActivateWorkspace(ctx, in.ID, name)
+	}
+	if err != nil {
+		return errors.Join(errors.New("account created, workspace provisioning failed"), err)
+	}
+	return nil
+}

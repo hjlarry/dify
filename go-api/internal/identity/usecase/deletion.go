@@ -57,7 +57,7 @@ func (c *Console) RequestDeletion(ctx context.Context, account, token, code stri
 	}
 	var ids []string
 	if c.Config.Edition == "ENTERPRISE" {
-		ids, err = c.Accounts.DeletionMemberships(ctx, account)
+		ids, err = c.Accounts.MembershipIDs(ctx, account)
 		if err != nil {
 			return err
 		}

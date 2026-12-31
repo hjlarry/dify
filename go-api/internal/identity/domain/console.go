@@ -139,7 +139,7 @@ type AccountStore interface {
 	UpdateProfile(context.Context, string, ProfileUpdate) error
 	Workspaces(context.Context, string) ([]Workspace, error)
 	NetworkApps(ctx context.Context, tenant string, ids []string) (map[string]NetworkApp, error)
-	DeletionMemberships(ctx context.Context, account string) ([]string, error)
+	MembershipIDs(ctx context.Context, account string) ([]string, error)
 	UpdateWorkspace(context.Context, ConsoleSubject, WorkspaceChanges) (ConsoleSubject, error)
 	HasWorkspaceManager(context.Context, string) (bool, error)
 	AllWorkspaces(ctx context.Context, page, limit int) ([]WorkspaceEntry, int64, error)
