@@ -98,7 +98,7 @@ type elasticMapping struct {
 		Properties map[string]struct {
 			Type, Analyzer, Similarity string
 			Index                      bool
-			Dims                       int
+			Dims, Dimension            int
 			Element                    string `json:"element_type"`
 		}
 	}
@@ -186,6 +186,10 @@ func (c elasticClient) bulk(ctx context.Context, index string, r domain.SpaceReq
 type elasticOp struct{ action, id string }
 
 func (c elasticClient) writeBatch(ctx context.Context, ops []elasticOp, data []byte) error {
+	return c.sendBatch(ctx, "/_bulk?refresh=wait_for", ops, data)
+}
+
+func (c elasticClient) sendBatch(ctx context.Context, path string, ops []elasticOp, data []byte) error {
 	var batch struct {
 		Items []map[string]struct {
 			Status int
@@ -193,14 +197,14 @@ func (c elasticClient) writeBatch(ctx context.Context, ops []elasticOp, data []b
 			Error  any
 		}
 	}
-	err := c.send(ctx, "POST", "/_bulk?refresh=wait_for", "application/x-ndjson", data, &batch)
+	err := c.send(ctx, "POST", path, "application/x-ndjson", data, &batch)
 	if err != nil || len(batch.Items) != len(ops) {
 		return domain.ErrVectorStore
 	}
 	for i, ack := range batch.Items {
 		action := ops[i].action
 		item, ok := ack[action]
-		if !ok || len(ack) != 1 || item.ID != ops[i].id || item.Error != nil {
+		if !ok || len(ack) != 1 || item.ID == "" || item.ID != ops[i].id && !(action == "index" && ops[i].id == "") || item.Error != nil {
 			return domain.ErrVectorStore
 		}
 		if item.Status != 200 && !((action == "create" || action == "index") && item.Status == 201 || action == "delete" && (item.Status == 202 || item.Status == 404)) {

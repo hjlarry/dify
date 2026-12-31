@@ -31,7 +31,12 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	}
 	found, err = store.Search(ctx, k, query)
-	if err != nil || len(found) != 2 || found[0].Content != p.Content || found[1].Node != secondary || found[1].Score < .599 {
+	minScore := .599
+	if k.Backend == "opensearch" {
+		// L2 score is 1/(1+squared distance), here 1/1.8.
+		minScore = .555
+	}
+	if err != nil || len(found) != 2 || found[0].Content != p.Content || found[1].Node != secondary || found[1].Score < minScore {
 		t.Fatal("search", found, err)
 	}
 	query.Documents = []string{other}

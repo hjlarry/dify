@@ -34,6 +34,12 @@ func legacyElasticMapping(backend string, dim int) fields {
 		"metadata":     fields{"type": "object", "properties": fields{"doc_id": fields{"type": "keyword"}, "document_id": fields{"type": "keyword"}}},
 	}
 	doc := fields{"mappings": fields{"properties": props}}
+	if backend == "opensearch" {
+		doc["settings"] = fields{"index": fields{"knn": true}}
+		props["vector"] = fields{"type": "knn_vector", "dimension": dim, "method": fields{
+			"name": "hnsw", "space_type": "l2", "engine": "faiss", "parameters": fields{"ef_construction": 64, "m": 8},
+		}}
+	}
 	if backend == "elasticsearch-ja" {
 		content["analyzer"], content["search_analyzer"] = "ja_analyzer", "ja_analyzer"
 		doc["settings"] = fields{"analysis": fields{"analyzer": fields{"ja_analyzer": fields{
@@ -63,7 +69,19 @@ func (c elasticIndex) ensure(ctx context.Context, backend string, dim int) error
 	m := all[c.name].Mappings
 	props := m.Properties
 	v := props["vector"]
-	if len(all) != 1 || m.Source.Enabled != nil && !*m.Source.Enabled || props["page_content"].Type != "text" || v.Type != "dense_vector" || !v.Index || v.Similarity != "cosine" || v.Element != "" && v.Element != "float" {
+	if len(all) != 1 || m.Source.Enabled != nil && !*m.Source.Enabled || props["page_content"].Type != "text" {
+		return domain.ErrVectorRoute
+	}
+	if backend == "opensearch" {
+		if v.Type != "knn_vector" {
+			return domain.ErrVectorRoute
+		}
+		if v.Dimension != dim {
+			return domain.ErrEmbedding
+		}
+		return nil
+	}
+	if v.Type != "dense_vector" || !v.Index || v.Similarity != "cosine" || v.Element != "" && v.Element != "float" {
 		return domain.ErrVectorRoute
 	}
 	if v.Dims != dim {
@@ -75,22 +93,38 @@ func (c elasticIndex) ensure(ctx context.Context, backend string, dim int) error
 type elasticHits struct {
 	TimedOut bool                 `json:"timed_out"`
 	Shards   struct{ Failed int } `json:"_shards"`
-	Hits     struct{ Hits []elasticHit }
+	Hits     struct {
+		Hits  []elasticHit
+		Total *struct {
+			Value    int
+			Relation string
+		}
+	}
 }
 
 func (c elasticIndex) hits(ctx context.Context, req fields) ([]elasticHit, error) {
-	var r elasticHits
-	err := c.request(ctx, "POST", "/"+c.name+"/_search", req, &r)
+	r, err := c.searchPage(ctx, req)
 	if errors.Is(err, errNoCollection) {
 		return nil, nil
 	}
-	if err != nil || r.TimedOut || r.Shards.Failed != 0 || r.Hits.Hits == nil {
-		return nil, domain.ErrVectorStore
+	return r.Hits.Hits, err
+}
+
+func (c elasticIndex) searchPage(ctx context.Context, req fields) (elasticHits, error) {
+	var r elasticHits
+	if err := c.request(ctx, "POST", "/"+c.name+"/_search", req, &r); err != nil {
+		return r, err
 	}
-	return r.Hits.Hits, nil
+	if r.TimedOut || r.Shards.Failed != 0 || r.Hits.Hits == nil {
+		return r, domain.ErrVectorStore
+	}
+	return r, nil
 }
 
 type elasticHit struct {
+	Index  string  `json:"_index"`
+	Seq    *int64  `json:"_seq_no"`
+	Term   int64   `json:"_primary_term"`
 	ID     string  `json:"_id"`
 	Score  float64 `json:"_score"`
 	Source struct {
@@ -118,9 +152,19 @@ func (v Elasticsearch) Search(ctx context.Context, k domain.Index, q domain.Vect
 	if err != nil {
 		return nil, err
 	}
+	return c.searchPoints(ctx, q, false)
+}
+
+func (c elasticIndex) searchPoints(ctx context.Context, q domain.VectorQuery, openSearch bool) ([]domain.Point, error) {
 	req := fields{"size": q.Limit}
 	filters := c.filter(q.Documents)
-	if len(q.Vector) > 0 {
+	if len(q.Vector) > 0 && openSearch {
+		if len(q.Documents) > 0 {
+			req["query"] = fields{"script_score": fields{"query": fields{"bool": fields{"filter": filters}}, "script": fields{"source": "knn_score", "lang": "knn", "params": fields{"field": "vector", "query_value": q.Vector, "space_type": "l2"}}}}
+		} else {
+			req["query"] = fields{"knn": fields{"vector": fields{"vector": q.Vector, "k": q.Limit, "filter": fields{"bool": fields{"filter": filters}}}}}
+		}
+	} else if len(q.Vector) > 0 {
 		req["knn"] = fields{"field": "vector", "query_vector": q.Vector, "k": q.Limit, "num_candidates": (3*q.Limit + 1) / 2, "filter": filters}
 	} else {
 		req["query"] = fields{"bool": fields{"must": fields{"match": fields{"page_content": q.Text}}, "filter": filters}}
@@ -132,7 +176,7 @@ func (v Elasticsearch) Search(ctx context.Context, k domain.Index, q domain.Vect
 	var out []domain.Point
 	for _, hit := range hits {
 		p := hit.Source
-		if p.Metadata.Dataset != c.dataset || p.Metadata.Node == "" || p.Metadata.Node != hit.ID || p.Metadata.Document == "" || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Metadata.Document) {
+		if p.Metadata.Dataset != c.dataset || p.Metadata.Node == "" || !openSearch && p.Metadata.Node != hit.ID || p.Metadata.Document == "" || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Metadata.Document) {
 			continue
 		}
 		score := 0.0
@@ -149,10 +193,7 @@ func (v Elasticsearch) Search(ctx context.Context, k domain.Index, q domain.Vect
 
 type elasticState struct {
 	elasticHit
-	Index string                 `json:"_index"`
 	Found *bool                  `json:"found"`
-	Seq   *int64                 `json:"_seq_no"`
-	Term  int64                  `json:"_primary_term"`
 	Error *struct{ Type string } `json:"error"`
 }
 

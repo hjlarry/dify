@@ -184,6 +184,12 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	}
 	return map[string]domain.VectorStore{
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
+		"opensearch": adapter.OpenSearch{
+			Host: cmp.Or(os.Getenv("OPENSEARCH_HOST"), "localhost"), Port: setting("OPENSEARCH_PORT", 9200),
+			Secure: strings.EqualFold(os.Getenv("OPENSEARCH_SECURE"), "true"), SkipVerify: strings.EqualFold(os.Getenv("OPENSEARCH_VERIFY_CERTS"), "false"),
+			AuthMethod: os.Getenv("OPENSEARCH_AUTH_METHOD"), User: os.Getenv("OPENSEARCH_USER"), Password: os.Getenv("OPENSEARCH_PASSWORD"),
+			AWSRegion: os.Getenv("OPENSEARCH_AWS_REGION"), AWSService: os.Getenv("OPENSEARCH_AWS_SERVICE"),
+		},
 		"milvus": adapter.Milvus{
 			URI: cmp.Or(os.Getenv("MILVUS_URI"), "http://127.0.0.1:19530"), Database: os.Getenv("MILVUS_DATABASE"),
 			User: os.Getenv("MILVUS_USER"), Password: os.Getenv("MILVUS_PASSWORD"), Token: os.Getenv("MILVUS_TOKEN"),

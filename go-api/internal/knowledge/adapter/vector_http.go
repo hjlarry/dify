@@ -25,6 +25,7 @@ var collectionName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$`)
 
 type vectorHTTP struct {
 	client                http.Client
+	sign                  func(*http.Request, []byte) error
 	retries               int
 	retryTimeout          bool
 	endpoint, header, key string
@@ -64,6 +65,11 @@ func (c vectorHTTP) send(ctx context.Context, method, path, contentType string, 
 	req.Header.Set("Content-Type", contentType)
 	if c.key != "" {
 		req.Header.Set(c.header, c.key)
+	}
+	if c.sign != nil {
+		if err = c.sign(req, data); err != nil {
+			return domain.ErrVectorStore
+		}
 	}
 	var res *http.Response
 	for attempt := 0; ; attempt++ {
