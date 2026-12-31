@@ -143,6 +143,14 @@ Runs store connection references and check authorization again before each tool 
 
 Inactive guest cleanup is opt-in. Set `ENABLE_GUEST_CONNECTION_CLEANUP_TASK=true` to scan every `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` (60 by default), in pages of `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` (100). The worker deletes browser guest credentials inactive for more than `GUEST_CONNECTION_INACTIVITY_DAYS` (30). After committing, it attempts OAuth revocation once using the original grant's client and plugin. If revocation fails, the provider may require manual revocation.
 
+### New workspace plugins and models
+
+Local Compose leaves `MARKETPLACE_ENABLED=false`. To provision new workspaces from Marketplace, enable it on API and Worker and set `NEW_USER_DEFAULT_PLUGIN_IDS` to a comma-separated list of plugin IDs, for example `langgenius/openai,langgenius/gemini`. The default `MARKETPLACE_API_URL` is `https://marketplace.dify.ai`. The Worker still applies package and signature policy. The 0.6.17 Daemon accepts at most 64 packages per install. API setup and workspace creation enqueue work in the same transaction that creates the workspace. Existing workspaces are unaffected.
+
+`NEW_USER_DEFAULT_MODELS` uses comma-separated `model_type:provider:model` entries. Use a model type only once. Model names may contain additional colons. These settings run after the initial plugin install, including an already-installed response. With no plugin IDs or no matching active releases, no model settings are applied. Explicit defaults may be saved before credentials exist. Without an explicit LLM setting, the Worker initializes the first usable LLM only when a default is still absent.
+
+The Worker pins resolved versions, follows the Daemon task ID and polls every five seconds with up to 60 retries. If a response is lost before the task ID is stored, the Worker looks for an outstanding Marketplace task with the exact pinned set. The Daemon accepts requests separately from PostgreSQL, so duplicate requests after a crash remain possible. Successful jobs leave the queue. Inspect `go_plugin_defaults.failed_at` and `failure` for terminal failures. As in 1.21.1, valid model preferences can be applied even if one of the plugins fails.
+
 ### Worker maintenance
 
 Run one or more Workers against the same PostgreSQL and Redis deployment. Each uses a Redis lease and a schedule marker to coordinate a run. Calendar jobs use `LOG_TZ` (UTC by default). `CELERY_BEAT_SCHEDULER_TIME` sets the step in calendar days starting at day 1 of each month for the following retention jobs.

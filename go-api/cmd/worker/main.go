@@ -113,6 +113,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if cfg.RBACEnabled {
 		group.Go(func() error { return b.Console.Auth.RunAccessSync(work, logger) })
 	}
+	if cfg.Marketplace {
+		group.Go(func() error { return b.Providers.RunPluginDefaults(work, logger) })
+	}
 	group.Go(func() error { return b.Console.Auth.RunAccountDeletion(work, logger) })
 	if b.Console.Auth.Mail != nil {
 		group.Go(func() error { return b.Console.Auth.RunAccountMail(work, logger) })

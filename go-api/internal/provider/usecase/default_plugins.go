@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -173,4 +174,22 @@ func (s *Service) ProcessPluginDefaults(ctx context.Context) (bool, error) {
 		return true, errors.New(failure)
 	}
 	return true, nil
+}
+
+func (s *Service) RunPluginDefaults(ctx context.Context, logger *slog.Logger) error {
+	for ctx.Err() == nil {
+		worked, err := s.ProcessPluginDefaults(ctx)
+		if err != nil && ctx.Err() == nil {
+			logger.WarnContext(ctx, "workspace plugin initialization did not complete")
+		}
+		if worked && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return ctx.Err()
 }
