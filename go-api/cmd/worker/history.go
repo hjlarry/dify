@@ -33,3 +33,10 @@ func cleanHistory(ctx context.Context, b *backend.Backend, c config.HistoryClean
 	logger.InfoContext(ctx, label, "scanned", r.Scanned, "deleted", r.Deleted, "complete", err == nil)
 	return err
 }
+
+func cleanRunLogs(ctx context.Context, b *backend.Backend, c config.RunLogCleanup, now time.Time, logger *slog.Logger) error {
+	h := retention.History{Pool: b.Storage.PG, Before: now.UTC().AddDate(0, 0, -c.Days), Batch: c.Batch}
+	r, err := h.CleanRunLogs(ctx, c.Workflows)
+	logger.InfoContext(ctx, "precise workflow log cleanup", "scanned", r.Scanned, "deleted", r.Deleted, "complete", err == nil)
+	return err
+}

@@ -115,3 +115,40 @@ func TestHistorySettings(t *testing.T) {
 		t.Fatal("zero step")
 	}
 }
+
+func TestPreciseSettings(t *testing.T) {
+	const ids = "WORKFLOW_LOG_CLEANUP_SPECIFIC_WORKFLOW_IDS"
+	const one = "11111111-1111-4111-8111-111111111111"
+	const two = "22222222-2222-4222-8222-222222222222"
+	t.Setenv("WORKFLOW_LOG_CLEANUP_ENABLED", "")
+	t.Setenv(ids, "")
+	t.Setenv("WORKFLOW_LOG_CLEANUP_BATCH_SIZE", "")
+	t.Setenv("WORKFLOW_LOG_RETENTION_DAYS", "")
+	if c, err := LoadMaintenance(); err != nil || c.RunLogs.Enabled {
+		t.Fatal(c, err)
+	}
+	t.Setenv("WORKFLOW_LOG_CLEANUP_ENABLED", "true")
+	if c, err := LoadMaintenance(); err != nil || !c.RunLogs.Enabled || c.RunLogs.Batch != 100 || c.RunLogs.Days != 30 || len(c.RunLogs.Workflows) != 0 {
+		t.Fatal(c, err)
+	}
+	for _, v := range []string{" , ,", one + ",mistyped", "not-an-id"} {
+		t.Setenv(ids, v)
+		if _, err := LoadMaintenance(); err == nil {
+			t.Fatal("invalid list accepted", v)
+		}
+	}
+	t.Setenv(ids, " "+one+", , "+two+", ")
+	t.Setenv("WORKFLOW_LOG_CLEANUP_BATCH_SIZE", "12")
+	t.Setenv("WORKFLOW_LOG_RETENTION_DAYS", "7")
+	if c, err := LoadMaintenance(); err != nil || c.RunLogs.Batch != 12 || c.RunLogs.Days != 7 || len(c.RunLogs.Workflows) != 2 || c.RunLogs.Workflows[0] != one || c.RunLogs.Workflows[1] != two {
+		t.Fatal(c, err)
+	}
+	for _, name := range []string{"WORKFLOW_LOG_CLEANUP_BATCH_SIZE", "WORKFLOW_LOG_RETENTION_DAYS"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "0")
+			if _, err := LoadMaintenance(); err == nil {
+				t.Fatal(name)
+			}
+		})
+	}
+}

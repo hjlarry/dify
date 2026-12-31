@@ -6,9 +6,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type Maintenance struct {
+	RunLogs                                            RunLogCleanup
 	History                                            HistoryCleanup
 	Monitor                                            QueueMonitor
 	TriggerInterval                                    time.Duration
@@ -54,6 +57,9 @@ func maintenanceInterval(flag string, enabled bool, key, fallback string, unit t
 func LoadMaintenance() (Maintenance, error) {
 	c := Maintenance{Zone: envOr("LOG_TZ", "UTC")}
 	var err error
+	if c.RunLogs, err = loadRunLogCleanup(); err != nil {
+		return c, err
+	}
 	if c.History, err = loadHistoryCleanup(); err != nil {
 		return c, err
 	}
@@ -147,6 +153,46 @@ func loadHistoryCleanup() (HistoryCleanup, error) {
 	c.LockTTL = time.Duration(maintenanceNumber(prefix+"CLEAN_TASK_LOCK_TTL", "90000")) * time.Second
 	if c.Days < 1 || c.Batch < 1 || c.MaxInterval <= 0 || c.LockTTL <= 0 {
 		return c, errors.New("history retention days, batch size, interval and lock TTL must be positive")
+	}
+	return c, nil
+}
+
+// The precise workflow filter is independent of Sandbox subscription cleanup.
+type RunLogCleanup struct {
+	Enabled   bool
+	Days      int
+	Batch     int32
+	Workflows []string
+}
+
+func loadRunLogCleanup() (RunLogCleanup, error) {
+	var c RunLogCleanup
+	var err error
+	if c.Enabled, err = maintenanceEnabled("WORKFLOW_LOG_CLEANUP_ENABLED", false); err != nil || !c.Enabled {
+		return c, err
+	}
+	c.Days = maintenanceNumber("WORKFLOW_LOG_RETENTION_DAYS", "30")
+	c.Batch = int32(maintenanceNumber("WORKFLOW_LOG_CLEANUP_BATCH_SIZE", "100"))
+	if c.Days < 1 || c.Batch < 1 {
+		return c, errors.New("workflow log retention days and batch size must be positive")
+	}
+	list := strings.TrimSpace(envOr("WORKFLOW_LOG_CLEANUP_SPECIFIC_WORKFLOW_IDS", ""))
+	if list == "" {
+		return c, nil
+	}
+	for _, token := range strings.Split(list, ",") {
+		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
+		}
+		id, err := uuid.Parse(token)
+		if err != nil {
+			return c, errors.New("invalid WORKFLOW_LOG_CLEANUP_SPECIFIC_WORKFLOW_IDS")
+		}
+		c.Workflows = append(c.Workflows, id.String())
+	}
+	if len(c.Workflows) == 0 {
+		return c, errors.New("empty WORKFLOW_LOG_CLEANUP_SPECIFIC_WORKFLOW_IDS list")
 	}
 	return c, nil
 }

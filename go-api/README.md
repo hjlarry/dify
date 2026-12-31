@@ -170,6 +170,14 @@ Set `ENABLE_WORKFLOW_RUN_CLEANUP_TASK=true` to clean ended workflow runs daily a
 
 The Worker fetches `SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_SIZE` candidates per batch (1,000), with a randomized delay of up to `SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_MAX_INTERVAL` milliseconds (200) between committed batches. `SANDBOX_EXPIRED_RECORDS_CLEAN_TASK_LOCK_TTL` sets the renewable Redis lease in seconds (90,000). Each batch commits separately. If a later batch fails, earlier commits remain in effect.
 
+### Workflow log cleanup by workflow ID
+
+**This job also deletes messages and applies to paid workspaces.** Keep `WORKFLOW_LOG_CLEANUP_ENABLED=false` unless you want this cascade. When enabled, the Worker runs daily at 02:00 in `LOG_TZ` with a separate cutoff of `WORKFLOW_LOG_RETENTION_DAYS` (30) and `WORKFLOW_LOG_CLEANUP_BATCH_SIZE` (100). Set `WORKFLOW_LOG_CLEANUP_SPECIFIC_WORKFLOW_IDS` to comma-separated workflow UUIDs. A blank filter selects **all workflows**. Invalid UUIDs and comma-only lists stop Worker startup while this job is enabled.
+
+Like 1.21.1, the job targets ended runs, independently of Sandbox retention. It removes linked messages even if a message was written more recently. It deletes a conversation and its workflow variables only if no messages remain. Each failed batch rolls back. The next batch waits five minutes after the first failure and ten after the second. Three consecutive failures end the sweep. A later sweep can retry failed rows.
+
+Plan these cutoffs together. When midnight retention deletes a run first, the 02:00 job can no longer find it to remove the messages. The independent 04:00 job uses message creation time and its own subscription checks.
+
 ### Inactive legacy knowledge
 
 `ENABLE_CLEAN_UNUSED_DATASETS_TASK` defaults to false. When enabled, the Worker checks at 03:00 on the configured retention days. Check the two settings before enabling this job. The 1.21.1 code applies them in the following order.

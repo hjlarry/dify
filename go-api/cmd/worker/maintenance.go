@@ -36,6 +36,11 @@ func runMaintenance(ctx context.Context, b *backend.Backend, cfg config.Config, 
 	}
 	history := schedule
 	history.LeaseTTL = c.History.LockTTL
+	if c.RunLogs.Enabled {
+		calendar(schedule, "clean_workflow_runlogs_precise", "0 2 * * *", func(work context.Context) error {
+			return cleanRunLogs(work, b, c.RunLogs, time.Now().UTC(), logger)
+		})
+	}
 	if c.History.Runs {
 		calendar(history, "retention:clean_workflow_runs_task", "0 0 * * *", func(work context.Context) error {
 			return cleanHistory(work, b, c.History, time.Now().UTC(), logger, commercial.WorkflowHistory)

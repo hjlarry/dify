@@ -188,3 +188,21 @@ func TestScheduledRuns(t *testing.T) {
 		t.Fatal(err, n, r)
 	}
 }
+
+func TestScheduledPrecise(t *testing.T) {
+	c := consoletest.New(t, config.Config{})
+	b := &backend.Backend{Storage: c.Storage, Console: c.Web}
+	now := time.Date(2026, 11, 3, 13, 0, 0, 0, time.UTC)
+	const target = "11111111-1111-4111-8111-111111111111"
+	pgtest.Exec(t, c.Storage.PG, `INSERT INTO workflow_runs(tenant_id,app_id,workflow_id,type,triggered_from,version,status,created_by_role,created_by,created_at)
+ SELECT gen_random_uuid(),gen_random_uuid(),w,'workflow','app-run','1','succeeded','account',gen_random_uuid(),$1::timestamp-i*interval '1 day'
+ FROM generate_series(29,31) i,unnest(array[$2::uuid,gen_random_uuid()]) w`, now, target)
+	cfg := config.RunLogCleanup{Enabled: true, Days: 30, Batch: 1, Workflows: []string{target}}
+	if err := cleanRunLogs(t.Context(), b, cfg, now, slog.Default()); err != nil {
+		t.Fatal(err)
+	}
+	var n, r int
+	if err := c.Storage.PG.QueryRow(t.Context(), "SELECT count(*),count(*) FILTER (WHERE workflow_id=$1) FROM workflow_runs", target).Scan(&n, &r); err != nil || n != 5 || r != 2 {
+		t.Fatal(err, n, r)
+	}
+}
