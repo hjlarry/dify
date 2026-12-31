@@ -151,6 +151,14 @@ Local Compose leaves `MARKETPLACE_ENABLED=false`. To provision new workspaces fr
 
 The Worker pins resolved versions, follows the Daemon task ID and polls every five seconds with up to 60 retries. If a response is lost before the task ID is stored, the Worker looks for an outstanding Marketplace task with the exact pinned set. The Daemon accepts requests separately from PostgreSQL, so duplicate requests after a crash remain possible. Successful jobs leave the queue. Inspect `go_plugin_defaults.failed_at` and `failure` for terminal failures. As in 1.21.1, valid model preferences can be applied even if one of the plugins fails.
 
+### Automatic plugin upgrades
+
+With `MARKETPLACE_ENABLED=true` and `ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK=true`, Workers check workspace strategies every 15 minutes. Strategy times are seconds after UTC midnight. The 1.21.1 window begins 30 seconds before the scheduled minute and lasts 900 seconds. Only Marketplace installations in the selected category and include/exclude list qualify. `latest` follows any version change, including a rollback. `fix_only` requires the same numeric major and minor with a different patch number.
+
+The producer fetches one global manifest when work is due. An unavailable manifest cancels the cycle. An empty or partial response allows batch lookups. Redis caches releases and confirmed misses for one hour. PostgreSQL stores the selected strategies in `go_plugin_upgrades`, staggered in groups of 20 across the interval. The shared limit is 20 active checks. Each process also respects its Worker parallelism. A check can start within three hours. It times out after 30 minutes and a lost lease can be reclaimed after 31 minutes. Completed reservations remain until the original three-hour deadline to suppress duplicates.
+
+Workers check package trust before requesting an upgrade. The Daemon owns the asynchronous operation once accepted. A crash after submission can cause another request if the Daemon still lists the old version when the Worker retries. No live Marketplace or Daemon installation is needed for the offline tests.
+
 ### Worker maintenance
 
 Run one or more Workers against the same PostgreSQL and Redis deployment. Each uses a Redis lease and a schedule marker to coordinate a run. Calendar jobs use `LOG_TZ` (UTC by default). `CELERY_BEAT_SCHEDULER_TIME` sets the step in calendar days starting at day 1 of each month for the following retention jobs.

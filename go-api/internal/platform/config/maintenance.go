@@ -11,6 +11,7 @@ import (
 )
 
 type Maintenance struct {
+	PluginUpgrades                                     bool
 	RunLogs                                            RunLogCleanup
 	History                                            HistoryCleanup
 	Monitor                                            QueueMonitor
@@ -64,6 +65,9 @@ func LoadMaintenance() (Maintenance, error) {
 		return c, err
 	}
 	if c.Monitor, err = loadQueueMonitor(); err != nil {
+		return c, err
+	}
+	if c.PluginUpgrades, err = maintenanceEnabled("ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK", true); err != nil {
 		return c, err
 	}
 	if c.OAuth, err = maintenanceEnabled("ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK", true); err != nil {
