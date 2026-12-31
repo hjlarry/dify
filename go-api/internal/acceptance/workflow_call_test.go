@@ -2,6 +2,7 @@ package acceptance_test
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,6 +38,7 @@ func callRunSetup(t *testing.T) callRunFixture {
 	return f
 }
 
+// spec: agent-v2-workflow-execution/restrict-preview-statuses-to-the-exact-draft-execution
 func TestWorkflowCallPreview(t *testing.T) {
 	f := callRunSetup(t)
 	const second = "22222222-2222-4222-8222-222222222222"
@@ -56,7 +58,11 @@ func TestWorkflowCallPreview(t *testing.T) {
 	if len(r) != 8 || r["status"] != "stop_unconfirmed" || r["stop_requested_at"] != "2026-05-02T10:20:30.123000Z" || r["stop_confirmed_at"] != nil || r["terminal_at"] != "2026-05-02T10:20:32Z" || r["node_execution_id"] != f.execution || r["graph_node_execution_id"] != strings.ToUpper(strings.ReplaceAll(f.attempt, "-", "")) {
 		t.Fatal(r)
 	}
-	last := f.JSON("GET", f.preview+"?limit=1&after_call_id="+f.call, nil, 200)
+	next := f.preview + "?limit=1&after_call_id=" + f.call
+	f.exec("UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1 AND tenant_id=$2", f.Account, f.Tenant)
+	f.JSON("GET", next, nil, 403)
+	f.exec("UPDATE tenant_account_joins SET role='owner' WHERE account_id=$1 AND tenant_id=$2", f.Account, f.Tenant)
+	last := f.JSON("GET", next, nil, 200)
 	if row := last["items"].([]any)[0].(object); last["next_call_id"] != nil || row["call_id"] != second || row["status"] != "stopped" || row["stop_confirmed_at"] == nil {
 		t.Fatal(last)
 	}
@@ -65,12 +71,22 @@ func TestWorkflowCallPreview(t *testing.T) {
 		f.JSON("GET", f.preview+"?"+bad, nil, 400)
 	}
 	f.JSON("GET", f.nodes, nil, 404)
+	other := f.JSON("POST", "apps", object{"name": "Other", "mode": "workflow"}, 201)["id"].(string)
+	f.JSON("GET", strings.Replace(next, f.flow, other, 1), nil, 404)
+	f.exec("UPDATE workflow_runs SET tenant_id=gen_random_uuid() WHERE id=$1", f.run)
+	f.JSON("GET", next, nil, 404)
+	f.exec("UPDATE workflow_runs SET tenant_id=$2 WHERE id=$1", f.run, f.Tenant)
 	f.exec(`UPDATE agent_call_parent_runs SET parent_call_id=gen_random_uuid() WHERE id=$1`, f.parent)
 	if got := f.JSON("GET", f.preview, nil, 200); len(got["items"].([]any)) != 0 {
 		t.Fatal(got)
 	}
 	f.JSON("GET", f.preview+"?after_call_id="+f.call, nil, 404)
+	f.exec("UPDATE agent_call_parent_runs SET parent_call_id=NULL WHERE id=$1", f.parent)
 	f.exec(`UPDATE workflow_runs SET created_by=gen_random_uuid() WHERE id=$1`, f.run)
+	f.JSON("GET", f.preview, nil, 404)
+	f.exec("UPDATE workflow_runs SET created_by=$2 WHERE id=$1", f.run, f.Account)
+	f.JSON("GET", next, nil, 200)
+	f.publish()
 	f.JSON("GET", f.preview, nil, 404)
 }
 
@@ -406,5 +422,43 @@ func TestWorkflowCallPrevious(t *testing.T) {
 	f.exec(`UPDATE agent_calls SET context_id=gen_random_uuid() WHERE id=$1`, earlier)
 	if d := read(); d["previous_location"] != nil {
 		t.Fatal(d)
+	}
+}
+
+// spec: agent-v2-workflow-execution/recheck-a-stopped-preview-with-mixed-child-results
+func TestWorkflowCallPreviewConfirmation(t *testing.T) {
+	f := callRunSetup(t)
+	done, pending := uuid.NewString(), uuid.NewString()
+	f.exec(`INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,target_kind,target_id,idempotency_digest,request_fingerprint,status,material_ids,created_at,stop_requested_at,cancel_dispatched_at,terminal_at)
+ VALUES($1,$3,$4,$5,'dify',$6,'done','b','succeeded','[]',now(),NULL,NULL,now()),
+ ($2,$3,$4,$5,'temporary',$6,'pending','c','running','[]',now(),now(),now(),NULL)`, done, pending, f.Tenant, f.parent, f.run, f.agent)
+	f.exec("UPDATE agent_calls SET status='stop_unconfirmed',cancel_dispatched_at=now(),terminal_at=NULL WHERE id=$1", f.call)
+	read := func() map[string]object {
+		t.Helper()
+		rows := f.JSON("GET", f.preview, nil, 200)["items"].([]any)
+		if len(rows) != 3 {
+			t.Fatal(rows)
+		}
+		items := make(map[string]object)
+		for _, row := range rows {
+			item := row.(object)
+			if len(item) != 8 {
+				t.Fatal(item)
+			}
+			items[item["call_id"].(string)] = item
+		}
+		return items
+	}
+	before := read()
+	if before[done]["status"] != "succeeded" || before[f.call]["status"] != "stop_unconfirmed" || before[pending]["status"] != "running" ||
+		before[pending]["stop_requested_at"] == nil || before[pending]["stop_confirmed_at"] != nil || before[pending]["terminal_at"] != nil {
+		t.Fatal(before)
+	}
+	f.exec("UPDATE agent_calls SET status='stopped',stop_confirmed_source='native_run_event',stop_confirmed_at=now(),terminal_at=now() WHERE id=$1", pending)
+	after := read()
+	stopped := after[pending]
+	if stopped["status"] != "stopped" || stopped["stop_confirmed_at"] == nil || stopped["stop_confirmed_at"] != stopped["terminal_at"] ||
+		!maps.Equal(before[done], after[done]) || !maps.Equal(before[f.call], after[f.call]) {
+		t.Fatal(after)
 	}
 }
