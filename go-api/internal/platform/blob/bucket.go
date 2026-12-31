@@ -29,6 +29,12 @@ type bucketStore struct {
 	driver bucketDriver
 }
 
+func (s bucketStore) Close() error {
+	if c, ok := s.driver.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
 func (s bucketStore) Kind() string { return s.kind }
 func (s bucketStore) Create(ctx context.Context, key string, data []byte) error {
 	return s.CreateFrom(ctx, key, bytes.NewReader(data))

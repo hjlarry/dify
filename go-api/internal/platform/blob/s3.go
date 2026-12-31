@@ -32,6 +32,8 @@ func openKind(ctx context.Context, kind, root string) (Store, error) {
 	switch kind {
 	case "supabase":
 		return openSupabase(ctx)
+	case "clickzetta-volume":
+		return openClickVolume()
 	case "huawei-obs":
 		return openOBS(ctx)
 	case "tencent-cos":

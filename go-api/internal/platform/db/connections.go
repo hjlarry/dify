@@ -4,6 +4,7 @@ package db
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -81,6 +82,9 @@ func (c *Connections) Ping(ctx context.Context) error {
 }
 
 func (c *Connections) Close() {
+	if store, ok := c.Objects.(io.Closer); ok {
+		_ = store.Close()
+	}
 	if c.Redis != nil {
 		_ = c.Redis.Close()
 	}
