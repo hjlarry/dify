@@ -1,7 +1,5 @@
-// For format details, see https://aka.ms/devcontainer.json. For config options, see the
-// README at: https://github.com/devcontainers/templates/tree/main/src/anaconda
 {
-	"name": "Python 3.13",
+	"name": "Dify Go API, Web and Agent",
 	"build": {
 		"context": "..",
 		"dockerfile": "Dockerfile"
@@ -10,6 +8,9 @@
 		"source=dify-dev-tmp,target=/tmp,type=volume"
 	],
 	"features": {
+		"ghcr.io/devcontainers/features/go:1": {
+			"version": "1.25.4"
+		},
 		"ghcr.io/devcontainers/features/node:1": {
 			"nodeGypDependencies": true,
 			"version": "24.24.0"
@@ -29,7 +30,7 @@
 	"customizations": {
 		"vscode": {
 			"extensions": [
-				"ms-python.pylint",
+				"golang.go",
 				"GitHub.copilot",
 				"ms-python.python"
 			]
@@ -37,13 +38,4 @@
 	},
 	"postStartCommand": "./.devcontainer/post_start_command.sh",
 	"postCreateCommand": "./.devcontainer/post_create_command.sh"
-	// Features to add to the dev container. More info: https://containers.dev/features.
-	// "features": {},
-	// Use 'forwardPorts' to make a list of ports inside the container available locally.
-	// "forwardPorts": [],
-	// Use 'postCreateCommand' to run commands after the container is created.
-	// "postCreateCommand": "python --version",
-	// Configure tool-specific properties.
-	// "customizations": {},
-	// Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
 }

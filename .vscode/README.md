@@ -1,12 +1,17 @@
 # Debugging with VS Code
 
-[`launch.json.template`](launch.json.template) provides API and Celery worker debug configurations for VS Code / Cursor. Both use `api/.venv/bin/python`; complete the [backend setup](../api/README.md) first.
+The [launch template](launch.json.template) attaches Delve to a running Go
+API or Worker. Using the normal launch scripts keeps middleware settings,
+storage and secrets consistent with the [backend guide](../go-api/README.md).
 
-## How to Use
-
-1. Copy `.vscode/launch.json.template` to `.vscode/launch.json`, or merge the configurations into an existing file.
-1. **Select Debug Configuration**: Go to the Run and Debug view in VS Code / Cursor (Ctrl+Shift+D or Cmd+Shift+D).
-1. **Start Debugging**: Select the desired configuration from the dropdown menu and click the green play button.
+1. Install the Go extension (`golang.go`) and its Delve debugger.
+2. Prepare a fresh environment with `make dev-setup`. For an existing
+   installation, follow the upgrade guide first.
+3. Run `./dev/start-api` and `./dev/start-worker` in separate terminals.
+   To disable compiler optimizations, prefix either command with
+   `GOFLAGS='"-gcflags=all=-N -l"'`.
+4. Merge the template into `.vscode/launch.json`. Run **Go: Attach to Dify API
+   or Worker** and choose the process under `go-api/bin/`.
 
 Start the frontend separately using the [frontend guide](../web/README.md).
 

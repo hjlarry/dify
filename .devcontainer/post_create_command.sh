@@ -1,16 +1,19 @@
 #!/bin/bash
-WORKSPACE_ROOT=$(pwd)
+set -euo pipefail
+cd "$(dirname "$0")/.."
 
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 corepack enable
-cd web && pnpm install
+make prepare-web
 pipx install uv
 
-echo "alias start-api=\"cd $WORKSPACE_ROOT/api && uv run python -m flask run --host 0.0.0.0 --port=5001 --debug\"" >> ~/.bashrc
-echo "alias start-worker=\"$WORKSPACE_ROOT/dev/start-worker --pool threads\"" >> ~/.bashrc
-echo "alias start-web=\"cd $WORKSPACE_ROOT/web && pnpm dev\"" >> ~/.bashrc
-echo "alias start-web-prod=\"cd $WORKSPACE_ROOT/web && pnpm build && pnpm start\"" >> ~/.bashrc
-echo "alias start-containers=\"cd $WORKSPACE_ROOT/docker && docker-compose -f docker-compose.middleware.yaml -p dify --env-file middleware.env up -d\"" >> ~/.bashrc
-echo "alias stop-containers=\"cd $WORKSPACE_ROOT/docker && docker-compose -f docker-compose.middleware.yaml -p dify --env-file middleware.env down\"" >> ~/.bashrc
-
-source /home/vscode/.bashrc
+# Reuse the same environment and migration steps as a native checkout.
+printf '\nDIFY_DEV_ROOT=%q\n' "$PWD" >> "$HOME/.bashrc"
+cat >> "$HOME/.bashrc" <<'EOF'
+alias start-api='"$DIFY_DEV_ROOT/dev/start-api"'
+alias start-worker='"$DIFY_DEV_ROOT/dev/start-worker"'
+alias start-web='"$DIFY_DEV_ROOT/dev/start-web"'
+alias start-web-prod='cd "$DIFY_DEV_ROOT/web" && pnpm build && pnpm start'
+alias start-containers='make -C "$DIFY_DEV_ROOT" prepare-docker prepare-api'
+alias stop-containers='make -C "$DIFY_DEV_ROOT" dev-clean'
+EOF

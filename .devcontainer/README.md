@@ -1,7 +1,14 @@
 # Development with devcontainer
 
-This project includes a devcontainer configuration that allows you to open the project in a container with a fully configured development environment.
-The create hook installs workspace JavaScript dependencies and `uv`; the start hook synchronizes backend dependencies. Follow the [backend setup](../api/README.md) and [frontend guide](../web/README.md) to configure environment files and start services.
+Use the container's Go toolchain for the API and Worker. The Python runtime
+supports the separate Agent backend and reference tools. The create hook installs
+Web dependencies and uv. The start hook downloads Go modules.
+
+For a fresh workspace, run `start-containers` in a new terminal to start
+middleware and initialize PostgreSQL. Run `start-api`, `start-worker` and
+`start-web` in separate terminals. Use `stop-containers` to stop middleware.
+To upgrade existing data, follow the [Go backend guide](../go-api/README.md)
+before starting services. See also the [frontend guide](../web/README.md).
 
 ## GitHub Codespaces
 
