@@ -48,7 +48,6 @@ jobs:
       web-changed: ${{ steps.changes.outputs.web }}
       vdb-changed: ${{ steps.changes.outputs.vdb }}
       migration-changed: ${{ steps.changes.outputs.migration }}
-      mysql-transaction-changed: ${{ steps.changes.outputs.mysql-transaction }}
       sandbox-runtime-changed: ${{ steps.changes.outputs.sandbox-runtime }}
       dify-agent-changed: ${{ steps.changes.outputs.dify-agent }}
       dify-ui-docs-changed: ${{ steps.changes.outputs.dify-ui-docs }}
@@ -181,44 +180,17 @@ jobs:
               - '.github/workflows/main-ci.yml'
               - '.github/workflows/dify-ui-docs-tests.yml'
             migration:
-              - 'api/migrations/**'
-              - 'api/.env.example'
-              - '.github/workflows/db-migration-test.yml'
-              - 'docker/.env.example'
-              - 'docker/envs/middleware.env.example'
-              - 'docker/docker-compose.middleware.yaml'
-              - 'docker/docker-compose-template.yaml'
-              - 'docker/generate_docker_compose'
-              - 'docker/ssrf_proxy/**'
-              - 'docker/volumes/sandbox/conf/**'
-            mysql-transaction:
-              # Whole layers instead of single files: the tests reach most of them through imports.
-              - 'api/core/**'
-              - 'api/domain/**'
-              - 'api/extensions/**'
-              - 'api/libs/**'
-              - 'api/migrations/**'
-              - 'api/models/**'
-              - 'api/repositories/**'
-              - 'api/services/**'
-              - 'api/tasks/**'
-              - 'api/tests/helpers/unit/**'
+              - 'go-api/migrations/**'
+              - 'go-api/cmd/migrate/**'
+              - 'go-api/internal/platform/db/**'
+              - 'go-api/internal/platform/pgtest/**'
+              - 'go-api/internal/acceptance/**'
+              - 'go-api/internal/**/repo/**'
+              - 'go-api/go.mod'
+              - 'go-api/go.sum'
+              - '.github/actions/setup-go-api/**'
               - '.github/workflows/main-ci.yml'
-              - 'api/tests/mysql_integration_tests/**'
-              - 'api/conftest.py'
-              - 'api/tests/pytest_dify.py'
-              - 'api/pyproject.toml'
-              - 'api/uv.lock'
-              - 'api/.env.example'
-              - '.github/workflows/mysql-transaction-tests.yml'
-              - 'docker/.env.example'
-              - 'docker/envs/middleware.env.example'
-              - 'docker/docker-compose.middleware.yaml'
-              - 'docker/docker-compose-template.yaml'
-              - 'docker/generate_docker_compose'
-              - 'docker/ssrf_proxy/**'
-              - 'docker/volumes/sandbox/conf/**'
-              - '!api/**/*.md'
+              - '.github/workflows/db-migration-test.yml'
             python-style:
               - 'api/**'
               - 'scripts/ast_grep_guard.py'
@@ -657,59 +629,6 @@ jobs:
 
           if [[ "$TESTS_CHANGED" == 'false' && "$RUN_RESULT" == 'skipped' ]]; then
             echo "DB migration tests were skipped because no migration-related files changed."
-            exit 0
-          fi
-
-          echo "Unexpected test state: changed=$TESTS_CHANGED, result=$RUN_RESULT" >&2
-          exit 1
-
-  mysql-transaction-tests-run:
-    name: Run MySQL Transaction Tests
-    needs:
-      - pre_job
-      - check-changes
-    if: needs.pre_job.outputs.should_skip != 'true' && needs.check-changes.outputs.mysql-transaction-changed == 'true'
-    uses: ./.github/workflows/mysql-transaction-tests.yml
-
-  mysql-transaction-tests:
-    name: MySQL Transaction Tests
-    if: ${{ always() }}
-    needs:
-      - pre_job
-      - check-changes
-      - mysql-transaction-tests-run
-    runs-on: depot-ubuntu-24.04
-    steps:
-      - name: Finalize MySQL Transaction Tests status
-        env:
-          SHOULD_SKIP_WORKFLOW: ${{ needs.pre_job.outputs.should_skip }}
-          TESTS_CHANGED: ${{ needs.check-changes.outputs.mysql-transaction-changed }}
-          RUN_RESULT: ${{ needs.mysql-transaction-tests-run.result }}
-          PRE_JOB_RESULT: ${{ needs.pre_job.result }}
-          CHANGES_RESULT: ${{ needs.check-changes.result }}
-        run: |
-          if [[ "$SHOULD_SKIP_WORKFLOW" == 'true' ]]; then
-            echo "MySQL transaction tests were skipped because this workflow run duplicated a successful or newer run."
-            exit 0
-          fi
-
-          if [[ "$PRE_JOB_RESULT" != 'success' || "$CHANGES_RESULT" != 'success' ]]; then
-            echo "Cannot finalize tests: duplicate check=$PRE_JOB_RESULT, change detection=$CHANGES_RESULT" >&2
-            exit 1
-          fi
-
-          if [[ "$TESTS_CHANGED" == 'true' ]]; then
-            if [[ "$RUN_RESULT" == 'success' ]]; then
-              echo "MySQL transaction tests ran successfully."
-              exit 0
-            fi
-
-            echo "MySQL transaction tests were required but finished with result: $RUN_RESULT" >&2
-            exit 1
-          fi
-
-          if [[ "$TESTS_CHANGED" == 'false' && "$RUN_RESULT" == 'skipped' ]]; then
-            echo "MySQL transaction tests were skipped because no MySQL transaction-related files changed."
             exit 0
           fi
 
