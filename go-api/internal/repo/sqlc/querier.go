@@ -1250,10 +1250,12 @@ type Querier interface {
 	QueueSpaceProvision(ctx context.Context, arg QueueSpaceProvisionParams) error
 	QueueSpaceRevokes(ctx context.Context, arg QueueSpaceRevokesParams) (int64, error)
 	QueueVectorUsageRefresh(ctx context.Context, arg QueueVectorUsageRefreshParams) error
+	RBACMigrationAgents(ctx context.Context, arg RBACMigrationAgentsParams) ([]RBACMigrationAgentsRow, error)
 	RBACMigrationDatasets(ctx context.Context, arg RBACMigrationDatasetsParams) ([]RBACMigrationDatasetsRow, error)
 	RBACMigrationMembers(ctx context.Context, arg RBACMigrationMembersParams) ([]RBACMigrationMembersRow, error)
 	RBACMigrationOwner(ctx context.Context, tenant string) (RBACMigrationOwnerRow, error)
 	RBACMigrationResources(ctx context.Context, arg RBACMigrationResourcesParams) ([]RBACMigrationResourcesRow, error)
+	RBACMigrationTenants(ctx context.Context, arg RBACMigrationTenantsParams) ([]string, error)
 	RateLimitAppTriggers(ctx context.Context, tenant string) error
 	ReadApps(ctx context.Context, arg ReadAppsParams) ([]ReadAppsRow, error)
 	ReadComposerRevision(ctx context.Context, arg ReadComposerRevisionParams) (ReadComposerRevisionRow, error)

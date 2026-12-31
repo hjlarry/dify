@@ -1,6 +1,7 @@
 package interop
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -8,11 +9,33 @@ import (
 )
 
 func TestAgentMigrationPort(t *testing.T) {
-	e, tenant, actor := localRBAC(t)
+	e, _, actor := localRBAC(t)
+	const tenant = "8864849c-6155-483b-8501-331e791eb906"
 	ctx := t.Context()
-	for _, apply := range []bool{false, true, true} {
-		if _, err := e.MigrateAgentRoles(ctx, tenant, apply); err != nil {
+	for i, apply := range []bool{false, true, true} {
+		report, err := e.MigrateAgentRoles(ctx, tenant, apply)
+		if err != nil {
 			t.Fatal("roles", err)
+		}
+		if i == 2 {
+			if len(report.Roles) != 0 || len(report.Templates) != 0 {
+				t.Fatal("not idempotent", report)
+			}
+			continue
+		}
+		if len(report.Roles) == 0 || len(report.Templates) != 1 {
+			t.Fatal("missing legacy rows", report)
+		}
+		if apply {
+			for _, r := range report.Roles {
+				if r.Skipped != "" || !slices.Contains(r.Removed, "agent.manage") || !slices.Contains(r.Added, "agent.create") || !slices.Contains(r.Policies, "agent.full_access") {
+					t.Fatal("incomplete migration", r)
+				}
+				role, err := e.WorkspaceRole(ctx, tenant, actor, r.ID, "en", true)
+				if err != nil || !slices.Contains(role.Keys, "skill.view") || slices.Contains(role.Keys, "agent.manage") {
+					t.Fatal("unexpected keys", role, err)
+				}
+			}
 		}
 	}
 	first, second := uuid.NewString(), uuid.NewString()

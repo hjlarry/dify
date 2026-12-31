@@ -40,3 +40,19 @@ func (s *Store) MigrationResources(ctx context.Context, f domain.AccessSync, lim
 	}
 	return out, nil
 }
+
+func (s *Store) MigrationTenants(ctx context.Context, after string, limit int32) ([]string, error) {
+	return sqlc.New(s.pool).RBACMigrationTenants(ctx, sqlc.RBACMigrationTenantsParams{AfterID: after, PageSize: limit})
+}
+
+func (s *Store) MigrationAgents(ctx context.Context, tenant, after string, limit int32) ([]domain.LegacyAgent, error) {
+	rows, err := sqlc.New(s.pool).RBACMigrationAgents(ctx, sqlc.RBACMigrationAgentsParams{Tenant: tenant, AfterID: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.LegacyAgent, len(rows))
+	for i, r := range rows {
+		out[i] = domain.LegacyAgent{ID: r.Agent, Creator: r.Creator, BackingApp: r.BackingApp}
+	}
+	return out, nil
+}

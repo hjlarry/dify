@@ -17,6 +17,7 @@ type AgentMigrationReport struct {
 }
 
 type AgentMigrations interface {
+	BindCreator(ctx context.Context, target AccessTarget) (PolicyMembers, error)
 	MigrateAgentRoles(ctx context.Context, tenant string, apply bool) (AgentMigrationReport, error)
 	ConfiguredAgents(ctx context.Context, tenant string, agents []string) (map[string]bool, error)
 }
@@ -26,4 +27,8 @@ func (CommunityPorts) MigrateAgentRoles(context.Context, string, bool) (AgentMig
 }
 func (CommunityPorts) ConfiguredAgents(context.Context, string, []string) (map[string]bool, error) {
 	return nil, ErrRBACUnavailable
+}
+
+func (CommunityPorts) BindCreator(context.Context, AccessTarget) (PolicyMembers, error) {
+	return PolicyMembers{}, ErrRBACUnavailable
 }

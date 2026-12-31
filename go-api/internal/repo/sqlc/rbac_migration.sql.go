@@ -9,6 +9,47 @@ import (
 	"context"
 )
 
+const rBACMigrationAgents = `-- name: RBACMigrationAgents :many
+SELECT id::text AS agent,coalesce(created_by::text,'')::text AS creator,
+       coalesce(backing_app_id::text,'')::text AS backing_app
+FROM agents
+WHERE tenant_id=$1::text::uuid AND status<>'archived'
+  AND ($2::text='' OR id>nullif($2::text,'')::uuid)
+ORDER BY id LIMIT $3::integer
+`
+
+type RBACMigrationAgentsParams struct {
+	Tenant   string `json:"tenant"`
+	AfterID  string `json:"after_id"`
+	PageSize int32  `json:"page_size"`
+}
+
+type RBACMigrationAgentsRow struct {
+	Agent      string `json:"agent"`
+	Creator    string `json:"creator"`
+	BackingApp string `json:"backing_app"`
+}
+
+func (q *Queries) RBACMigrationAgents(ctx context.Context, arg RBACMigrationAgentsParams) ([]RBACMigrationAgentsRow, error) {
+	rows, err := q.db.Query(ctx, rBACMigrationAgents, arg.Tenant, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RBACMigrationAgentsRow{}
+	for rows.Next() {
+		var i RBACMigrationAgentsRow
+		if err := rows.Scan(&i.Agent, &i.Creator, &i.BackingApp); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rBACMigrationMembers = `-- name: RBACMigrationMembers :many
 SELECT j.id::text AS membership,j.tenant_id::text AS tenant,j.account_id::text AS account,j.role
 FROM tenant_account_joins j
@@ -126,6 +167,37 @@ func (q *Queries) RBACMigrationResources(ctx context.Context, arg RBACMigrationR
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const rBACMigrationTenants = `-- name: RBACMigrationTenants :many
+SELECT id::text AS tenant FROM tenants
+WHERE ($1::text='' OR id>nullif($1::text,'')::uuid)
+ORDER BY id LIMIT $2::integer
+`
+
+type RBACMigrationTenantsParams struct {
+	AfterID  string `json:"after_id"`
+	PageSize int32  `json:"page_size"`
+}
+
+func (q *Queries) RBACMigrationTenants(ctx context.Context, arg RBACMigrationTenantsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, rBACMigrationTenants, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var tenant string
+		if err := rows.Scan(&tenant); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -22,3 +22,16 @@ WHERE (sqlc.arg(tenant)::text='' OR r.tenant_id=nullif(sqlc.arg(tenant)::text,''
   AND (sqlc.arg(resource)::text='' OR r.id=nullif(sqlc.arg(resource)::text,'')::uuid)
   AND (sqlc.arg(after_id)::text='' OR r.id>nullif(sqlc.arg(after_id)::text,'')::uuid)
 ORDER BY r.id LIMIT sqlc.arg(page_size)::integer;
+
+-- name: RBACMigrationTenants :many
+SELECT id::text AS tenant FROM tenants
+WHERE (sqlc.arg(after_id)::text='' OR id>nullif(sqlc.arg(after_id)::text,'')::uuid)
+ORDER BY id LIMIT sqlc.arg(page_size)::integer;
+
+-- name: RBACMigrationAgents :many
+SELECT id::text AS agent,coalesce(created_by::text,'')::text AS creator,
+       coalesce(backing_app_id::text,'')::text AS backing_app
+FROM agents
+WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND status<>'archived'
+  AND (sqlc.arg(after_id)::text='' OR id>nullif(sqlc.arg(after_id)::text,'')::uuid)
+ORDER BY id LIMIT sqlc.arg(page_size)::integer;

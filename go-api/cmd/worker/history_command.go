@@ -26,6 +26,7 @@ const (
 type maintenanceFunc func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error
 
 var maintenanceCommands = map[string]maintenanceFunc{
+	"rbac-migrate-agent-permissions":   runRBACAgents,
 	"rbac-migrate-dataset-permissions": runRBACDatasets,
 	"rbac-migrate-member-roles":        runRBACMembers,
 	"rbac-retry-resource-access":       runRetryAccess,

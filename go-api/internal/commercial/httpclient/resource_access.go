@@ -141,12 +141,8 @@ func (e *enterpriseClient) SyncCreator(ctx context.Context, tenant, actor, kind,
 		return nil
 	}
 	t := commercial.AccessTarget{Tenant: tenant, Actor: actor, Kind: kind, Resource: id}
-	if t.Resource == "" || !resourceKind(t.Kind) {
-		return errScope
-	}
-	q := url.Values{"resource_type": {t.Kind}, t.Kind + "_id": {t.Resource}}
-	var out commercial.PolicyMembers
-	if err := e.accessPolicyCall(ctx, t.Tenant, t.Actor, "PUT", "/creator-member-bindings", q, nil, &out); err != nil {
+	out, err := e.BindCreator(ctx, t)
+	if err != nil {
 		return err
 	}
 	ids := map[string]bool{}
@@ -164,4 +160,18 @@ func (e *enterpriseClient) SyncCreator(ctx context.Context, tenant, actor, kind,
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Policy < entries[j].Policy })
 	return e.AppendWhitelist(ctx, t.Tenant, t.Actor, t.Kind, entries)
+}
+
+// BindCreator is also used by the legacy agent migration, which manages
+// whitelist membership separately from the creator's policy bindings.
+func (e *enterpriseClient) BindCreator(ctx context.Context, t commercial.AccessTarget) (commercial.PolicyMembers, error) {
+	var out commercial.PolicyMembers
+	if t.Resource == "" || !resourceKind(t.Kind) {
+		return out, errScope
+	}
+	q := url.Values{"resource_type": {t.Kind}, t.Kind + "_id": {t.Resource}}
+	if err := e.accessPolicyCall(ctx, t.Tenant, t.Actor, "PUT", "/creator-member-bindings", q, nil, &out); err != nil {
+		return commercial.PolicyMembers{}, err
+	}
+	return out, nil
 }

@@ -42,3 +42,7 @@ type AccessQueue interface {
 	ClaimAccessSync(context.Context) (AccessSync, bool, error)
 	SettleAccessSync(context.Context, AccessSync, time.Duration) error
 }
+
+type LegacyAgent struct {
+	ID, Creator, BackingApp string
+}

@@ -25,6 +25,21 @@ func TestDifyLiveInner(t *testing.T) {
 	templates := NewAccessPolicyTemplateRepo(d, nil)
 	policies := NewAccessPolicyRepo(d, nil, templates)
 	roles := NewRBACRepo(d, nil)
+	// Seed rows from before agent.manage was split. The current HTTP API no
+	// longer accepts that key on new roles.
+	const tenant = "8864849c-6155-483b-8501-331e791eb906"
+	if _, err := roles.CreateRole(t.Context(), &biz.RBACRole{
+		TenantID: tenant, Type: biz.RBACRoleTypeWorkspace, Category: biz.RBACRoleCategoryGlobalCustom,
+		Name: "Legacy operator", PermissionKeys: []string{"skill.view", "agent.manage"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := roles.CreateRoleTemplate(t.Context(), &biz.RBACRoleTemplate{
+		Type: biz.RBACRoleTypeWorkspace, Category: biz.RBACRoleCategoryGlobalCustom,
+		Name: "Legacy template", PermissionKeys: []string{"skill.view", "agent.manage"},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	roleUC := biz.NewRBACUsecase(roles, policies, templates)
 	policyUC := biz.NewAccessPolicyUsecase(policies, templates, roles)
 	mux := http.NewServeMux()

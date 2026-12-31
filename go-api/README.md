@@ -412,6 +412,14 @@ Review the proposed changes before using `--apply`. **This step opens previously
 
 If the toggle succeeded but a later member batch failed, the normal scan skips that resource on retry. After correcting the failure, supply `--apply --resume-members --tenant-id UUID --resource-type app --resource-id UUID` (or use `dataset`) to replay member policies for that single resource. Recovery requires automatic inclusion and scope `all` and leaves the switch alone.
 
+### Migrate Agent roles and access
+
+Run `/app/worker rbac-migrate-agent-permissions --tenant-id UUID` first. This asks RBAC for custom roles using `agent.manage` and reports proposed permission and policy changes. **Role templates are shared. Even a single-workspace apply can change global templates.** The worker reports a template only once across workspace pages. Omitting the tenant selects all workspaces.
+
+Review any specific backing-app whitelists in the preview. Existing Agent whitelist configurations and archived agents are skipped. For uninitialized agents with a known scope, `--apply` assigns default access to workspace members except system owners and administrators, syncs creator bindings when available and turns on automatic inclusion last. Without a creator the workspace owner acts as operator. A backing-app restriction is reported and does not limit the new Agent whitelist.
+
+Pause role and Agent edits and back up RBAC settings before applying. Each service write commits independently. After a failure correct the cause and rerun to pick up remaining uninitialized agents. Check the role and scope skip reasons. `--batch-size`, `--agent-batch-size` and `--member-batch-size` each default to 500.
+
 ### Repair RBAC resource access
 
 Preview `/app/worker rbac-retry-resource-access --tenant-id UUID --resource-type all --dry-run`. You can select `app`, `dataset` or `agent` individually. A workspace owner is required. Omit `--dry-run` to queue an access sync for every selected resource. The queue needs a Go worker with RBAC enabled and matching Redis settings. A queued count only confirms scheduling. On each page the worker rechecks the resource's automatic inclusion setting before appending current members to its default policy.
