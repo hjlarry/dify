@@ -11,6 +11,10 @@ import (
 // Build private operator exports beside the destination, then publish the
 // complete file. Never expose a partial migration manifest or log.
 func publishOperatorFile(ctx context.Context, filename string, storage blob.Store, write func(io.Writer) error) error {
+	return writeOperatorFile(ctx, filename, storage, true, write)
+}
+
+func writeOperatorFile(ctx context.Context, filename string, storage blob.Store, overwrite bool, write func(io.Writer) error) error {
 	var dir string
 	if storage == nil {
 		dir = filepath.Dir(filename)
@@ -38,6 +42,10 @@ func publishOperatorFile(ctx context.Context, filename string, storage blob.Stor
 	}
 	if err = file.Close(); err != nil {
 		return err
+	}
+	if !overwrite {
+		// Atomic create-if-absent also protects a path created during export.
+		return os.Link(file.Name(), filename)
 	}
 	return os.Rename(file.Name(), filename)
 }

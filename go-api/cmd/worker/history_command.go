@@ -27,6 +27,7 @@ type maintenanceFunc func(context.Context, config.Config, *slog.Logger, string, 
 
 var maintenanceCommands = map[string]maintenanceFunc{
 	"vdb-migrate":                      runVectorMigration,
+	"app-migration-template":           runAppMigrationTemplate,
 	"add-qdrant-index":                 runQdrantIndex,
 	"old-metadata-migration":           runMetadataMigration,
 	"rbac-migrate-agent-permissions":   runRBACAgents,
