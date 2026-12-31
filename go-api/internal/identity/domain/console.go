@@ -5,6 +5,9 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 var (
@@ -188,11 +191,14 @@ type Sessions interface {
 // NormalizedEmail is used for registration collision checks only. Login
 // still matches the actual, verified delivery address.
 func NormalizedEmail(email string) string {
-	email = strings.ToLower(email)
-	name, host, ok := strings.Cut(email, "@")
-	if !ok {
+	// Match Python str.lower and rpartition for stored addresses,
+	// including Unicode and quoted local parts.
+	email = cases.Lower(language.Und).String(email)
+	split := strings.LastIndexByte(email, '@')
+	if split < 0 {
 		return email
 	}
+	name, host := email[:split], email[split+1:]
 	name, _, _ = strings.Cut(name, "+")
 	switch host {
 	case "gmail.com", "googlemail.com":
