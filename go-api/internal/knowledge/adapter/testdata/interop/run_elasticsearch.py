@@ -1,9 +1,10 @@
-"""With the pinned API venv, run against an empty disposable Elasticsearch on loopback."""
+"""Use the pinned API venv and an empty Elasticsearch or Huawei CSS on loopback."""
 
 import os
 import subprocess
 import sys
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlsplit
@@ -15,15 +16,27 @@ def verify(api: Path) -> None:
         raise RuntimeError("Use a disposable loopback instance")
     sys.path.insert(0, str(api.resolve()))
     from core.rag.models.document import Document
-    from dify_vdb_elasticsearch import elasticsearch_vector as legacy
 
-    config = legacy.ElasticSearchConfig(
-        host="127.0.0.1",
-        port=urlsplit(raw).port,
-        username="elastic",
-        password=os.environ["VDB_TEST_KEY"],
-    )
-    driver = legacy.ElasticSearchVector("LegacyCollection", config, [])
+    if os.environ.get("VDB_TEST_CSS") == "true":
+        from dify_vdb_huawei_cloud import huawei_cloud_vector as legacy
+
+        config = legacy.HuaweiCloudVectorConfig(
+            hosts=raw,
+            username=os.environ.get("VDB_TEST_USER", "elastic"),
+            password=os.environ["VDB_TEST_KEY"],
+        )
+        factory = partial(legacy.HuaweiCloudVector, config=config)
+    else:
+        from dify_vdb_elasticsearch import elasticsearch_vector as legacy
+
+        config = legacy.ElasticSearchConfig(
+            host="127.0.0.1",
+            port=urlsplit(raw).port,
+            username="elastic",
+            password=os.environ["VDB_TEST_KEY"],
+        )
+        factory = partial(legacy.ElasticSearchVector, config=config, attributes=[])
+    driver = factory("LegacyCollection")
     client = driver._client
     names = ["legacycollection", "newcollection", "rebuiltcollection"]
     if any(client.indices.exists(index=name) for name in names):
@@ -54,7 +67,7 @@ def verify(api: Path) -> None:
             check=True,
         )
         for name in ("LegacyCollection", "NewCollection"):
-            reader = legacy.ElasticSearchVector(name, config, [])
+            reader = factory(name)
             hits = reader.search_by_vector(
                 [1.0, 0.0], top_k=3, document_ids_filter=[original]
             )

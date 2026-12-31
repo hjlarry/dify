@@ -3,10 +3,13 @@ package adapter
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
@@ -19,11 +22,56 @@ type elasticIndex struct {
 }
 
 func (c Elasticsearch) legacy(k domain.Index) (elasticIndex, error) {
-	if k.Backend != "elasticsearch" && k.Backend != "elasticsearch-ja" || !collectionName.MatchString(k.Collection) || k.Collection[0] == '_' || k.Dataset == "" || k.Tenant == "" {
+	if k.Backend != "elasticsearch" && k.Backend != "elasticsearch-ja" && k.Backend != "huawei_cloud" || !collectionName.MatchString(k.Collection) || k.Collection[0] == '_' || k.Dataset == "" || k.Tenant == "" {
+		return elasticIndex{}, domain.ErrVectorRoute
+	}
+	if k.Backend == "huawei_cloud" {
+		h, err := c.huaweiClient()
+		return elasticIndex{h, strings.ToLower(k.Collection), k.Dataset}, err
+	}
+	if c.HuaweiHosts != "" {
 		return elasticIndex{}, domain.ErrVectorRoute
 	}
 	h, err := c.client()
 	return elasticIndex{h, strings.ToLower(k.Collection), k.Dataset}, err
+}
+
+// CSS accepts multiple nodes from one cluster. Retry only configured
+// peers with the same protocol and path, preserving TLS verification.
+func (c Elasticsearch) huaweiClient() (elasticClient, error) {
+	if c.HuaweiHosts == "" || (c.User == "") != (c.Password == "") {
+		return elasticClient{}, domain.ErrVectorRoute
+	}
+	var hosts []string
+	var first *url.URL
+	for _, host := range strings.Split(c.HuaweiHosts, ",") {
+		u, err := url.Parse(strings.TrimSpace(host))
+		if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return elasticClient{}, domain.ErrVectorRoute
+		}
+		u.Path = strings.TrimRight(u.Path, "/")
+		if first == nil {
+			first = u
+		} else if u.Scheme != first.Scheme || u.Path != first.Path {
+			return elasticClient{}, domain.ErrVectorRoute
+		}
+		hosts = append(hosts, u.Host)
+	}
+	ep := domain.VectorEndpoint{URL: first.String()}
+	if c.User != "" {
+		ep.Key = "Basic " + base64.StdEncoding.EncodeToString([]byte(c.User+":"+c.Password))
+	}
+	h, err := newVectorHTTP(ep, "Authorization", 60*time.Second)
+	if err != nil {
+		return elasticClient{}, err
+	}
+	if err = h.configureTLS(c.CA, ""); err != nil {
+		return elasticClient{}, err
+	}
+	h.retryHosts = hosts
+	h.retries = min(10, max(2, len(hosts)-1))
+	h.retryTimeout = true
+	return elasticClient{h}, nil
 }
 
 func legacyElasticMapping(backend string, dim int) fields {
@@ -39,6 +87,10 @@ func legacyElasticMapping(backend string, dim int) fields {
 		props["vector"] = fields{"type": "knn_vector", "dimension": dim, "method": fields{
 			"name": "hnsw", "space_type": "l2", "engine": "faiss", "parameters": fields{"ef_construction": 64, "m": 8},
 		}}
+	}
+	if backend == "huawei_cloud" {
+		doc["settings"] = fields{"index.vector": true}
+		props["vector"] = fields{"type": "vector", "dimension": dim, "indexing": true, "algorithm": "GRAPH", "metric": "cosine", "neighbors": 32, "efc": 128}
 	}
 	if backend == "elasticsearch-ja" {
 		content["analyzer"], content["search_analyzer"] = "ja_analyzer", "ja_analyzer"
@@ -74,6 +126,15 @@ func (c elasticIndex) ensure(ctx context.Context, backend string, dim int) error
 	}
 	if backend == "opensearch" {
 		if v.Type != "knn_vector" {
+			return domain.ErrVectorRoute
+		}
+		if v.Dimension != dim {
+			return domain.ErrEmbedding
+		}
+		return nil
+	}
+	if backend == "huawei_cloud" {
+		if v.Type != "vector" || v.Indexing != nil && !*v.Indexing || !strings.EqualFold(v.Metric, "cosine") {
 			return domain.ErrVectorRoute
 		}
 		if v.Dimension != dim {
@@ -152,13 +213,25 @@ func (v Elasticsearch) Search(ctx context.Context, k domain.Index, q domain.Vect
 	if err != nil {
 		return nil, err
 	}
-	return c.searchPoints(ctx, q, false)
+	return c.searchPoints(ctx, q, k.Backend)
 }
 
-func (c elasticIndex) searchPoints(ctx context.Context, q domain.VectorQuery, openSearch bool) ([]domain.Point, error) {
+func (c elasticIndex) searchPoints(ctx context.Context, q domain.VectorQuery, backend string) ([]domain.Point, error) {
+	if q.Limit <= 0 || q.Documents != nil && len(q.Documents) == 0 || len(q.Vector) == 0 && q.Text == "" {
+		return nil, nil
+	}
+	openSearch := backend == "opensearch"
 	req := fields{"size": q.Limit}
 	filters := c.filter(q.Documents)
-	if len(q.Vector) > 0 && openSearch {
+	if backend == "huawei_cloud" && len(q.Documents) > 0 {
+		// Originally only doc_id was explicit in the CSS mapping.
+		filters[1] = fields{"bool": fields{"minimum_should_match": 1, "should": []fields{
+			{"terms": fields{"metadata.document_id.keyword": q.Documents}}, filters[1],
+		}}}
+	}
+	if len(q.Vector) > 0 && backend == "huawei_cloud" {
+		req["query"] = fields{"vector": fields{"vector": fields{"vector": q.Vector, "topk": q.Limit, "filter": fields{"bool": fields{"filter": filters}}}}}
+	} else if len(q.Vector) > 0 && openSearch {
 		if len(q.Documents) > 0 {
 			req["query"] = fields{"script_score": fields{"query": fields{"bool": fields{"filter": filters}}, "script": fields{"source": "knn_score", "lang": "knn", "params": fields{"field": "vector", "query_value": q.Vector, "space_type": "l2"}}}}
 		} else {

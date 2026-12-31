@@ -94,7 +94,7 @@ func TestVectorCollectionCasing(t *testing.T) {
 	pgtest.Exec(t, pool, `INSERT INTO datasets(id,tenant_id,name,created_by,indexing_technique) VALUES($1,$2,'new',$3,'high_quality')`, a.Dataset, a.Tenant, a.Account)
 	store := &repo.Store{Pool: pool, VectorPrefix: "MixedCase"}
 	name := "MixedCase_" + strings.ReplaceAll(a.Dataset, "-", "_") + "_Node"
-	for _, backend := range []string{"pgvecto-rs", "chroma", "opensearch", "upstash", "tidb_vector", "oceanbase", "seekdb", "analyticdb", "myscale", "clickzetta", "weaviate", "tidb_on_qdrant"} {
+	for _, backend := range []string{"pgvecto-rs", "chroma", "opensearch", "upstash", "tidb_vector", "oceanbase", "seekdb", "analyticdb", "myscale", "clickzetta", "huawei_cloud", "weaviate", "tidb_on_qdrant"} {
 		store.VectorStore = backend
 		want := strings.ToLower(name)
 		if backend == "weaviate" || backend == "tidb_on_qdrant" {

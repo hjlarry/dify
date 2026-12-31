@@ -29,6 +29,7 @@ type vectorHTTP struct {
 	retries               int
 	retryTimeout          bool
 	endpoint, header, key string
+	retryHosts            []string
 }
 
 // Deployment endpoints can be private. Keep credentials on the configured
@@ -75,6 +76,11 @@ func (c vectorHTTP) send(ctx context.Context, method, path, contentType string, 
 	for attempt := 0; ; attempt++ {
 		if attempt != 0 && req.GetBody != nil {
 			req = req.Clone(ctx)
+			if len(c.retryHosts) > 0 {
+				host := c.retryHosts[attempt%len(c.retryHosts)]
+				req.Host = host
+				req.URL.Host = host
+			}
 			req.Body, err = req.GetBody()
 			if err != nil {
 				return domain.ErrVectorStore

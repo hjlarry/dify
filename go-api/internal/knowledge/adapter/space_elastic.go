@@ -17,6 +17,7 @@ import (
 
 type Elasticsearch struct {
 	Host, User, Password     string
+	HuaweiHosts              string
 	Cloud                    bool
 	CloudURL, APIKey, CA     string
 	Port, TimeoutMS, Retries int
@@ -97,6 +98,8 @@ type elasticMapping struct {
 		Source     struct{ Enabled *bool } `json:"_source"`
 		Properties map[string]struct {
 			Type, Analyzer, Similarity string
+			Metric                     string
+			Indexing                   *bool
 			Index                      bool
 			Dims, Dimension            int
 			Element                    string `json:"element_type"`

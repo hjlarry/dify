@@ -61,7 +61,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		// Cosine similarity of 0.6 becomes 1 - (1-0.6)/2.
 		query.Threshold = .81
 	}
-	if k.Backend == "elasticsearch" {
+	if k.Backend == "elasticsearch" || k.Backend == "huawei_cloud" {
 		// Elasticsearch returns (1 + cosine) / 2 for dense vectors.
 		query.Threshold = .81
 	}

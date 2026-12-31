@@ -17,6 +17,14 @@ func TestStoredElasticsearch(t *testing.T) {
 	}
 	v := adapter.Elasticsearch{Host: endpoint, User: "elastic", Password: os.Getenv("VDB_TEST_KEY"), TimeoutMS: 15000}
 	k := domain.Index{Tenant: "local", Dataset: original, Backend: "elasticsearch", Collection: "LegacyCollection"}
+	if os.Getenv("VDB_TEST_CSS") == "true" {
+		v.HuaweiHosts = endpoint
+		v.Host = ""
+		k.Backend = "huawei_cloud"
+		if user := os.Getenv("VDB_TEST_USER"); user != "" {
+			v.User = user
+		}
+	}
 	ctx := t.Context()
 	absent := k
 	absent.Collection = "not_created"

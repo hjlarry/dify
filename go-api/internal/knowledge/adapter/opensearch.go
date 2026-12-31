@@ -96,7 +96,7 @@ func (v OpenSearch) Search(ctx context.Context, k domain.Index, q domain.VectorQ
 	if err != nil {
 		return nil, err
 	}
-	return c.searchPoints(ctx, q, true)
+	return c.searchPoints(ctx, q, k.Backend)
 }
 
 // Legacy OpenSearch _ids are unrelated to metadata.doc_id. The release can
