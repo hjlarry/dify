@@ -189,6 +189,14 @@ For databases that still have bare provider names, preview `/app/worker migrate-
 
 A conflicting unique key aborts the current page. Earlier pages stay committed. Invalid names stay in place and produce a nonzero exit on apply. Inspect the reported table and row ID, resolve conflicts and rerun. A dry run counts syntactically convertible rows and does not exercise uniqueness constraints.
 
+### Normalize legacy model types
+
+Preview `/app/worker data-migrate legacy-model-types --output /exports/model-types.jsonl`. Use separate output paths for preview and apply. The file is replaced at startup and records committed groups as the command progresses. Protect the report and back up the database before adding `--apply`. The report excludes encrypted configuration and cannot restore deleted credentials by itself.
+
+Use `--tables` for any of `provider_models`, `tenant_default_models`, `provider_model_settings` and `provider_model_credentials`. The retired load balancing feature is excluded. Use `--model-types` for `llm`, `text-embedding` or `rerank`. Both flags accept repeated or comma-separated values. `--tenant-id-file` takes one UUID per line. An empty file selects no workspaces. Without a file, each table discovers its own workspaces. `--concurrency` controls parallel workspaces.
+
+For each conflicting group, the newest row by update time and then highest ID wins. Merging credentials also changes affected model references in that workspace. A lock timeout skips the group after five seconds. Resolve contention and repeat the migration. A cache deletion failure occurs after the database commit. Invalidate the listed model cache entries before resuming reads. Both cases produce events and a nonzero exit so operators can distinguish partial completion.
+
 ### Migrate historical datasource accounts
 
 Run `/app/worker transform-datasource-credentials --environment offline --dry-run` against a backup first. Verify that the workspace keys are available. Review old accounts before applying. Like 1.21.1, this includes disabled bindings and creates team-visible, non-default credentials. Remove obsolete bindings before migration. Pause writers and omit `--dry-run` to apply. Offline mode leaves plugin installation to the operator. Online mode (the prompt default) checks for missing plugins when the marketplace is enabled. A missing package produces a warning and credentials can still migrate.

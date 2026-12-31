@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"log/slog"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -28,7 +29,11 @@ func TestMaintenanceHelp(t *testing.T) {
 		}
 		declared[fields[0]] = fields[3]
 	}
-	for name, run := range maintenanceCommands {
+	all := maps.Clone(maintenanceCommands)
+	for name, run := range dataMigrationCommands {
+		all["data-migrate "+name] = run
+	}
+	for name, run := range all {
 		t.Run(name, func(t *testing.T) {
 			var params []struct{ Args []string }
 			if err := json.Unmarshal([]byte(declared[name]), &params); err != nil {

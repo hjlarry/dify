@@ -23,7 +23,10 @@ const (
 	workflowCommand = "clean-workflow-runs"
 )
 
-var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error{
+type maintenanceFunc func(context.Context, config.Config, *slog.Logger, string, []string, io.Writer) error
+
+var maintenanceCommands = map[string]maintenanceFunc{
+	"data-migrate": runDataMigrate,
 	messageCommand: runCleanup, workflowCommand: runCleanup,
 	archiveCommand: runArchive, archivePlanCommand: runArchive,
 	archiveBackfillCommand:                runArchiveBackfill,

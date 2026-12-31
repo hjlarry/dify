@@ -270,6 +270,10 @@ type Querier interface {
 	// binding. Only the selected node needs a detached Soul.
 	CandidateNodeJobs(ctx context.Context, arg CandidateNodeJobsParams) ([]CandidateNodeJobsRow, error)
 	CandidateWorkflow(ctx context.Context, arg CandidateWorkflowParams) (CandidateWorkflowRow, error)
+	CanonicalizeDefaultModels(ctx context.Context, arg CanonicalizeDefaultModelsParams) (int64, error)
+	CanonicalizeModelCredentials(ctx context.Context, arg CanonicalizeModelCredentialsParams) (int64, error)
+	CanonicalizeModelSettings(ctx context.Context, arg CanonicalizeModelSettingsParams) (int64, error)
+	CanonicalizeProviderModels(ctx context.Context, arg CanonicalizeProviderModelsParams) (int64, error)
 	ChangeAccountEmail(ctx context.Context, arg ChangeAccountEmailParams) error
 	ChangeChatVariable(ctx context.Context, arg ChangeChatVariableParams) (ChangeChatVariableRow, error)
 	ChangeFeedback(ctx context.Context, arg ChangeFeedbackParams) (int64, error)
@@ -830,6 +834,8 @@ type Querier interface {
 	LegacySearchSettings(ctx context.Context, arg LegacySearchSettingsParams) (LegacySearchSettingsRow, error)
 	LegacySourcePublicKey(ctx context.Context, tenant string) (string, error)
 	LegacySourceWorkspaces(ctx context.Context, arg LegacySourceWorkspacesParams) ([]LegacySourceWorkspacesRow, error)
+	LegacyTypeGroups(ctx context.Context, arg LegacyTypeGroupsParams) ([]LegacyTypeGroupsRow, error)
+	LegacyTypeTenants(ctx context.Context, arg LegacyTypeTenantsParams) ([]string, error)
 	LegacyWebsiteBindings(ctx context.Context, arg LegacyWebsiteBindingsParams) ([]LegacyWebsiteBindingsRow, error)
 	LinkFormUpload(ctx context.Context, arg LinkFormUploadParams) (int64, error)
 	LinkKnowledgeCollection(ctx context.Context, arg LinkKnowledgeCollectionParams) error
@@ -945,6 +951,8 @@ type Querier interface {
 	LockKnowledgeLease(ctx context.Context, arg LockKnowledgeLeaseParams) (int64, error)
 	LockKnowledgeSpace(ctx context.Context, arg LockKnowledgeSpaceParams) (string, error)
 	LockKnowledgeWorkspace(ctx context.Context, tenant string) (string, error)
+	LockLegacyCredentialLinks(ctx context.Context, arg LockLegacyCredentialLinksParams) ([]LockLegacyCredentialLinksRow, error)
+	LockLegacyTypeGroup(ctx context.Context, arg LockLegacyTypeGroupParams) ([]LockLegacyTypeGroupRow, error)
 	LockMCPAuthorizingAccount(ctx context.Context, arg LockMCPAuthorizingAccountParams) (LockMCPAuthorizingAccountRow, error)
 	LockMCPBearer(ctx context.Context, grantID string) (LockMCPBearerRow, error)
 	LockMCPConnection(ctx context.Context, arg LockMCPConnectionParams) (string, error)
@@ -1295,6 +1303,7 @@ type Querier interface {
 	// Compare timestamps in PostgreSQL before converting to API epoch seconds.
 	ReleaseSnapshot(ctx context.Context, arg ReleaseSnapshotParams) ([]ReleaseSnapshotRow, error)
 	ReleaseUpgradeReconciliation(ctx context.Context, arg ReleaseUpgradeReconciliationParams) (int64, error)
+	RelinkLegacyCredentials(ctx context.Context, arg RelinkLegacyCredentialsParams) (int64, error)
 	// Commit the local stage reference before starting the remote upload.
 	RememberUpgradeStage(ctx context.Context, arg RememberUpgradeStageParams) (int64, error)
 	RemoveArchivedAppLogs(ctx context.Context, ids []string) (int64, error)
@@ -1310,6 +1319,10 @@ type Querier interface {
 	RemoveCustomAPITool(ctx context.Context, arg RemoveCustomAPIToolParams) (string, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveDeletedConversation(ctx context.Context, arg RemoveDeletedConversationParams) (int64, error)
+	RemoveDuplicateDefaultModels(ctx context.Context, arg RemoveDuplicateDefaultModelsParams) (int64, error)
+	RemoveDuplicateModelCredentials(ctx context.Context, arg RemoveDuplicateModelCredentialsParams) (int64, error)
+	RemoveDuplicateModelSettings(ctx context.Context, arg RemoveDuplicateModelSettingsParams) (int64, error)
+	RemoveDuplicateProviderModels(ctx context.Context, arg RemoveDuplicateProviderModelsParams) (int64, error)
 	RemoveFreeAppLogs(ctx context.Context, arg RemoveFreeAppLogsParams) (int64, error)
 	RemoveFreeConversations(ctx context.Context, arg RemoveFreeConversationsParams) (int64, error)
 	RemoveFreeExecutions(ctx context.Context, arg RemoveFreeExecutionsParams) (int64, error)
@@ -1510,6 +1523,7 @@ type Querier interface {
 	SetIdleTiDBStatus(ctx context.Context, arg SetIdleTiDBStatusParams) error
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetKnowledgeAgentAccess(ctx context.Context, arg SetKnowledgeAgentAccessParams) error
+	SetModelGroupLockTimeout(ctx context.Context) error
 	SetPluginAutoUpgrade(ctx context.Context, arg SetPluginAutoUpgradeParams) error
 	SetSegmentEnabled(ctx context.Context, arg SetSegmentEnabledParams) error
 	SetSpaceBackground(ctx context.Context, arg SetSpaceBackgroundParams) error
