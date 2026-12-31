@@ -9,6 +9,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -29,6 +30,7 @@ func streamTrace(t testing.TB, token string) string {
 	return claims["trace_id"].(string)
 }
 
+// spec: knowledge-retrieval/pass-filters-through-admission-and-streaming
 func TestKnowledgeEventStreams(t *testing.T) {
 	db := pgtest.Open(t)
 	d := isolated(t, db, modelDaemon(t))
@@ -36,6 +38,14 @@ func TestKnowledgeEventStreams(t *testing.T) {
 	task := uuid.NewString()
 	var calls atomic.Int32
 	disconnected := make(chan struct{})
+	filters := object{
+		"tags":            []any{" one ", "one"},
+		"custom_metadata": object{"conditions": []any{object{"name": "cost", "comparison_operator": "≥", "field_type": "number", "value": 3.5}}},
+	}
+	expected := object{
+		"tags":           []any{"one"},
+		"customMetadata": object{"logicalOperator": "and", "conditions": []any{object{"name": "cost", "comparisonOperator": "≥", "fieldType": "number", "value": 3.5}}},
+	}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		if r.Header.Get("Cookie") != "" || r.Header.Get("X-Inner-Api-Key") != "" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") ||
@@ -62,6 +72,12 @@ func TestKnowledgeEventStreams(t *testing.T) {
 		}
 		if _, found := body["mode"]; found {
 			t.Error("null mode forwarded")
+		}
+		if body["query"] == "ok" && !reflect.DeepEqual(body["filters"], expected) {
+			t.Error("stream filters", body["filters"])
+		}
+		if body["query"] == "again" && (body["sessionId"] != "session" || body["filters"] != nil) {
+			t.Error("session retained filters", body)
 		}
 		switch body["query"] {
 		case "bad-type":
@@ -112,7 +128,7 @@ func TestKnowledgeEventStreams(t *testing.T) {
 		d.service("bad key", "POST", path, object{}, denied)
 		d.spaceRequest(key, "POST", base+"/queries/admission", object{"query": "q", "knowledgeSpaceId": remote}, "", 400)
 		d.spaceRequest(key, "POST", base+"/queries/admission", object{"query": "q", "filters": object{"createdAfter": "oops"}}, "", 400)
-		out := d.spaceRequest(key, "POST", base+"/queries/admission", object{"query": "x", "filters": object{"tags": []any{" one ", "one"}}}, "", 200)
+		out := d.spaceRequest(key, "POST", base+"/queries/admission", object{"query": "x", "filters": filters}, "", 200)
 		token := out["token"].(string)
 		if out["operation_id"] != "createQuery" || out["url"] != d.URL+path || out["trace_id"] != streamTrace(t, token) || len(out) != 6 {
 			t.Fatal("admission")
@@ -121,7 +137,7 @@ func TestKnowledgeEventStreams(t *testing.T) {
 			t.Fatal(err)
 		}
 		request := out["request"].(object)
-		if len(request) != 6 || request["mode"] != nil || request["knowledgeSpaceId"] != remote || len(request["filters"].(object)["tags"].([]any)) != 1 {
+		if len(request) != 6 || request["mode"] != nil || request["knowledgeSpaceId"] != remote || !reflect.DeepEqual(request["filters"], expected) {
 			t.Fatal(request)
 		}
 		trace := map[string]string{"X-Trace-Id": out["trace_id"].(string), "Cookie": "irrelevant=1", "X-Inner-Api-Key": "never"}
@@ -141,6 +157,11 @@ func TestKnowledgeEventStreams(t *testing.T) {
 				t.Fatal(string(data), h)
 			}
 		}
+		next := d.spaceRequest(key, "POST", base+"/queries/admission", object{"query": "again", "sessionId": "session"}, "", 200)
+		if next["request"].(object)["filters"] != nil {
+			t.Fatal("admission reused the last query's filters")
+		}
+		d.service(next["token"].(string), "POST", path, next["request"], 200, map[string]string{"X-Trace-Id": next["trace_id"].(string)})
 	}
 	cap := d.spaceRequest("", "POST", "tasks/"+task+"/stream-capability", object{"control_space_id": control}, "", 200)
 	if cap["operation_id"] != "streamResearchTask" || len(cap) != 4 || cap["url"] != d.URL+"/console/api/knowledge-fs/research-tasks/"+task+"/events?knowledgeSpaceId="+remote {
@@ -176,7 +197,7 @@ func TestKnowledgeEventStreams(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("upstream stream did not close")
 	}
-	if n := calls.Load(); n != 10 {
+	if n := calls.Load(); n != 12 {
 		t.Fatal(n)
 	}
 }

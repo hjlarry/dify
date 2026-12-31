@@ -121,3 +121,59 @@ func TestKnowledgeQueryImageUpload(t *testing.T) {
 	read(first, 404)
 	d.queryImageUpload(datasetKey, target, "two", "image/png", png, 401)
 }
+
+// spec: knowledge-retrieval/nothing-to-ask
+// spec: knowledge-retrieval/pick-an-unsupported-or-oversized-file
+// spec: knowledge-retrieval/reference-another-user-s-upload-through-the-api
+func TestConsoleQueryAdmission(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("admission should not run a query", r.URL.Path)
+		w.WriteHeader(500)
+	}))
+	defer upstream.Close()
+	d.enableSpaces(upstream.URL, spaceKey(t))
+	d.start("api")
+	d.Login()
+	control := uuid.NewString()
+	d.seedSpace(db, control, uuid.NewString())
+	d.cutoverSpaces(db)
+
+	image := func(actor, media string, size int) object {
+		t.Helper()
+		id := uuid.NewString()
+		pgtest.Exec(t, db, `INSERT INTO upload_files(id,tenant_id,created_by_role,created_by,storage_type,key,name,size,extension,mime_type)
+ VALUES($1,$2,'account',$3,'local',$4,'pic',$5,'png',$6)`, id, d.Tenant, actor, "images/"+id, size, media)
+		return object{"uploadFileId": id}
+	}
+	admit := func(status int, refs ...any) object {
+		t.Helper()
+		return d.spaceRequest("", "POST", "spaces/"+control+"/queries/admission", object{
+			"query": "   ", "queryImages": refs,
+		}, "", status)
+	}
+	ok := image(d.Account, "image/png", 1024)
+	admit(400, []any{}...)
+	admit(404, image(uuid.NewString(), "image/png", 1024))
+	admit(404, object{"uploadFileId": uuid.NewString()})
+	admit(400, image(d.Account, "application/pdf", 1024))
+	admit(413, image(d.Account, "image/png", 12<<20))
+	admit(400, ok, ok)
+	var many []any
+	for range 4 {
+		many = append(many, image(d.Account, "image/jpeg", 9<<20))
+	}
+	admit(413, many...)
+	admit(400, append(many, ok)...)
+	var marked int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM upload_files WHERE used").Scan(&marked); err != nil || marked != 0 {
+		t.Fatal("rejected images were marked as used", marked, err)
+	}
+	if result := admit(200, ok); result["operation_id"] != "createQuery" {
+		t.Fatal("valid image-only query was not admitted")
+	}
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM upload_files WHERE used AND used_by=created_by AND used_at IS NOT NULL AND id=$1", ok["uploadFileId"]).Scan(&marked); err != nil || marked != 1 {
+		t.Fatal("admitted image was not marked as used", marked, err)
+	}
+}

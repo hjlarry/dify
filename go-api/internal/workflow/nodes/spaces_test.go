@@ -164,6 +164,7 @@ func TestImageAndAutomaticSpaceFilters(t *testing.T) {
 	}
 }
 
+// spec: knowledge-retrieval/nothing-to-ask
 func TestSpaceRetrievalRequestBoundaries(t *testing.T) {
 	const base = `"control_space_ids":["a"],"query_variable_selector":["s","q"]`
 	var calls atomic.Int32
