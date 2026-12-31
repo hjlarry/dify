@@ -1,6 +1,10 @@
 # Dify 1.21.1 Go backend
 
-Local acceptance stack for the existing Web client. The Go API serves HTTP and SSE. The Go worker consumes durable PostgreSQL work and polls schedules. Both execute workflow graphs in process. This is a migration candidate. Keep the original deployment available until the [retirement checks](spec/COMPATIBILITY.md#final-acceptance-s14) and outstanding route, job and pause reconciliation pass.
+The Go API serves HTTP and SSE. The worker consumes durable PostgreSQL work and polls schedules. Both execute workflow graphs in process. Build the existing Web client from this checkout for the guest passport change.
+
+Use the [full Docker deployment](../docker/README.md#start-dify) for the standalone Agent backend. This directory also provides a smaller local stack. Before upgrading an existing deployment, review the [cutover and rollback procedure](#rehearse-an-upgrade-and-rollback) and [retirement checks](spec/COMPATIBILITY.md#final-acceptance-s14).
+
+[中文启动与验收记录](ACCEPTANCE.zh-CN.md) covers installation, observed compatibility, known differences and external services requiring verification.
 
 ## Start an isolated installation
 
@@ -233,6 +237,7 @@ The sample Community stack leaves this off. In Enterprise and Cloud, the Go work
 * Use the standard build pinned in [the KnowledgeFS contract](knowledge-fs-contract/README.md). Supply Node >=22.19, the complete KnowledgeFS distribution, native modules and parser dependencies in the worker image. One option is to copy `/app/worker` from the Go worker image into the matching KnowledgeFS image and run it as the entrypoint.
 * Enable `KNOWLEDGE_FS_BACKGROUND_WORKER_ENABLED=true` on both API and worker. Use the same Redis database and prefix. On the worker set `KNOWLEDGE_FS_BACKGROUND_ENGINE_PATH` to the absolute path of `celery-worker.mjs` and `KNOWLEDGE_FS_BACKGROUND_DATABASE_URL` to the migrated KnowledgeFS database. Only the child receives that URL as `DATABASE_URL`. Keep the parent on the Dify database.
 * Set the KnowledgeFS service and worker's `DIFY_INNER_API_URL` to the Dify API origin and `DIFY_INNER_API_KEY` to the API's `INNER_API_KEY_FOR_PLUGIN`. Match the service's execution settings including its document, deletion, model and vector configuration. Set `DEPLOYMENT_EDITION` explicitly to `ENTERPRISE` or `CLOUD`. Cloud scheduling needs `BILLING_API_URL` and `BILLING_API_SECRET_KEY`.
+* For PostgreSQL, enable the `vector` extension in the dedicated KnowledgeFS database before running the pinned migrations. The production executor at `3d3d05b9` needs `KNOWLEDGE_DOCUMENT_COMPILATION_RUNTIME=on`, `DURABLE_DELETION_ENABLED=on` and `DURABLE_DELETION_HMAC_KEY_BASE64` in both environments. Supply the same stable secret as the KnowledgeFS service, in canonical Base64 encoding of at least 32 bytes. Keep the secret in the deployment's secret store. These settings belong to the optional KnowledgeFS deployment.
 * The default scan interval is 5 seconds (`KNOWLEDGE_FS_BACKGROUND_POLL_INTERVAL_SECONDS`, 1–60). The execution timeout defaults to 7200 seconds (`KNOWLEDGE_FS_BACKGROUND_TASK_TIMEOUT_SECONDS`, 300–14400). An authenticated 204 from `/inner/api/knowledge-fs/background/health` checks publication readiness only.
 
 To verify real execution, set `KNOWLEDGE_FS_TEST_DIST` to the absolute path of the standard `apps/api/dist` build, make PostgreSQL with pgvector available for tests, and run `go test -race -tags knowledgeinterop -count=1 ./internal/acceptance -run '^TestKnowledgeFSExternal(Worker|Cutover)$'`. These tests migrate disposable databases. The cutover test seeds a pre-existing external space, runs inventory through activation, verifies both remote receipts in KnowledgeFS PostgreSQL and opens the original space through the Console API.
