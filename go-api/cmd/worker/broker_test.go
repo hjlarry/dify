@@ -49,11 +49,14 @@ func TestCutoverBroker(t *testing.T) {
 	check(true, 0, 0, 0)
 	require(client.SAdd(ctx, "test:_kombu.binding.dataset", "never-log").Err())
 	check(false, 0, 0, 0)
-	keys := []string{"test:team_mail", "test:workflow_team\x06\x163", "test:workflow_professional\x06\x166", "test:workflow_sandbox\x06\x169", "test:fast_lane", "test:trace_lane"}
+	keys := []string{"test:team_mail", "test:workflow_team\x06\x163", "test:workflow_professional\x06\x166", "test:workflow_sandbox\x06\x169", "test:fast_lane", "test:trace_lane",
+		"test:knowledge_fs_lifecycle", "test:knowledge_fs_upgrade", "test:knowledge_fs_priority_document", "test:knowledge_fs_document",
+		"test:knowledge_fs_dispatch", "test:knowledge_fs_research", "test:knowledge_fs_maintenance", "test:knowledge_fs_source\x06\x169",
+	}
 	for _, key := range keys {
 		require(client.LPush(ctx, key, "never-log").Err())
 	}
-	check(true, 6, 0, 0)
+	check(true, int64(len(keys)), 0, 0)
 	for _, key := range keys {
 		if v, err := client.LPop(ctx, key).Result(); err != nil || v != "never-log" {
 			t.Fatal("audit changed a delivery", err)

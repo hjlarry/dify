@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
 // Union of retained 1.21.1 task queues and the Community and Cloud worker
@@ -16,12 +18,19 @@ const queues = `celery api_token dataset dataset_summary priority_dataset mail h
 ops_trace ops_trace_v2 app_deletion app_rbac plugin workflow_storage conversation workflow
 workflow_professional workflow_team workflow_sandbox schedule_poller schedule_executor
 triggered_workflow_dispatcher trigger_refresh_publisher trigger_refresh_executor retention
-workflow_based_app_execution workflow_draft_var workflow_archive enterprise_telemetry monitor`
+workflow_based_app_execution workflow_draft_var workflow_archive enterprise_telemetry monitor
+knowledge_fs_lifecycle knowledge_fs_upgrade`
 
 func brokerQueues() map[string]bool {
 	names := map[string]bool{}
 	for _, name := range strings.Fields(queues) {
 		names[name] = true
+	}
+	// Check the old broker even when this deployment no longer runs the
+	// optional KnowledgeFS worker, or runs a different edition.
+	names[domain.SpacePriorityQueue] = true
+	for _, queue := range domain.SpaceOperations() {
+		names[queue] = true
 	}
 	for _, env := range []string{"CELERY_QUEUES", "CELERY_WORKER_QUEUES", "OPS_TRACE_QUEUE"} {
 		for _, name := range strings.Split(os.Getenv(env), ",") {
