@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/app/domain/archive"
 	"github.com/langgenius/dify/go-api/internal/app/domain/connection"
+	"github.com/langgenius/dify/go-api/internal/app/domain/migration"
 	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 )
@@ -119,6 +120,7 @@ type Store interface {
 	EnterpriseApps(ctx context.Context, filter EnterpriseFilter) (Page, error)
 	EnterpriseApp(ctx context.Context, id string, endpoints EnterpriseEndpoints) (View, error)
 	connection.Store
+	migration.Catalog
 	GuestPublication(ctx context.Context, guest connection.Guest, requested, conversation string) (GuestPublication, error)
 	archive.Index
 	archive.Queue
