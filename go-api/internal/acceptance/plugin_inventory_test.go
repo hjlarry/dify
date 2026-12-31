@@ -51,3 +51,30 @@ func TestPluginInventoryCommand(t *testing.T) {
 	}
 	check()
 }
+
+func TestUniquePluginIdentifiers(t *testing.T) {
+	d := isolated(t, pgtest.Open(t), modelDaemon(t))
+	dir := t.TempDir()
+	input := filepath.Join(dir, "p.jsonl")
+	output := filepath.Join(dir, "unique.json")
+	const command = "extract-unique-identifiers"
+	const content = `{"tenant_id":"11111111-1111-4000-8000-000000000000","plugins":["org/model","org/model","a/tool"]}`
+	if err := os.WriteFile(input, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.operatorCommand(false, "", command, "--input_file", input, "--output_file", input)
+	if got, err := os.ReadFile(input); err != nil || string(got) != content {
+		t.Fatal("input changed", err)
+	}
+	out := d.run("worker", command, "--input_file", input, "--output_file", output)
+	if !strings.Contains(out, `"marketplace_enabled":false`) {
+		t.Fatal(out)
+	}
+	if err := os.WriteFile(input, []byte(content+"\n{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.operatorCommand(false, "", command, "--input_file", input, "--output_file", output)
+	if got, err := os.ReadFile(output); err != nil || strings.TrimSpace(string(got)) != `{"plugins":{},"plugin_not_exist":["org/model","a/tool"]}` {
+		t.Fatal(string(got), err)
+	}
+}

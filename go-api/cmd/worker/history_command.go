@@ -37,12 +37,13 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	"finalize-builder-origin-backfill":    runBuilderOrigin,
 	"backfill-plugin-auto-upgrade":        runPluginUpgradeBackfill,
 	setupToolClient:                       runSystemOAuth, setupTriggerClient: runSystemOAuth, setupSourceClient: runSystemOAuth,
-	"extract-plugins":    runPluginInventory,
-	"create-tenant":      runCreateTenant,
-	freeLogCommand:       runFreeLogs,
-	orphanDraftCommand:   runDraftCleanup,
-	logExportCommand:     runLogExport,
-	archiveDeleteCommand: runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
+	"extract-plugins":            runPluginInventory,
+	"extract-unique-identifiers": runUniquePlugins,
+	"create-tenant":              runCreateTenant,
+	freeLogCommand:               runFreeLogs,
+	orphanDraftCommand:           runDraftCleanup,
+	logExportCommand:             runLogExport,
+	archiveDeleteCommand:         runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
 }
 
 type cleanupOptions struct {

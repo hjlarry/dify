@@ -179,6 +179,8 @@ The Worker pins resolved versions, follows the Daemon task ID and polls every fi
 
 With the upgraded database and a private writable directory mounted at `/exports`, run `/app/worker extract-plugins --output_file /exports/plugins.jsonl --workers 10`. The release's scan begins on 2023-04-03 at 08:59:24 UTC. Each workspace read uses one consistent database snapshot. The JSONL contains a tenant ID and sorted plugin IDs from model providers, built-in tools, workflow tool nodes and classic Agent tools. This scan never converts apps or installs plugins. Start with a new filename for a fresh inventory. An existing valid inventory is appended to, with local mode 0600 and atomic publication after the entire scan succeeds.
 
+To resolve versions, run `/app/worker extract-unique-identifiers --input_file /exports/plugins.jsonl --output_file /exports/unique_identifiers.json`. Each distinct ID is looked up once. Inspect both `plugins` and `plugin_not_exist`. An unresolved ID can mean a missing plugin, a failed lookup or disabled marketplace access. In offline mode the result lists all IDs as unresolved without contacting the marketplace.
+
 ### Configure system OAuth clients
 
 On the operator terminal run `docker compose exec worker /app/worker setup-system-tool-oauth-client --provider org/plugin/provider`. Use `setup-system-trigger-oauth-client` or `setup-datasource-oauth-client` for the other registries. Supply a single JSON object at the hidden prompt. The compatible `--client-params` flag can expose the value through shell history and process listings. The command does not log the input or the installation key.
