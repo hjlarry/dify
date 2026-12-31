@@ -27,11 +27,7 @@ func cleanRecord(r Record, ledger bool) error {
 		if err != nil {
 			return err
 		}
-		layout := "2006-01-02T15:04:05"
-		if t.Nanosecond() != 0 {
-			layout += ".000000"
-		}
-		r[k] = t.Format(layout + "-07:00")
+		r[k] = isoTimestamp(t)
 	}
 	return nil
 }
@@ -77,4 +73,13 @@ func BuildStatus(ledger Record, issues, quarantine, diffs, observations []Record
 
 func (s Status) LegacyReady() bool {
 	return s["legacy_dependency_ready"] == true && s["open_issues"] == 0 && s["unresolved_cutover_quarantine"] == 0
+}
+
+func isoTimestamp(t time.Time) string {
+	t = t.Truncate(time.Microsecond)
+	layout := "2006-01-02T15:04:05"
+	if t.Nanosecond() != 0 {
+		layout += ".000000"
+	}
+	return t.Format(layout + "-07:00")
 }

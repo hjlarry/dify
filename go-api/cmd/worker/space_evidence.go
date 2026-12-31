@@ -43,6 +43,12 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 			return err
 		}
 		return outputEvidence(store.ReportShadow(ctx, items, *apply))
+	case "shadow-complete":
+		item, err := readControlInput[control.ShadowCompletionInput](*input)
+		if err != nil {
+			return err
+		}
+		return outputEvidence(store.CompleteShadow(ctx, item, *apply))
 	case "quarantine-resolve":
 		items, err := readControlInputs[control.QuarantineResolutionInput](*input, false)
 		if err != nil {

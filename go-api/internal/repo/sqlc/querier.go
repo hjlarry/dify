@@ -867,6 +867,7 @@ type Querier interface {
 	ListOAuthSessions(ctx context.Context, arg ListOAuthSessionsParams) ([]ListOAuthSessionsRow, error)
 	ListProviderBindings(ctx context.Context, tenant string) ([]ListProviderBindingsRow, error)
 	ListProviderCredentials(ctx context.Context, arg ListProviderCredentialsParams) ([]ListProviderCredentialsRow, error)
+	ListShadowEvidence(ctx context.Context, arg ListShadowEvidenceParams) ([]ListShadowEvidenceRow, error)
 	ListSpaceMembers(ctx context.Context, arg ListSpaceMembersParams) ([]ListSpaceMembersRow, error)
 	ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsRow, error)
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
@@ -1559,6 +1560,7 @@ type Querier interface {
 	SchedulePluginUpgrades(ctx context.Context, arg SchedulePluginUpgradesParams) (int64, error)
 	SealAgentCallInput(ctx context.Context, arg SealAgentCallInputParams) (int64, error)
 	SealAgentCallOutput(ctx context.Context, arg SealAgentCallOutputParams) (int64, error)
+	SealShadowEvidence(ctx context.Context, arg SealShadowEvidenceParams) (int64, error)
 	// Only identities present on the admitted log surface can be returned.
 	// Materialize the matching IDs before looking up accounts by name.
 	SearchLogIdentities(ctx context.Context, arg SearchLogIdentitiesParams) ([]SearchLogIdentitiesRow, error)

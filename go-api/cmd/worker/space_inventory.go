@@ -105,3 +105,15 @@ func runControlInventory(ctx context.Context, cfg config.Config, _ *slog.Logger,
 	}
 	return nil
 }
+
+func readControlInput[T any](path string) (T, error) {
+	var item T
+	items, err := readControlInputs[T](path, false)
+	if err != nil {
+		return item, err
+	}
+	if len(items) != 1 {
+		return item, errors.New("expected exactly one JSONL record")
+	}
+	return items[0], nil
+}
