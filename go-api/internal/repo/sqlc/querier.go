@@ -682,6 +682,11 @@ type Querier interface {
 	FormFileOwner(ctx context.Context, arg FormFileOwnerParams) (FormFileOwnerRow, error)
 	FormMembers(ctx context.Context, arg FormMembersParams) ([]FormMembersRow, error)
 	FreeDebit(ctx context.Context, arg FreeDebitParams) (FreeDebitRow, error)
+	// Read one page twice, once before storage I/O and again in the deleting
+	// transaction. Compare the raw database values, including non-exported
+	// fields. A conversation preview accounts for its earlier message pass.
+	FreeLogPage(ctx context.Context, arg FreeLogPageParams) ([]FreeLogPageRow, error)
+	FreeLogTenants(ctx context.Context, arg FreeLogTenantsParams) ([]string, error)
 	FreezeCallTrace(ctx context.Context, arg FreezeCallTraceParams) error
 	FrozenInvocation(ctx context.Context, arg FrozenInvocationParams) (ApplicationTraceInvocation, error)
 	FrozenTrace(ctx context.Context, arg FrozenTraceParams) (ApplicationTraceRun, error)
@@ -1251,6 +1256,10 @@ type Querier interface {
 	RemoveCustomAPITool(ctx context.Context, arg RemoveCustomAPIToolParams) (string, error)
 	RemoveDataset(ctx context.Context, arg RemoveDatasetParams) (int64, error)
 	RemoveDeletedConversation(ctx context.Context, arg RemoveDeletedConversationParams) (int64, error)
+	RemoveFreeAppLogs(ctx context.Context, arg RemoveFreeAppLogsParams) (int64, error)
+	RemoveFreeConversations(ctx context.Context, arg RemoveFreeConversationsParams) (int64, error)
+	RemoveFreeExecutions(ctx context.Context, arg RemoveFreeExecutionsParams) (int64, error)
+	RemoveFreeRuns(ctx context.Context, arg RemoveFreeRunsParams) (int64, error)
 	RemoveIndexSegments(ctx context.Context, arg RemoveIndexSegmentsParams) error
 	RemoveMCPConfiguration(ctx context.Context, arg RemoveMCPConfigurationParams) (int64, error)
 	// Match a literal plugin prefix. Underscores in plugin names are not wildcards.
