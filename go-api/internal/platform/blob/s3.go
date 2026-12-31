@@ -30,6 +30,8 @@ func Open(ctx context.Context, root string) (Store, error) {
 
 func openKind(ctx context.Context, kind, root string) (Store, error) {
 	switch kind {
+	case "volcengine-tos":
+		return openTOS()
 	case "aliyun-oss":
 		return openAliyun()
 	case "oci-storage":
