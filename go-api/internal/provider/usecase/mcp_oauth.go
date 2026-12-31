@@ -61,7 +61,7 @@ func (s *Service) exchangeMCP(ctx context.Context, tenant string, row *domain.MC
 }
 
 func (s *Service) clearMCP(ctx context.Context, tenant string, row domain.MCPTool) error {
-	row.Credentials, row.Tools, row.Authed = "", "[]", false
+	row.Credentials, row.Tools, row.Authed = "{}", "[]", false
 	if _, err := s.Store.SaveMCPAuthorization(ctx, tenant, row); err != nil {
 		return err
 	}

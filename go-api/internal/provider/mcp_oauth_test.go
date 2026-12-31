@@ -65,13 +65,16 @@ func TestMCPAuthorization(t *testing.T) {
 	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) { t.Error(call.Path); http.NotFound(w, r) })
 	var s *usecase.Service
 	issuer := &mcpIssuer{t: t}
-	var ready atomic.Bool
+	var ready, disconnected atomic.Bool
 	c := serveConfigured(t, d, func(svc *usecase.Service) {
 		s = svc
 		s.Auth.Config.ConsoleWebURL = "https://app.example"
 		s.Auth.Config.ConsoleAPIURL = "http://api.example"
 		s.MCPOAuth = issuer
 		s.CheckMCP = func(ctx context.Context, tenant string, row domain.MCPTool) error {
+			if disconnected.Load() {
+				return domain.ErrDaemon
+			}
 			if ready.Load() {
 				return nil
 			}
@@ -201,6 +204,26 @@ func TestMCPAuthorization(t *testing.T) {
 			t.Fatal(err)
 		}
 		finish(nonce, status)
+	}
+
+	// An explicit authorization attempt against a disconnected server
+	// must clear the tools and stored secrets in the release JSON format.
+	before, err := s.Store.MCPConfiguration(t.Context(), c.Tenant, id)
+	if err != nil || !before.MCP.Authed || before.MCP.Credentials == "" || before.MCP.Credentials == "{}" {
+		t.Fatal("missing authorization before disconnect", err)
+	}
+	disconnected.Store(true)
+	failure := c.JSON("POST", path+"/auth", auth, 400)
+	disconnected.Store(false)
+	if failure["code"] != "bad_request" || failure["message"] != "Failed to connect to MCP server." {
+		t.Fatal(failure)
+	}
+	after, err := s.Store.MCPConfiguration(t.Context(), c.Tenant, id)
+	if err != nil || after.MCP.Authed || after.MCP.Credentials != "{}" || after.MCP.Tools != "[]" || after.MCP.Revision <= before.MCP.Revision {
+		t.Fatal("credentials or tools survived disconnect", err)
+	}
+	if _, err := s.Store.SaveMCPAuthorization(t.Context(), c.Tenant, before.MCP); err != domain.ErrCredentialChanged {
+		t.Fatal("stale refresh restored cleared credentials", err)
 	}
 
 	// Start a second interactive consent and revoke membership before completion.
