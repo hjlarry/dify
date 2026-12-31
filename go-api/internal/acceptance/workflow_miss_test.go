@@ -38,6 +38,7 @@ func (d *deployment) lookupSpace(key, query string) []any {
 	return report["outputs"].(object)["sources"].([]any)
 }
 
+// spec: knowledge-quality/an-empty-workflow-retrieval-is-reported-for-classification
 func TestWorkflowMissJourney(t *testing.T) {
 	pg := pgtest.Open(t)
 	d := isolated(t, pg, modelDaemon(t))
@@ -98,8 +99,17 @@ func TestWorkflowMissJourney(t *testing.T) {
 	d.cutoverSpaces(pg)
 	d.JSON("PUT", "knowledge-fs/spaces/"+control+"/external-access", object{"workflow_enabled": true, "agent_enabled": false, "service_api_enabled": false, "personal_agent_enabled": false}, 200)
 	_, key := d.publishSpaceLookup(control)
-	stop := d.start("worker")
 	const queue = "go:knowledge-fs:workflow-misses"
+	// Break publication to just the classification queue. A successful
+	// empty retrieval must not fail because its background report failed.
+	if err := d.cache.Set(queue+":due", "not-a-sorted-set"); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.lookupSpace(key, "雪山")) != 0 {
+		t.Fatal("failed enqueue changed the retrieval")
+	}
+	d.cache.Del(queue + ":due")
+	stop := d.start("worker")
 	request := object{"inputs": object{"query": "unpublished"}, "response_mode": "blocking", "user": "reader"}
 	failed := d.json(key, "POST", "/v1/workflows/run", request, 200)["data"].(object)
 	if failed["status"] != "failed" || unavailable.Load() == 0 || attempts.Load() != 0 || d.cache.Exists(queue+":due") {

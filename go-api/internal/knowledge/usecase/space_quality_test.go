@@ -27,7 +27,14 @@ func TestGoldenQuestionRequests(t *testing.T) {
 		}
 	}
 }
+
+// spec: knowledge-quality/a-stale-question-shows-its-reason
+// spec: knowledge-quality/a-paused-question-shows-its-reason
+// spec: knowledge-quality/a-question-without-a-recorded-status
 func TestGoldenLifecycle(t *testing.T) {
+	if got := goldenQuestionReply(domain.Object{"expectedEvidenceIds": []any{}}); got["status"] != "draft" || got["status_reason"] != nil {
+		t.Fatal(got)
+	}
 	for _, tt := range []struct {
 		meta   domain.Object
 		status string

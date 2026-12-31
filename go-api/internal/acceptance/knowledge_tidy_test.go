@@ -11,6 +11,9 @@ import (
 	"testing"
 )
 
+// spec: knowledge-tidy/progress-line
+// spec: knowledge-tidy/documents-failed
+// spec: knowledge-tidy/reader-calls-the-api
 func TestKnowledgeTidy(t *testing.T) {
 	db := pgtest.Open(t)
 	d := isolated(t, db, modelDaemon(t))
@@ -40,7 +43,12 @@ func TestKnowledgeTidy(t *testing.T) {
 			settings["enabled"] = true
 			out = settings
 		case "GET /summary":
-			out = object{"documents": object{"complete": 1, "pending": 1, "scanning": 0, "failed": 0}, "modelCalls": 5, "findings": []any{}}
+			out = object{
+				"documents":  object{"complete": 4, "pending": 1, "scanning": 1, "failed": 2},
+				"modelCalls": 5,
+				"current":    object{"documentId": doc, "title": "article", "passagesDone": 179, "passagesTotal": 285},
+				"findings":   []any{object{"kind": "similar", "status": "open", "count": 2}},
+			}
 		case "GET /scans":
 			if q.Get("cursor") != doc || q.Get("state") != "failed" {
 				t.Error(q)
@@ -68,7 +76,7 @@ func TestKnowledgeTidy(t *testing.T) {
 				out = item
 			}
 		case "POST /retry":
-			out = object{"resumed": 1}
+			out = object{"resumed": 2}
 		default:
 			t.Error(r.URL)
 			http.NotFound(w, r)
@@ -106,8 +114,12 @@ func TestKnowledgeTidy(t *testing.T) {
 		t.Fatal(row)
 	}
 	call("PATCH", "settings", object{"enabled": true, "expectedRevision": 2, "acknowledgeTokenUsage": true}, 200)
-	if row := call("GET", "summary", nil, 200); row["modelCalls"] != 5.0 {
-		t.Fatal(row)
+	summary := call("GET", "summary", nil, 200)
+	current := summary["current"].(object)
+	if summary["modelCalls"] != 5.0 || summary["documents"].(object)["failed"] != 2.0 ||
+		current["documentId"] != doc || current["passagesDone"] != 179.0 || current["passagesTotal"] != 285.0 ||
+		summary["findings"].([]any)[0].(object)["count"] != 2.0 {
+		t.Fatal(summary)
 	}
 	call("GET", "scans?state=failed&cursor="+doc, nil, 200)
 	page := call("GET", "findings?kind=conflict&cursor="+id, nil, 200)
@@ -122,7 +134,17 @@ func TestKnowledgeTidy(t *testing.T) {
 	if conflict["details"].(object)["parameters"].(object)["status"] != "stale_revision" || conflict["message"] == "private" {
 		t.Fatal(conflict)
 	}
-	if row := call("POST", "retry", nil, 200); row["resumed"] != 1.0 {
+	if row := call("POST", "retry", nil, 200); row["resumed"] != 2.0 {
 		t.Fatal(row)
+	}
+	// This workspace member can read the space but cannot mutate Tidy.
+	pgtest.Exec(t, db, `UPDATE knowledge_fs_control_spaces SET owner_account_id=gen_random_uuid(),visibility='all_team_members' WHERE id=$1`, control)
+	call("GET", "settings", nil, 200)
+	before := calls.Load()
+	call("PATCH", "settings", object{"enabled": false, "expectedRevision": 2}, 403)
+	call("POST", "retry", nil, 403)
+	call("POST", action, object{"action": "review", "expectedRevision": 1}, 403)
+	if calls.Load() != before {
+		t.Fatal("reader submitted a Tidy mutation")
 	}
 }
