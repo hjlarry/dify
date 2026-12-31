@@ -23,7 +23,8 @@ SELECT c.id::text AS id FROM candidates c WHERE
  AND NOT EXISTS(SELECT 1 FROM knowledge_fs_staged_uploads f WHERE f.tenant_id=c.tenant_id AND f.upload_file_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM knowledge_fs_upgrade_file_leases l JOIN knowledge_fs_upgrade_jobs j ON j.id=l.job_id
        WHERE j.tenant_id=c.tenant_id AND l.old_upload_file_id=c.id AND l.status='active' AND l.expires_at>now())
- AND NOT EXISTS(SELECT 1 FROM message_files f WHERE f.upload_file_id=c.id)
+ AND NOT EXISTS(SELECT 1 FROM message_files f WHERE f.upload_file_id=c.id
+   AND (NOT sqlc.arg(ignore_dangling_messages)::boolean OR EXISTS (SELECT 1 FROM messages m WHERE m.id=f.message_id)))
  AND NOT EXISTS(SELECT 1 FROM workflow_draft_variable_files f WHERE f.upload_file_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM workflow_node_execution_offload f WHERE f.file_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM human_input_form_upload_files f WHERE f.upload_file_id=c.id)
@@ -79,6 +80,12 @@ payloads AS NOT MATERIALIZED (
  UNION ALL SELECT b.session_snapshot::text FROM agent_workspace_bindings b WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid
  UNION ALL SELECT b.node_job_config::text FROM workflow_agent_node_bindings b WHERE b.tenant_id=sqlc.arg(tenant)::text::uuid
  UNION ALL SELECT t.custom_config FROM tenants t WHERE t.id=sqlc.arg(tenant)::text::uuid
+ UNION ALL SELECT concat_ws(' ',encode(j.payload,'escape'),encode(j.checkpoint,'escape'))
+ FROM go_workflow_jobs j WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.state<>'finished'
+ UNION ALL SELECT j.details::text FROM go_knowledge_jobs j
+ WHERE j.tenant_id=sqlc.arg(tenant)::text::uuid AND j.completed_at IS NULL AND j.kind<>'files'
+ UNION ALL SELECT i.payload::text FROM go_knowledge_fs_initial_sources i
+ WHERE i.tenant_id=sqlc.arg(tenant)::text::uuid AND i.state='queued'
 )
 SELECT DISTINCT u.id::text AS ref FROM upload_files u
 JOIN payloads p ON strpos(lower(p.body),u.id::text)>0 OR strpos(p.body,u.key)>0
@@ -86,7 +93,7 @@ WHERE u.tenant_id=sqlc.arg(tenant)::text::uuid AND u.id=ANY(sqlc.arg(files)::tex
 UNION ALL
 SELECT (regexp_matches(p.body,'dify-file-ref:[A-Za-z0-9_-]+={0,2}','g'))[1]::text AS ref
 FROM payloads p WHERE strpos(p.body,'dify-file-ref:')>0
-LIMIT 4097;
+LIMIT CASE WHEN sqlc.arg(full_history)::boolean THEN NULL ELSE 4097 END;
 
 -- name: DeferUpgradeCleanup :exec
 UPDATE knowledge_fs_upgrade_file_leases l

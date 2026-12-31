@@ -233,15 +233,16 @@ func (q *Queries) StoreFileCleanup(ctx context.Context, arg StoreFileCleanupPara
 
 const unboundUploads = `-- name: UnboundUploads :many
 WITH candidates AS (
- SELECT u.id,u.tenant_id,u.key AS object_key FROM upload_files u WHERE u.tenant_id=$1::text::uuid
- AND u.id=ANY($2::text[]::uuid[])
+ SELECT u.id,u.tenant_id,u.key AS object_key FROM upload_files u WHERE u.tenant_id=$2::text::uuid
+ AND u.id=ANY($3::text[]::uuid[])
 )
 SELECT c.id::text AS id FROM candidates c WHERE
  NOT EXISTS(SELECT 1 FROM segment_attachment_bindings b WHERE b.tenant_id=c.tenant_id AND b.attachment_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM knowledge_fs_staged_uploads f WHERE f.tenant_id=c.tenant_id AND f.upload_file_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM knowledge_fs_upgrade_file_leases l JOIN knowledge_fs_upgrade_jobs j ON j.id=l.job_id
        WHERE j.tenant_id=c.tenant_id AND l.old_upload_file_id=c.id AND l.status='active' AND l.expires_at>now())
- AND NOT EXISTS(SELECT 1 FROM message_files f WHERE f.upload_file_id=c.id)
+ AND NOT EXISTS(SELECT 1 FROM message_files f WHERE f.upload_file_id=c.id
+   AND (NOT $1::boolean OR EXISTS (SELECT 1 FROM messages m WHERE m.id=f.message_id)))
  AND NOT EXISTS(SELECT 1 FROM workflow_draft_variable_files f WHERE f.upload_file_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM workflow_node_execution_offload f WHERE f.file_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM human_input_form_upload_files f WHERE f.upload_file_id=c.id)
@@ -251,12 +252,13 @@ SELECT c.id::text AS id FROM candidates c WHERE
 `
 
 type UnboundUploadsParams struct {
-	Tenant string   `json:"tenant"`
-	Files  []string `json:"files"`
+	IgnoreDanglingMessages bool     `json:"ignore_dangling_messages"`
+	Tenant                 string   `json:"tenant"`
+	Files                  []string `json:"files"`
 }
 
 func (q *Queries) UnboundUploads(ctx context.Context, arg UnboundUploadsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, unboundUploads, arg.Tenant, arg.Files)
+	rows, err := q.db.Query(ctx, unboundUploads, arg.IgnoreDanglingMessages, arg.Tenant, arg.Files)
 	if err != nil {
 		return nil, err
 	}
@@ -276,48 +278,55 @@ func (q *Queries) UnboundUploads(ctx context.Context, arg UnboundUploadsParams) 
 }
 
 const uploadPayloadReferences = `-- name: UploadPayloadReferences :many
-WITH owner_apps AS (SELECT a.id FROM apps a WHERE a.tenant_id=$1::text::uuid),
+WITH owner_apps AS (SELECT a.id FROM apps a WHERE a.tenant_id=$2::text::uuid),
 payloads AS NOT MATERIALIZED (
- SELECT concat_ws(' ',d.file_id,d.data_source_info) AS body FROM documents d WHERE d.tenant_id=$1::text::uuid
- UNION ALL SELECT concat_ws(' ',s.content,s.answer) FROM document_segments s WHERE s.tenant_id=$1::text::uuid
- UNION ALL SELECT c.content FROM child_chunks c WHERE c.tenant_id=$1::text::uuid
- UNION ALL SELECT k.icon_info::text FROM datasets k WHERE k.tenant_id=$1::text::uuid
- UNION ALL SELECT w.graph FROM workflows w WHERE w.tenant_id=$1::text::uuid
- UNION ALL SELECT concat_ws(' ',r.graph,r.inputs,r.outputs) FROM workflow_runs r WHERE r.tenant_id=$1::text::uuid
+ SELECT concat_ws(' ',d.file_id,d.data_source_info) AS body FROM documents d WHERE d.tenant_id=$2::text::uuid
+ UNION ALL SELECT concat_ws(' ',s.content,s.answer) FROM document_segments s WHERE s.tenant_id=$2::text::uuid
+ UNION ALL SELECT c.content FROM child_chunks c WHERE c.tenant_id=$2::text::uuid
+ UNION ALL SELECT k.icon_info::text FROM datasets k WHERE k.tenant_id=$2::text::uuid
+ UNION ALL SELECT w.graph FROM workflows w WHERE w.tenant_id=$2::text::uuid
+ UNION ALL SELECT concat_ws(' ',r.graph,r.inputs,r.outputs) FROM workflow_runs r WHERE r.tenant_id=$2::text::uuid
  UNION ALL SELECT concat_ws(' ',e.inputs,e.outputs,e.process_data,e.execution_metadata)
-   FROM workflow_node_executions e WHERE e.tenant_id=$1::text::uuid
+   FROM workflow_node_executions e WHERE e.tenant_id=$2::text::uuid
  UNION ALL SELECT v.value FROM workflow_draft_variables v JOIN owner_apps a ON v.app_id=a.id
  UNION ALL SELECT v.data::text FROM workflow_conversation_variables v JOIN owner_apps a ON v.app_id=a.id
  UNION ALL SELECT concat_ws(' ',h.form_definition,h.rendered_content,h.submitted_data)
-   FROM human_input_forms h WHERE h.tenant_id=$1::text::uuid
+   FROM human_input_forms h WHERE h.tenant_id=$2::text::uuid
  UNION ALL SELECT concat_ws(' ',m.inputs,m.message,m.answer,m.message_metadata) FROM messages m JOIN owner_apps a ON m.app_id=a.id
  UNION ALL SELECT concat_ws(' ',c.inputs,c.introduction,c.system_instruction) FROM conversations c JOIN owner_apps a ON c.app_id=a.id
- UNION ALL SELECT a.icon FROM apps a WHERE a.tenant_id=$1::text::uuid
+ UNION ALL SELECT a.icon FROM apps a WHERE a.tenant_id=$2::text::uuid
  UNION ALL SELECT s.icon FROM sites s JOIN owner_apps a ON s.app_id=a.id
- UNION ALL SELECT p.icon::text FROM tool_mcp_providers p WHERE p.tenant_id=$1::text::uuid
- UNION ALL SELECT a.icon FROM agents a WHERE a.tenant_id=$1::text::uuid
- UNION ALL SELECT d.config_snapshot::text FROM agent_config_drafts d WHERE d.tenant_id=$1::text::uuid
- UNION ALL SELECT c.config_snapshot::text FROM agent_config_snapshots c WHERE c.tenant_id=$1::text::uuid
- UNION ALL SELECT b.session_snapshot::text FROM agent_workspace_bindings b WHERE b.tenant_id=$1::text::uuid
- UNION ALL SELECT b.node_job_config::text FROM workflow_agent_node_bindings b WHERE b.tenant_id=$1::text::uuid
- UNION ALL SELECT t.custom_config FROM tenants t WHERE t.id=$1::text::uuid
+ UNION ALL SELECT p.icon::text FROM tool_mcp_providers p WHERE p.tenant_id=$2::text::uuid
+ UNION ALL SELECT a.icon FROM agents a WHERE a.tenant_id=$2::text::uuid
+ UNION ALL SELECT d.config_snapshot::text FROM agent_config_drafts d WHERE d.tenant_id=$2::text::uuid
+ UNION ALL SELECT c.config_snapshot::text FROM agent_config_snapshots c WHERE c.tenant_id=$2::text::uuid
+ UNION ALL SELECT b.session_snapshot::text FROM agent_workspace_bindings b WHERE b.tenant_id=$2::text::uuid
+ UNION ALL SELECT b.node_job_config::text FROM workflow_agent_node_bindings b WHERE b.tenant_id=$2::text::uuid
+ UNION ALL SELECT t.custom_config FROM tenants t WHERE t.id=$2::text::uuid
+ UNION ALL SELECT concat_ws(' ',encode(j.payload,'escape'),encode(j.checkpoint,'escape'))
+ FROM go_workflow_jobs j WHERE j.tenant_id=$2::text::uuid AND j.state<>'finished'
+ UNION ALL SELECT j.details::text FROM go_knowledge_jobs j
+ WHERE j.tenant_id=$2::text::uuid AND j.completed_at IS NULL AND j.kind<>'files'
+ UNION ALL SELECT i.payload::text FROM go_knowledge_fs_initial_sources i
+ WHERE i.tenant_id=$2::text::uuid AND i.state='queued'
 )
 SELECT DISTINCT u.id::text AS ref FROM upload_files u
 JOIN payloads p ON strpos(lower(p.body),u.id::text)>0 OR strpos(p.body,u.key)>0
-WHERE u.tenant_id=$1::text::uuid AND u.id=ANY($2::text[]::uuid[])
+WHERE u.tenant_id=$2::text::uuid AND u.id=ANY($3::text[]::uuid[])
 UNION ALL
 SELECT (regexp_matches(p.body,'dify-file-ref:[A-Za-z0-9_-]+={0,2}','g'))[1]::text AS ref
 FROM payloads p WHERE strpos(p.body,'dify-file-ref:')>0
-LIMIT 4097
+LIMIT CASE WHEN $1::boolean THEN NULL ELSE 4097 END
 `
 
 type UploadPayloadReferencesParams struct {
-	Tenant string   `json:"tenant"`
-	Files  []string `json:"files"`
+	FullHistory bool     `json:"full_history"`
+	Tenant      string   `json:"tenant"`
+	Files       []string `json:"files"`
 }
 
 func (q *Queries) UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, uploadPayloadReferences, arg.Tenant, arg.Files)
+	rows, err := q.db.Query(ctx, uploadPayloadReferences, arg.FullHistory, arg.Tenant, arg.Files)
 	if err != nil {
 		return nil, err
 	}

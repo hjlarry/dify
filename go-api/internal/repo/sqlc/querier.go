@@ -461,6 +461,7 @@ type Querier interface {
 	// These are lifetime message counts for sessions created on the selected day.
 	DailySessionInteractions(ctx context.Context, arg DailySessionInteractionsParams) ([]DailySessionInteractionsRow, error)
 	DailyWorkflowStatistics(ctx context.Context, arg DailyWorkflowStatisticsParams) ([]DailyWorkflowStatisticsRow, error)
+	DanglingMessageFiles(ctx context.Context) ([]DanglingMessageFilesRow, error)
 	DatasetAccess(ctx context.Context, arg DatasetAccessParams) (DatasetAccessRow, error)
 	DatasetApps(ctx context.Context, arg DatasetAppsParams) ([]DatasetAppsRow, error)
 	DatasetIconExists(ctx context.Context, arg DatasetIconExistsParams) (bool, error)
@@ -498,6 +499,7 @@ type Querier interface {
 	DeleteArchiveCatalog(ctx context.Context, arg DeleteArchiveCatalogParams) (int64, error)
 	DeleteConversationForms(ctx context.Context, arg DeleteConversationFormsParams) ([]string, error)
 	DeleteConversationMessages(ctx context.Context, arg DeleteConversationMessagesParams) error
+	DeleteDanglingMessageFiles(ctx context.Context, batch []byte) (int64, error)
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
 	DeleteEmptyRunConversations(ctx context.Context, conversations []string) (int64, error)
 	DeleteExpiredFileTransfer(ctx context.Context, transferID string) error
@@ -949,6 +951,7 @@ type Querier interface {
 	LockMCPGrant(ctx context.Context, grantID string) (LockMCPGrantRow, error)
 	LockMCPRefresh(ctx context.Context, arg LockMCPRefreshParams) (LockMCPRefreshRow, error)
 	LockMCPUpload(ctx context.Context, arg LockMCPUploadParams) (string, error)
+	LockMaintenanceUploads(ctx context.Context, arg LockMaintenanceUploadsParams) ([]LockMaintenanceUploadsRow, error)
 	LockMemberMutation(ctx context.Context, arg LockMemberMutationParams) ([]LockMemberMutationRow, error)
 	LockMembershipSpaces(ctx context.Context, arg LockMembershipSpacesParams) ([]LockMembershipSpacesRow, error)
 	// Upgraded databases may have duplicate legacy rows and no unique index.
@@ -1687,6 +1690,7 @@ type Querier interface {
 	UpgradeProgress(ctx context.Context, arg UpgradeProgressParams) ([]UpgradeProgressRow, error)
 	UpgradeScope(ctx context.Context, arg UpgradeScopeParams) (UpgradeScopeRow, error)
 	UploadByTenant(ctx context.Context, arg UploadByTenantParams) (UploadByTenantRow, error)
+	UploadMaintenancePage(ctx context.Context, arg UploadMaintenancePageParams) ([]UploadMaintenancePageRow, error)
 	UploadPayloadReferences(ctx context.Context, arg UploadPayloadReferencesParams) ([]string, error)
 	UseOpenKey(ctx context.Context, arg UseOpenKeyParams) (int64, error)
 	UseSpaceQueryImages(ctx context.Context, arg UseSpaceQueryImagesParams) (int64, error)

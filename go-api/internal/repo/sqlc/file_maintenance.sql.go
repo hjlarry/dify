@@ -9,6 +9,99 @@ import (
 	"context"
 )
 
+const danglingMessageFiles = `-- name: DanglingMessageFiles :many
+SELECT f.id::text AS id,f.message_id::text AS message_id FROM message_files f
+WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.id=f.message_id) ORDER BY f.id
+`
+
+type DanglingMessageFilesRow struct {
+	ID        string `json:"id"`
+	MessageID string `json:"message_id"`
+}
+
+func (q *Queries) DanglingMessageFiles(ctx context.Context) ([]DanglingMessageFilesRow, error) {
+	rows, err := q.db.Query(ctx, danglingMessageFiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DanglingMessageFilesRow{}
+	for rows.Next() {
+		var i DanglingMessageFilesRow
+		if err := rows.Scan(&i.ID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteDanglingMessageFiles = `-- name: DeleteDanglingMessageFiles :execrows
+WITH doomed AS (
+ SELECT f.id FROM message_files f JOIN jsonb_to_recordset($1::jsonb) AS b(id uuid,message_id uuid)
+ ON f.id=b.id AND f.message_id=b.message_id
+ WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.id=f.message_id)
+ ORDER BY f.id FOR UPDATE OF f SKIP LOCKED
+)
+DELETE FROM message_files f USING doomed WHERE f.id=doomed.id
+`
+
+func (q *Queries) DeleteDanglingMessageFiles(ctx context.Context, batch []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDanglingMessageFiles, batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const lockMaintenanceUploads = `-- name: LockMaintenanceUploads :many
+SELECT u.id::text AS id,u.tenant_id::text AS tenant,u.key AS object_key,u.xmin::text AS revision
+FROM upload_files u JOIN jsonb_to_recordset($1::jsonb) AS b(id uuid,revision text)
+ ON u.id=b.id AND u.xmin::text=b.revision
+WHERE u.tenant_id=$2::text::uuid
+ORDER BY u.id FOR UPDATE OF u SKIP LOCKED
+`
+
+type LockMaintenanceUploadsParams struct {
+	Batch  []byte `json:"batch"`
+	Tenant string `json:"tenant"`
+}
+
+type LockMaintenanceUploadsRow struct {
+	ID        string `json:"id"`
+	Tenant    string `json:"tenant"`
+	ObjectKey string `json:"object_key"`
+	Revision  string `json:"revision"`
+}
+
+func (q *Queries) LockMaintenanceUploads(ctx context.Context, arg LockMaintenanceUploadsParams) ([]LockMaintenanceUploadsRow, error) {
+	rows, err := q.db.Query(ctx, lockMaintenanceUploads, arg.Batch, arg.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockMaintenanceUploadsRow{}
+	for rows.Next() {
+		var i LockMaintenanceUploadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tenant,
+			&i.ObjectKey,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unregisteredObjects = `-- name: UnregisteredObjects :many
 SELECT k.item::text AS object_key
 FROM unnest($1::text[]) AS k(item)
@@ -31,6 +124,50 @@ func (q *Queries) UnregisteredObjects(ctx context.Context, keys []string) ([]str
 			return nil, err
 		}
 		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const uploadMaintenancePage = `-- name: UploadMaintenancePage :many
+SELECT u.id::text AS id,u.tenant_id::text AS tenant,u.key AS object_key,u.xmin::text AS revision
+FROM upload_files u
+WHERE (u.tenant_id,u.id)>($1::text::uuid,$2::text::uuid)
+ORDER BY u.tenant_id,u.id LIMIT 500
+`
+
+type UploadMaintenancePageParams struct {
+	AfterTenant string `json:"after_tenant"`
+	AfterFile   string `json:"after_file"`
+}
+
+type UploadMaintenancePageRow struct {
+	ID        string `json:"id"`
+	Tenant    string `json:"tenant"`
+	ObjectKey string `json:"object_key"`
+	Revision  string `json:"revision"`
+}
+
+func (q *Queries) UploadMaintenancePage(ctx context.Context, arg UploadMaintenancePageParams) ([]UploadMaintenancePageRow, error) {
+	rows, err := q.db.Query(ctx, uploadMaintenancePage, arg.AfterTenant, arg.AfterFile)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UploadMaintenancePageRow{}
+	for rows.Next() {
+		var i UploadMaintenancePageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tenant,
+			&i.ObjectKey,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

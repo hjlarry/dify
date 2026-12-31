@@ -53,23 +53,55 @@ func (s *Store) unowned(ctx context.Context, q *sqlc.Queries, tenant, app string
 	if err != nil || overflow {
 		return nil, err
 	}
-	locked := make([]string, 0, len(rows))
-	for _, row := range rows {
-		locked = append(locked, row.ID)
-	}
-	free, err := q.UnboundUploads(ctx, sqlc.UnboundUploadsParams{Tenant: tenant, Files: locked})
-	if err != nil || len(free) == 0 {
-		return nil, err
-	}
-	objects := make(map[string]string, len(free))
+	objects := make(map[string]string, len(rows))
+	var locked []string
 	for _, row := range rows {
 		u := domain.Upload{Tenant: tenant, ID: row.ID, Key: row.ObjectKey}
 		if u.Readable() && row.StorageType == s.Objects.Kind() {
 			objects[u.ID] = u.Key
+			locked = append(locked, u.ID)
 		}
 	}
-	refs, err := q.UploadPayloadReferences(ctx, sqlc.UploadPayloadReferencesParams{Tenant: tenant, Files: free})
-	if err != nil || len(refs) > 4096 {
+	remove, err := s.withoutOwners(ctx, q, tenant, locked, objects, onlineScan)
+	if err != nil || len(remove) == 0 {
+		return nil, err
+	}
+	paths := make([]string, len(remove))
+	for i, id := range remove {
+		paths[i] = objects[id]
+	}
+	n, err := q.RemoveCleanupUploads(ctx, sqlc.RemoveCleanupUploadsParams{Tenant: tenant, Files: remove})
+	if err != nil {
+		return nil, err
+	}
+	if n != int64(len(remove)) {
+		return nil, domain.ErrIndexChanged
+	}
+	return paths, nil
+}
+
+var errIncompleteOwnerScan = errors.New("incomplete upload owner scan")
+
+type uploadScan int
+
+const (
+	onlineScan uploadScan = iota
+	previewOrphans
+	confirmOrphans
+)
+
+// Use one registry for bounded online reclamation and full-history operator
+// scans. Only a preview can look past links to messages that no longer exist.
+func (s *Store) withoutOwners(ctx context.Context, q *sqlc.Queries, tenant string, ids []string, objects map[string]string, scan uploadScan) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	free, err := q.UnboundUploads(ctx, sqlc.UnboundUploadsParams{Tenant: tenant, Files: ids, IgnoreDanglingMessages: scan == previewOrphans})
+	if err != nil || len(free) == 0 {
+		return nil, err
+	}
+	refs, err := q.UploadPayloadReferences(ctx, sqlc.UploadPayloadReferencesParams{Tenant: tenant, Files: free, FullHistory: scan != onlineScan})
+	if err != nil || scan == onlineScan && len(refs) > 4096 {
 		return nil, err
 	}
 	for _, ref := range refs {
@@ -87,6 +119,9 @@ func (s *Store) unowned(ctx context.Context, q *sqlc.Queries, tenant, app string
 	for _, key := range keys {
 		data, err := s.Objects.Read(ctx, key, opaqueLimit)
 		if err != nil {
+			if scan != onlineScan && ctx.Err() == nil {
+				return nil, errIncompleteOwnerScan
+			}
 			return nil, ctx.Err()
 		}
 		for _, ref := range canonicalReference.FindAll(data, -1) {
@@ -102,24 +137,14 @@ func (s *Store) unowned(ctx context.Context, q *sqlc.Queries, tenant, app string
 			return nil, nil
 		}
 	}
-	var remove, paths []string
+
+	var remove []string
 	for _, id := range free {
-		if key, ok := objects[id]; ok {
+		if _, ok := objects[id]; ok {
 			remove = append(remove, id)
-			paths = append(paths, key)
 		}
 	}
-	if len(remove) == 0 {
-		return nil, nil
-	}
-	n, err := q.RemoveCleanupUploads(ctx, sqlc.RemoveCleanupUploadsParams{Tenant: tenant, Files: remove})
-	if err != nil {
-		return nil, err
-	}
-	if n != int64(len(remove)) {
-		return nil, domain.ErrIndexChanged
-	}
-	return paths, nil
+	return remove, nil
 }
 
 // DetachUploads commits the exact object keys to the leased job alongside the
