@@ -136,6 +136,15 @@ seconds). Each attempt has a 50-second deadline. A space needs a reasoning
 model for classification. A failed report never replaces a successful empty
 workflow result.
 
+The pinned KnowledgeFS build (`3d3d05b9`) can serve an empty filtered result
+from a published space, but its PostgreSQL 16 insert into `failed_queries`
+fails with `inconsistent types deduced for parameter $2`
+(`packages/api/src/failed-query-repository.ts`, lines 555–563). The external
+import test verifies preservation of the original answer trace and renewed
+authorization after a Worker restart on this 503. Classification on that
+build remains unavailable. An unpublished space can also return a 503 on
+retrieval itself. The Workflow reports that failure and queues no miss.
+
 #### Optional KnowledgeFS background jobs
 
 The sample Community stack leaves this off. In Enterprise and Cloud, the Go worker owns the Redis queues, leases, retries and periodic scans. The external KnowledgeFS runtime still owns execution. Each queue starts a private Node process on demand. The upstream filename and wire mode contain `celery`, but these queues require no Celery service. Drain previous publishers and consumers before switching.

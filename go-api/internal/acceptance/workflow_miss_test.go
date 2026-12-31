@@ -20,7 +20,7 @@ func (d *deployment) publishSpaceLookup(control string) (string, string) {
 	d.T.Helper()
 	graph := fmt.Sprintf(`{"nodes":[
  {"id":"start","data":{"type":"start","variables":[{"variable":"query","type":"text-input","required":true}]}},
- {"id":"kb","data":{"type":"knowledge-retrieval-v2","control_space_ids":["%s"],"mode":"fast","top_n":2,"query_variable_selector":["start","query"]}},
+ {"id":"kb","data":{"type":"knowledge-retrieval-v2","control_space_ids":["%s"],"mode":"fast","metadata_filters":{"tags":["polar-expedition"]},"top_n":2,"query_variable_selector":["start","query"]}},
  {"id":"end","data":{"type":"end","outputs":[{"variable":"sources","value_selector":["kb","result"],"value_type":"array[object]"}]}}
  ],"edges":[{"source":"start","target":"kb"},{"source":"kb","target":"end"}]}`, control)
 	app, key := d.publish(graph)
@@ -42,7 +42,7 @@ func TestWorkflowMissJourney(t *testing.T) {
 	pg := pgtest.Open(t)
 	d := isolated(t, pg, modelDaemon(t))
 	control, remote := uuid.NewString(), uuid.NewString()
-	var attempts atomic.Int32
+	var attempts, unavailable atomic.Int32
 	var events, traces sync.Map
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(r.Header.Get("Authorization"), ".")
@@ -56,15 +56,21 @@ func TestWorkflowMissJourney(t *testing.T) {
 		trace := r.Header.Get("X-Trace-Id")
 		_, reused := traces.LoadOrStore(trace, true)
 		if reused || json.Unmarshal(raw, &claims) != nil || claims["caller_kind"] != "workflow" || claims["control_space_id"] != control || claims["trace_id"] != trace ||
-			r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body["query"] != "雪山" {
+			r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || body["query"] != "雪山" && body["query"] != "unpublished" {
 			t.Error("wrong workflow scope")
 			w.WriteHeader(403)
 			return
 		}
 		switch r.URL.Path {
 		case "/knowledge-spaces/" + remote + "/retrieval-tests":
-			if claims["action"] != "queries.retrieval_test" {
+			filters, _ := json.Marshal(body["filters"])
+			if claims["action"] != "queries.retrieval_test" || string(filters) != `{"tags":["polar-expedition"]}` {
 				t.Error("bad retrieval action")
+			}
+			if body["query"] == "unpublished" {
+				unavailable.Add(1)
+				http.Error(w, "unavailable", 503)
+				return
 			}
 			fmt.Fprint(w, `{"mode":"deep","traceId":"transport","answerTraceId":"history","items":[],"metrics":{"totalMs":9}}`)
 		case "/knowledge-spaces/" + remote + "/failed-queries/workflow-retrieval-misses":
@@ -93,10 +99,15 @@ func TestWorkflowMissJourney(t *testing.T) {
 	d.JSON("PUT", "knowledge-fs/spaces/"+control+"/external-access", object{"workflow_enabled": true, "agent_enabled": false, "service_api_enabled": false, "personal_agent_enabled": false}, 200)
 	_, key := d.publishSpaceLookup(control)
 	stop := d.start("worker")
+	const queue = "go:knowledge-fs:workflow-misses"
+	request := object{"inputs": object{"query": "unpublished"}, "response_mode": "blocking", "user": "reader"}
+	failed := d.json(key, "POST", "/v1/workflows/run", request, 200)["data"].(object)
+	if failed["status"] != "failed" || unavailable.Load() == 0 || attempts.Load() != 0 || d.cache.Exists(queue+":due") {
+		t.Fatal("an unavailable retrieval was treated as a miss")
+	}
 	if len(d.lookupSpace(key, "雪山")) != 0 {
 		t.Fatal("not an empty retrieval")
 	}
-	const queue = "go:knowledge-fs:workflow-misses"
 	var id string
 	d.await("asynchronous classification retry", func() bool {
 		jobs, _ := d.cache.ZMembers(queue + ":due")

@@ -23,6 +23,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	mock "github.com/langgenius/dify/go-api/internal/provider/plugintest"
 )
@@ -256,6 +259,7 @@ func TestKnowledgeFSExternalImport(t *testing.T) {
 
 	docID := d.checkImportedDocument(datasetKey, spacePath)
 	d.checkQualityReplay(datasetKey, spacePath, docID)
+	d.checkWorkflowMiss(pool, control, remote)
 	d.checkQueryStreams(datasetKey, spacePath)
 	d.checkResearchTask(datasetKey, spacePath)
 	d.checkReindexRetry(datasetKey, spacePath, docID)
@@ -727,4 +731,56 @@ func (d *deployment) checkUpgradedSources() {
 		}
 		return true
 	})
+}
+
+// The pinned KnowledgeFS service accepts the workflow grants and answers the
+// retrieval, but its PostgreSQL failed_queries INSERT returns 503. Verify both
+// sides of this boundary without simulating a successful classification.
+func (d *deployment) checkWorkflowMiss(pool *pgxpool.Pool, control, remote string) {
+	t := d.T
+	app, key := d.publishSpaceLookup(control)
+	const query = "Which expedition mapped the coast?"
+	stop := d.start("worker")
+	if got := d.lookupSpace(key, query); len(got) != 0 {
+		t.Fatal("tag filter did not remove the website")
+	}
+	const queue = "go:knowledge-fs:workflow-misses"
+	pending := func(attempt int) knowledge.MissJob {
+		t.Helper()
+		var job knowledge.MissJob
+		d.await("retry after KnowledgeFS classification failure", func() bool {
+			ids, _ := d.cache.ZMembers(queue + ":due")
+			if len(ids) != 1 {
+				return false
+			}
+			body, err := d.cache.Get(queue + ":body:" + ids[0])
+			if err != nil || json.Unmarshal([]byte(body), &job) != nil || job.Retries != attempt {
+				return false
+			}
+			if !job.Valid() || job.App != app || job.Control != control || job.Event.EventID != ids[0] || job.Event.Query != query {
+				t.Fatal("workflow miss lost its scope")
+			}
+			return true
+		})
+		return job
+	}
+	first := pending(1)
+	stop()
+	if _, err := d.cache.ZAdd(queue+":due", 0, first.Event.EventID); err != nil {
+		t.Fatal(err)
+	}
+	stop = d.start("worker")
+	retry := pending(2)
+	stop()
+	if first.Event != retry.Event {
+		t.Fatal("changed the event on retry")
+	}
+	var traces, admitted, classified int
+	err := pool.QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM answer_traces WHERE knowledge_space_id=$1 AND query=$2 AND id=$3 AND capability_grant_id IS NOT NULL),
+ (SELECT count(DISTINCT grant_id) FROM capability_grants WHERE knowledge_space_id=$1 AND action='queries.failed_retrieval.capture' AND caller_kind='workflow'),
+ (SELECT count(*) FROM failed_queries WHERE knowledge_space_id=$1 AND query=$2)`, remote, query, first.Event.Trace).Scan(&traces, &admitted, &classified)
+	if err != nil || traces != 1 || admitted != 2 || classified != 0 {
+		t.Fatal(err, traces, admitted, classified)
+	}
 }
