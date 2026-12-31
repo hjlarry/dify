@@ -7,7 +7,7 @@
 export const nonFrontendDirectoryIgnores = [
   '.agents/**',
   '.devcontainer/**',
-  'api/**',
+  'go-api/**',
   'dify-agent/**',
   'docker/**',
   'docs/**',

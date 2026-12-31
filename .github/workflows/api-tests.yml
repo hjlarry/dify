@@ -26,6 +26,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-go-api
+      - name: Check formatting of tracked Go sources
+        run: |
+          files=$(git ls-files -z -- 'go-api/*.go' | xargs -0 -r gofmt -l)
+          if [[ -n "$files" ]]; then
+            echo "Run gofmt on the following files"
+            echo "$files"
+            exit 1
+          fi
       - name: Set up verification harness
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:

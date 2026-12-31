@@ -20,12 +20,14 @@ func TestOpenAPIToolManagement(t *testing.T) {
 	const secret = "private-query-value"
 	payload := object{"name": "library", "icon": object{"background": "#000", "content": "B"}, "credentials": object{"auth_type": "api_key_query", "api_key_value": secret},
 		"schema_type": "openapi", "schema": schema, "custom_disclaimer": "notice", "labels": []string{"tools"}}
- // Exercise the API binary wiring with a local fixture that the outbound
- // destination policy must decline without contacting the API itself.
- local:=strings.Replace(schema,"https://api.example.net",d.URL,1)
- preview:=d.JSON("POST","workspaces/current/tool-provider/api/test/pre",object{"schema_type":"openapi","schema":local,"tool_name":"books","credentials":object{"auth_type":"none"},"parameters":object{}},200)
- if preview["error"]==nil{t.Fatal("unexpected local request")}
- d.json(read, "POST", url, payload, 403)
+	// Exercise the API binary wiring with a local fixture that the outbound
+	// destination policy must decline without contacting the API itself.
+	local := strings.Replace(schema, "https://api.example.net", d.URL, 1)
+	preview := d.JSON("POST", "workspaces/current/tool-provider/api/test/pre", object{"schema_type": "openapi", "schema": local, "tool_name": "books", "credentials": object{"auth_type": "none"}, "parameters": object{}}, 200)
+	if preview["error"] == nil {
+		t.Fatal("unexpected local request")
+	}
+	d.json(read, "POST", url, payload, 403)
 	payload["unexpected"] = true
 	d.json(token, "POST", url, payload, 422)
 	delete(payload, "unexpected")

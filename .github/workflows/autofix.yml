@@ -42,10 +42,12 @@ jobs:
               - docker/envs/**
               - docker/tests/**
             api:
-              - api/**
+              - go-api/**/*.go
+              - go-api/go.mod
               - .github/workflows/autofix.yml
             frontend-contract:
-              - api/**
+              - go-api/internal/platform/httpserver/apidocs/specs/**
+              - packages/contracts/scripts/**
               - packages/contracts/openapi-ts.api.config.ts
               - packages/contracts/package.json
               - pnpm-lock.yaml
@@ -60,19 +62,17 @@ jobs:
               - packages/dify-ui/scripts/generate-icons.ts
               - pnpm-workspace.yaml
               - .github/workflows/autofix.yml
-      - if: github.event_name != 'merge_group' && (steps.changes.outputs.docker-compose == 'true' || steps.changes.outputs.api == 'true' || steps.changes.outputs.frontend-contract == 'true' || steps.changes.outputs.dify-agent == 'true')
+      - if: github.event_name != 'merge_group' && (steps.changes.outputs.docker-compose == 'true' || steps.changes.outputs.dify-agent == 'true')
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
 
-      - if: github.event_name != 'merge_group' && (steps.changes.outputs.api == 'true' || steps.changes.outputs.frontend-contract == 'true' || steps.changes.outputs.dify-agent == 'true')
+      - if: github.event_name != 'merge_group' && steps.changes.outputs.dify-agent == 'true'
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           cache-suffix: autofix
-          cache-dependency-glob: |
-            api/uv.lock
-            dify-agent/uv.lock
+          cache-dependency-glob: dify-agent/uv.lock
           prune-cache: true
 
       - name: Generate Docker Compose
@@ -85,16 +85,16 @@ jobs:
         if: github.event_name != 'merge_group' && steps.changes.outputs.docker-compose == 'true'
         run: python3 -m unittest discover -s docker/tests -p 'test_*.py'
 
-      - if: github.event_name != 'merge_group' && steps.changes.outputs.api == 'true'
-        run: |
-          cd api
-          uv sync --dev
-          # fmt first to avoid line too long
-          uv run ruff format .
-          # Fix lint errors
-          uv run ruff check --fix .
-          # Format code
-          uv run ruff format .
+      - name: Set up Go
+        if: github.event_name != 'merge_group' && steps.changes.outputs.api == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go-api/go.mod
+          cache: false
+
+      - name: Format tracked Go sources
+        if: github.event_name != 'merge_group' && steps.changes.outputs.api == 'true'
+        run: git ls-files -z -- 'go-api/*.go' | xargs -0 -r gofmt -w
 
       - if: github.event_name != 'merge_group' && steps.changes.outputs.dify-agent == 'true'
         run: |
@@ -107,49 +107,12 @@ jobs:
           # Format code
           uv run ruff format .
 
-      - name: ast-grep
-        if: github.event_name != 'merge_group' && steps.changes.outputs.api == 'true'
-        working-directory: api
-        run: |
-          # ast-grep exits 1 if no matches are found; allow idempotent runs.
-          uvx --from ast-grep-cli ast-grep --pattern 'db.session.query($WHATEVER).filter($HERE)' --rewrite 'db.session.query($WHATEVER).where($HERE)' -l py --update-all || true
-          uvx --from ast-grep-cli ast-grep --pattern 'session.query($WHATEVER).filter($HERE)' --rewrite 'session.query($WHATEVER).where($HERE)' -l py --update-all || true
-          uvx --from ast-grep-cli ast-grep -p '$A = db.Column($$$B)' -r '$A = mapped_column($$$B)' -l py --update-all || true
-          uvx --from ast-grep-cli ast-grep -p '$A : $T = db.Column($$$B)' -r '$A : $T = mapped_column($$$B)' -l py --update-all || true
-          # Convert Optional[T] to T | None (ignoring quoted types)
-          cat > /tmp/optional-rule.yml << 'EOF'
-          id: convert-optional-to-union
-          language: python
-          rule:
-            kind: generic_type
-            all:
-              - has:
-                  kind: identifier
-                  pattern: Optional
-              - has:
-                  kind: type_parameter
-                  has:
-                    kind: type
-                    pattern: $T
-          fix: $T | None
-          EOF
-          uvx --from ast-grep-cli ast-grep scan . --inline-rules "$(cat /tmp/optional-rule.yml)" --update-all
-          # Fix forward references that were incorrectly converted (Python doesn't support "Type" | None syntax)
-          # Batch tracked sources only; api/.venv contains dependency files, not autofix inputs.
-          git ls-files -z -- '*.py' | xargs -0 -r sed -i -E 's/"([^"]+)" \| None/Optional["\1"]/g; s/'"'"'([^'"'"']+)'"'"' \| None/Optional['"'"'\1'"'"']/g'
-
       - name: Setup web environment
         if: github.event_name != 'merge_group' && (steps.changes.outputs.frontend-contract == 'true' || steps.changes.outputs.dify-ui-icons == 'true' || env.UPDATE_VISUAL_BASELINES == 'true')
         uses: ./.github/actions/setup-web
 
-      - name: Generate API docs
-        if: github.event_name != 'merge_group' && steps.changes.outputs.api == 'true'
-        run: |
-          cd api
-          uv run dev/generate_swagger_markdown_docs.py --swagger-dir ../packages/contracts/openapi --markdown-dir openapi/markdown --keep-swagger-json
-
       - name: Generate OpenAPI specs
-        if: github.event_name != 'merge_group' && steps.changes.outputs.frontend-contract == 'true' && steps.changes.outputs.api != 'true'
+        if: github.event_name != 'merge_group' && steps.changes.outputs.frontend-contract == 'true'
         run: pnpm --dir packages/contracts gen-api-openapi
 
       - name: Generate frontend contracts
