@@ -66,7 +66,7 @@ func TestCalendarOwnership(t *testing.T) {
 	cache := miniredis.RunT(t)
 	conn := redis.NewClient(&redis.Options{Addr: cache.Addr()})
 	t.Cleanup(func() { conn.Close() })
-	p := Periodic{Cache: conn, Prefix: "calendar", Logger: slog.Default()}
+	p := Periodic{Cache: conn, Prefix: "calendar", Logger: slog.Default(), LeaseTTL: 25 * time.Hour}
 	var count atomic.Int32
 	at := time.Now()
 	run := func() {
@@ -80,7 +80,13 @@ func TestCalendarOwnership(t *testing.T) {
 			}
 			cancel()
 			return base.Add(24 * time.Hour), nil
-		}, func(context.Context) error { count.Add(1); return nil })
+		}, func(context.Context) error {
+			if ttl := cache.TTL("calendar:midnight"); ttl != 25*time.Hour {
+				t.Errorf("calendar lease=%s", ttl)
+			}
+			count.Add(1)
+			return nil
+		})
 		if !errors.Is(err, context.Canceled) {
 			t.Error(err)
 		}

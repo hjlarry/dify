@@ -9,6 +9,7 @@ import (
 )
 
 type Maintenance struct {
+	History                                            HistoryCleanup
 	Monitor                                            QueueMonitor
 	TriggerInterval                                    time.Duration
 	TriggerBatch                                       int32
@@ -53,6 +54,9 @@ func maintenanceInterval(flag string, enabled bool, key, fallback string, unit t
 func LoadMaintenance() (Maintenance, error) {
 	c := Maintenance{Zone: envOr("LOG_TZ", "UTC")}
 	var err error
+	if c.History, err = loadHistoryCleanup(); err != nil {
+		return c, err
+	}
 	if c.Monitor, err = loadQueueMonitor(); err != nil {
 		return c, err
 	}
@@ -100,7 +104,7 @@ func LoadMaintenance() (Maintenance, error) {
 	c.DayStep = maintenanceNumber("CELERY_BEAT_SCHEDULER_TIME", "1")
 	c.OAuthDays = maintenanceNumber("OAUTH_ACCESS_TOKEN_RETENTION_DAYS", "30")
 	c.SandboxDays = maintenanceNumber("PLAN_SANDBOX_CLEAN_DAY_SETTING", "30")
-	if c.DayStep < 1 && (c.OAuth || c.Embeddings || c.UnusedDatasets) {
+	if c.DayStep < 1 && (c.OAuth || c.Embeddings || c.UnusedDatasets || c.History.Messages) {
 		return c, errors.New("CELERY_BEAT_SCHEDULER_TIME must be positive")
 	}
 	if c.OAuth && c.OAuthDays <= 0 {
@@ -108,6 +112,38 @@ func LoadMaintenance() (Maintenance, error) {
 	}
 	if (c.Embeddings || c.UnusedDatasets) && c.SandboxDays <= 0 {
 		return c, errors.New("PLAN_SANDBOX_CLEAN_DAY_SETTING must be positive")
+	}
+	return c, nil
+}
+
+type HistoryCleanup struct {
+	Messages             bool
+	Days, GraceDays      int
+	Batch                int32
+	MaxInterval, LockTTL time.Duration
+}
+
+func loadHistoryCleanup() (HistoryCleanup, error) {
+	var c HistoryCleanup
+	var err error
+	if c.Messages, err = maintenanceEnabled("ENABLE_CLEAN_MESSAGES", false); err != nil {
+		return c, err
+	}
+	if !c.Messages {
+		return c, nil
+	}
+	const prefix = "SANDBOX_EXPIRED_RECORDS_"
+	grace, err := strconv.ParseInt(strings.TrimSpace(envOr(prefix+"CLEAN_GRACEFUL_PERIOD", "21")), 10, 32)
+	if err != nil || grace < 0 {
+		return c, errors.New(prefix + "CLEAN_GRACEFUL_PERIOD must be nonnegative")
+	}
+	c.GraceDays = int(grace)
+	c.Days = maintenanceNumber(prefix+"RETENTION_DAYS", "30")
+	c.Batch = int32(maintenanceNumber(prefix+"CLEAN_BATCH_SIZE", "1000"))
+	c.MaxInterval = time.Duration(maintenanceNumber(prefix+"CLEAN_BATCH_MAX_INTERVAL", "200")) * time.Millisecond
+	c.LockTTL = time.Duration(maintenanceNumber(prefix+"CLEAN_TASK_LOCK_TTL", "90000")) * time.Second
+	if c.Days < 1 || c.Batch < 1 || c.MaxInterval <= 0 || c.LockTTL <= 0 {
+		return c, errors.New("history retention days, batch size, interval and lock TTL must be positive")
 	}
 	return c, nil
 }

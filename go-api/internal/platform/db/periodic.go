@@ -17,6 +17,7 @@ type Periodic struct {
 	Prefix       string
 	Logger       *slog.Logger
 	RunAtStartup bool
+	LeaseTTL     time.Duration
 }
 
 func (p Periodic) runSlot(ctx context.Context, name string, interval time.Duration, at time.Time, job func(context.Context) error) error {
@@ -24,7 +25,11 @@ func (p Periodic) runSlot(ctx context.Context, name string, interval time.Durati
 	if p.Prefix != "" {
 		key = p.Prefix + ":" + key
 	}
-	lease, err := TryLease(ctx, p.Cache, key, 30*time.Second)
+	ttl := p.LeaseTTL
+	if ttl == 0 {
+		ttl = 30 * time.Second
+	}
+	lease, err := TryLease(ctx, p.Cache, key, ttl)
 	if err != nil || lease == nil {
 		return err
 	}

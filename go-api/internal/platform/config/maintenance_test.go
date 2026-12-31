@@ -77,3 +77,35 @@ func TestInactiveDatasetSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestHistorySettings(t *testing.T) {
+	const prefix = "SANDBOX_EXPIRED_RECORDS_"
+	for _, name := range []string{"CLEAN_GRACEFUL_PERIOD", "RETENTION_DAYS", "CLEAN_BATCH_SIZE", "CLEAN_BATCH_MAX_INTERVAL", "CLEAN_TASK_LOCK_TTL"} {
+		t.Setenv(prefix+name, "")
+	}
+	t.Setenv("ENABLE_CLEAN_MESSAGES", "")
+	if c, err := LoadMaintenance(); err != nil || c.History.Messages {
+		t.Fatal(c, err)
+	}
+	t.Setenv("ENABLE_CLEAN_MESSAGES", "true")
+	c, err := LoadMaintenance()
+	if err != nil || c.History != (HistoryCleanup{Messages: true, Days: 30, GraceDays: 21, Batch: 1000, MaxInterval: 200 * time.Millisecond, LockTTL: 25 * time.Hour}) {
+		t.Fatal(c, err)
+	}
+	for _, name := range []string{"CLEAN_GRACEFUL_PERIOD", "RETENTION_DAYS", "CLEAN_BATCH_SIZE", "CLEAN_BATCH_MAX_INTERVAL", "CLEAN_TASK_LOCK_TTL"} {
+		t.Run(name, func(t *testing.T) {
+			for _, v := range []string{"-1", "invalid", "2147483648", "0"} {
+				t.Setenv(prefix+name, v)
+				_, err := LoadMaintenance()
+				if (err == nil) != (v == "0" && name == "CLEAN_GRACEFUL_PERIOD") {
+					t.Fatal(name, v, err)
+				}
+			}
+		})
+	}
+	t.Setenv("ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK", "false")
+	t.Setenv("CELERY_BEAT_SCHEDULER_TIME", "0")
+	if _, err := LoadMaintenance(); err == nil {
+		t.Fatal("zero step")
+	}
+}
