@@ -3,7 +3,31 @@
 // through `bun bin/dev.js`. DIFY_SERVER, DIFY_TOKEN and DIFY_CONFIG_DIR are
 // read from the environment and passed through unchanged.
 import { execFileSync, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { ExitCode } from '../src/errors/codes.js'
+
+// Only CI's empty, local deployment needs an owner. Regular smoke runs use
+// the caller's login and never attempt installation.
+if (process.argv.includes('--setup-local')) {
+  const server = process.env.DIFY_SERVER
+  if (!server || !/^http:\/\/127\.0\.0\.1:\d+$/.test(server))
+    throw new Error('Expected a disposable loopback Dify instance')
+
+  const { mintFreshToken } = await import('../test/e2e/helpers/cli.ts')
+  const email = 'cli-smoke@example.com'
+  const password = `Smoke9${randomBytes(12).toString('hex')}`
+  const setup = await fetch(`${server}/console/api/setup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Smoke', email, password, language: 'en-US' }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (setup.status !== 201) throw new Error(`Dify setup failed with HTTP ${setup.status}`)
+  const token = await mintFreshToken(server, email, password)
+  if (!token) throw new Error('Device authorization failed')
+  process.env.DIFY_TOKEN = token
+}
 
 type Check = { name: string; run: () => void }
 

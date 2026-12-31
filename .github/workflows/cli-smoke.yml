@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       dify_version:
-        description: 'Dify image tag to test against (e.g. 1.7.0)'
+        description: 'Published Go API and Worker image tag to test'
         type: string
         required: true
       cli_ref:
@@ -32,29 +32,33 @@ jobs:
       - name: Setup web environment
         uses: ./.github/actions/setup-web
 
-      - name: Bring up dify
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: cli/.bun-version
+
+      - name: Start the published Go images with a fresh database
+        working-directory: ./go-api
         env:
-          DIFY_VERSION: ${{ inputs.dify_version }}
+          GO_IMAGE_TAG: ${{ inputs.dify_version }}
+          API_IMAGE: ${{ vars.DIFY_API_IMAGE_NAME || 'langgenius/dify-api' }}
+          WORKER_IMAGE: ${{ vars.DIFY_WORKER_IMAGE_NAME || 'langgenius/dify-worker' }}
         run: |
-          cd docker
-          cp .env.example .env
-          DIFY_API_IMAGE_TAG="$DIFY_VERSION" \
-          DIFY_WEB_IMAGE_TAG="$DIFY_VERSION" \
-          docker compose up -d api worker web db redis
-          for i in $(seq 1 60); do
-              if curl -fsS http://localhost:5001/health >/dev/null 2>&1; then
-                  echo "dify api ready after ${i}s"
-                  break
-              fi
-              sleep 1
-          done
+          ./deploy/local-env.sh
+          docker pull "$API_IMAGE:$GO_IMAGE_TAG"
+          docker pull "$WORKER_IMAGE:$GO_IMAGE_TAG"
+          docker tag "$API_IMAGE:$GO_IMAGE_TAG" "dify-go-api:$GO_IMAGE_TAG"
+          docker tag "$WORKER_IMAGE:$GO_IMAGE_TAG" "dify-go-worker:$GO_IMAGE_TAG"
+          docker compose up -d --no-build --wait --wait-timeout 240 api worker
 
       - name: Run smoke against live dify
         working-directory: ./cli
-        run: DIFY_SERVER=http://localhost:5001 bun scripts/run-smoke.ts
+        env:
+          DIFY_SERVER: http://127.0.0.1:5001
+          DIFY_CONFIG_DIR: ${{ runner.temp }}/difyctl
+        run: bun scripts/run-smoke.ts --setup-local
 
       - name: Dump dify logs on failure
         if: failure()
-        run: |
-          cd docker
-          docker compose logs api worker web --tail=200
+        working-directory: ./go-api
+        run: docker compose logs --tail=200 migrate api worker
