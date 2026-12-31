@@ -175,13 +175,26 @@ def main() -> None:
         },
     )["id"]
     path = "apps/" + app_id + "/"
-    call(
-        "POST",
-        path + "workflows/draft",
-        json.loads(Path(__file__).with_name("workflow.json").read_text()),
-    )
+    approval = json.loads(Path(__file__).with_name("approval.json").read_text())
+    draft = call("POST", path + "workflows/draft", approval)
     call("POST", path + "workflows/publish", {})
     app_key = call("POST", path + "api-keys", {})["token"]
+    paused = client.post(
+        "/v1/workflows/run",
+        headers={"Authorization": "Bearer " + app_key},
+        json={"inputs": {}, "response_mode": "blocking", "user": "upgrade-reviewer"},
+    )
+    if paused.status_code != 200 or paused.get_json()["data"]["status"] != "paused":
+        raise RuntimeError("expected the original workflow to pause for approval")
+    run = paused.get_json()
+    (reason,) = run["data"]["reasons"]
+    if reason["form_version"] != "1" or not reason["form_token"]:
+        raise RuntimeError("expected a 1.21.1 human input form")
+
+    # Resume must use the original version even after a different graph is published.
+    current = json.loads(Path(__file__).with_name("workflow.json").read_text())
+    call("POST", path + "workflows/draft", {**current, "hash": draft["hash"]})
+    call("POST", path + "workflows/publish", {})
     ds = call(
         "POST",
         "datasets",
@@ -220,6 +233,12 @@ def main() -> None:
         "tenant": tenant,
         "app": app_id,
         "appKey": app_key,
+        "pause": {
+            "run": run["workflow_run_id"],
+            "workflow": run["data"]["workflow_id"],
+            "task": run["task_id"],
+            "token": reason["form_token"],
+        },
         "dataset": ds,
         "datasetKey": key,
         "completed": doc,

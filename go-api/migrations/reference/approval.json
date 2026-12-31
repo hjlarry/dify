@@ -1,0 +1,143 @@
+{
+  "graph": {
+    "nodes": [
+      {
+        "id": "1800100000001",
+        "type": "custom",
+        "data": {
+          "variables": [],
+          "type": "start",
+          "title": "User Input",
+          "selected": false
+        },
+        "position": {
+          "x": 80,
+          "y": 282
+        },
+        "targetPosition": "left",
+        "sourcePosition": "right",
+        "zIndex": 0,
+        "positionAbsolute": {
+          "x": 80,
+          "y": 282
+        },
+        "width": 242,
+        "height": 73
+      },
+      {
+        "id": "1800100000002",
+        "type": "custom",
+        "data": {
+          "type": "human-input",
+          "version": "1",
+          "title": "Approval",
+          "form_content": "Proceed?",
+          "inputs": [],
+          "delivery_methods": [
+            {
+              "type": "webapp",
+              "enabled": true
+            }
+          ],
+          "user_actions": [
+            {
+              "id": "approve",
+              "title": "Approve",
+              "button_style": "default"
+            }
+          ],
+          "timeout": 48,
+          "timeout_unit": "hour"
+        },
+        "position": {
+          "x": 382,
+          "y": 282
+        },
+        "targetPosition": "left",
+        "sourcePosition": "right",
+        "positionAbsolute": {
+          "x": 382,
+          "y": 282
+        },
+        "width": 242,
+        "height": 88,
+        "zIndex": 0
+      },
+      {
+        "id": "1800100000003",
+        "type": "custom",
+        "data": {
+          "outputs": [
+            {
+              "variable": "answer",
+              "value_selector": [
+                "1800100000002",
+                "__action_id"
+              ],
+              "value_type": "string"
+            }
+          ],
+          "type": "end",
+          "title": "Output",
+          "selected": true
+        },
+        "position": {
+          "x": 684,
+          "y": 282
+        },
+        "targetPosition": "left",
+        "sourcePosition": "right",
+        "positionAbsolute": {
+          "x": 684,
+          "y": 282
+        },
+        "width": 242,
+        "height": 88,
+        "zIndex": 0
+      }
+    ],
+    "edges": [
+      {
+        "id": "1800100000001--1800100000002-target",
+        "type": "custom",
+        "source": "1800100000001",
+        "sourceHandle": "source",
+        "target": "1800100000002",
+        "targetHandle": "target",
+        "data": {
+          "sourceType": "start",
+          "targetType": "human-input",
+          "isInIteration": false,
+          "isInLoop": false
+        },
+        "zIndex": 0
+      },
+      {
+        "id": "1800100000002-approve-1800100000003-target",
+        "type": "custom",
+        "source": "1800100000002",
+        "sourceHandle": "approve",
+        "target": "1800100000003",
+        "targetHandle": "target",
+        "data": {
+          "sourceType": "human-input",
+          "targetType": "end",
+          "isInIteration": false,
+          "isInLoop": false
+        },
+        "zIndex": 0
+      }
+    ],
+    "viewport": {
+      "x": 194,
+      "y": -187,
+      "zoom": 2
+    }
+  },
+  "features": {
+    "retriever_resource": {
+      "enabled": true
+    }
+  },
+  "conversation_variables": []
+}

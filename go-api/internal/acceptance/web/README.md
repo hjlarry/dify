@@ -45,15 +45,26 @@ Set `REFERENCE_API` to the absolute path of that checkout's `api/`, `PKG` to the
 )
 ```
 
-The reference Flask test client sets up the account and plugin, saves two model credentials, publishes the Web draft and creates both API keys. The original indexing task runs synchronously for one document. The second document is left waiting. The private manifest contains **disposable API keys**. Keep it outside source control and delete the entire test environment after the run.
+The reference Flask test client sets up the account, plugin, two model credentials and API keys. It pauses an application on a v1 approval form, then publishes the model workflow over that version. The reference indexing task runs synchronously for one document and leaves a second waiting. The private manifest contains **disposable API keys and a form token**. Keep it outside source control and remove the entire test environment afterwards.
 
-Point `DATABASE_URL` at the **copy** and run [upgrade and check](../../../migrations/README.md). Set `OPENDAL_FS_ROOT="$SCRATCH/go_after_test"`, preserve the test secret and daemon data, use a fresh Redis prefix and set `KEYWORD_DATA_SOURCE_TYPE=database`. Start Go API, Go worker and Web with the same loopback settings as above.
+Point `DATABASE_URL` at the **copy** and run [upgrade and check](../../../migrations/README.md). Set `OPENDAL_FS_ROOT="$SCRATCH/go_after_test"`, preserve the test secret and daemon data, use a fresh Redis prefix and set `KEYWORD_DATA_SOURCE_TYPE=database`. Leave both Go processes stopped during import. Run these checks within the form's 48-hour lifetime.
+
+```sh
+go run ./cmd/worker -pauses check
+go run ./cmd/worker -pauses import
+go run ./cmd/worker -pauses import
+go run ./cmd/worker -cutover database
+```
+
+Expect pause counts 1, 1 and 0, then one Go-owned pause and one waiting knowledge job. Start the Go API, worker and Web with the loopback settings above. Run the first check once, restart both Go processes and run the second check.
 
 ```sh
 node internal/acceptance/web/upgrade.mjs "$SCRATCH/fixture.json"
+# Restart the Go API and worker before continuing.
+node internal/acceptance/web/upgrade.mjs "$SCRATCH/fixture.json" --after-restart
 ```
 
-Repeat after restarting both Go processes. The check signs in, verifies the workspace and original application key, runs the workflow, checks Web logs and both Available rows, retrieves both documents with the original dataset key and matches the original segment ID. No reference process runs during these checks. This simulates a stopped indexer with waiting rows. A live cutover also needs reconciliation of the old broker and external side effects.
+The first run reconnects to the paused stream with the original task and run IDs, then submits the original form. Both checks require duplicate rejection, the approval result from the older graph, a separate model run on the current graph, Web history and two Available documents. Retrieval uses the original dataset key and checks the retained segment ID. Keep the reference API, Celery and scheduler offline. A live cutover also requires reconciliation of the old broker and external side effects.
 
 ## Legacy knowledge
 
