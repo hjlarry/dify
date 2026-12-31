@@ -205,7 +205,7 @@ func (c mysqlCollection) ensure(ctx context.Context, dim int) error {
 	return nil
 }
 
-func mysqlIDs(args *[]any, ids []string) string {
+func sqlIDList(args *[]any, ids []string) string {
 	for _, id := range ids {
 		*args = append(*args, id)
 	}
@@ -224,7 +224,7 @@ func (c mysqlCollection) missingTable(err error) bool {
 func (c mysqlCollection) remove(ctx context.Context, tx *sql.Tx, ids []string) error {
 	for batch := range slices.Chunk(ids, 256) {
 		args := []any{c.dataset}
-		stmt := "DELETE FROM " + c.table + " WHERE " + c.datasetFilter() + " AND id IN " + mysqlIDs(&args, batch)
+		stmt := "DELETE FROM " + c.table + " WHERE " + c.datasetFilter() + " AND id IN " + sqlIDList(&args, batch)
 		if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
 			if c.missingTable(err) {
 				return errNoCollection
@@ -524,7 +524,7 @@ func (c mysqlCollection) searchRows(ctx context.Context, q domain.VectorQuery) (
 		args = append(args, q.Text)
 	}
 	if len(q.Documents) != 0 {
-		stmt += " AND " + c.documentField() + " IN " + mysqlIDs(&args, q.Documents)
+		stmt += " AND " + c.documentField() + " IN " + sqlIDList(&args, q.Documents)
 	}
 	stmt += order + " LIMIT ?"
 	args = append(args, q.Limit)

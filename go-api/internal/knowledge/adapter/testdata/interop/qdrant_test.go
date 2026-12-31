@@ -57,6 +57,10 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		t.Fatal("filtered", found, err)
 	}
 	query.Threshold = .8
+	if k.Backend == "clickzetta" {
+		// Cosine similarity of 0.6 becomes 1 - (1-0.6)/2.
+		query.Threshold = .81
+	}
 	if k.Backend == "elasticsearch" {
 		// Elasticsearch returns (1 + cosine) / 2 for dense vectors.
 		query.Threshold = .81
@@ -70,7 +74,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	} else {
 		text := "workflow knowledge"
-		if k.Backend == "pgvector" || k.Backend == "opengauss" || k.Backend == "vastbase" || k.Backend == "hologres" || k.Backend == "matrixone" || k.Backend == "oceanbase" {
+		if k.Backend == "clickzetta" || k.Backend == "pgvector" || k.Backend == "opengauss" || k.Backend == "vastbase" || k.Backend == "hologres" || k.Backend == "matrixone" || k.Backend == "oceanbase" {
 			text = "Dify"
 		} // plainto_tsquery requires all words.
 		found, err = store.Search(ctx, k, domain.VectorQuery{Text: text, Limit: 2})

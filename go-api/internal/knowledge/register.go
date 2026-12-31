@@ -18,6 +18,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
+	"github.com/langgenius/dify/go-api/internal/platform/clickzetta"
 	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
 	"github.com/langgenius/dify/go-api/internal/platform/document"
@@ -228,6 +229,11 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 			User: os.Getenv("MILVUS_USER"), Password: os.Getenv("MILVUS_PASSWORD"), Token: os.Getenv("MILVUS_TOKEN"),
 			Hybrid: !strings.EqualFold(os.Getenv("MILVUS_ENABLE_HYBRID_SEARCH"), "false"), Analyzer: os.Getenv("MILVUS_ANALYZER_PARAMS"),
 			Secure: strings.EqualFold(os.Getenv("MILVUS_SECURE"), "true"), ServerPEM: os.Getenv("MILVUS_SERVER_PEM_PATH"), ServerName: os.Getenv("MILVUS_SERVER_NAME"),
+		},
+		"clickzetta": &adapter.ClickZetta{
+			Config: clickzetta.Config{UserName: os.Getenv("CLICKZETTA_USERNAME"), Password: os.Getenv("CLICKZETTA_PASSWORD"), Instance: os.Getenv("CLICKZETTA_INSTANCE"),
+				Service: cmp.Or(os.Getenv("CLICKZETTA_SERVICE"), "api.clickzetta.com"), Workspace: cmp.Or(os.Getenv("CLICKZETTA_WORKSPACE"), "default"), VirtualCluster: cmp.Or(os.Getenv("CLICKZETTA_VCLUSTER"), "default_ap"), Schema: cmp.Or(os.Getenv("CLICKZETTA_SCHEMA"), "public")},
+			BatchSize: setting("CLICKZETTA_BATCH_SIZE", 100), Inverted: !strings.EqualFold(os.Getenv("CLICKZETTA_ENABLE_INVERTED_INDEX"), "false"), Analyzer: cmp.Or(os.Getenv("CLICKZETTA_ANALYZER_TYPE"), "chinese"), Mode: cmp.Or(os.Getenv("CLICKZETTA_ANALYZER_MODE"), "smart"), Metric: cmp.Or(os.Getenv("CLICKZETTA_VECTOR_DISTANCE_FUNCTION"), "cosine_distance"),
 		},
 		"myscale":    adapter.MyScale{Host: cmp.Or(os.Getenv("MYSCALE_HOST"), "localhost"), Port: setting("MYSCALE_PORT", 8123), User: cmp.Or(os.Getenv("MYSCALE_USER"), "default"), Password: os.Getenv("MYSCALE_PASSWORD"), Database: cmp.Or(os.Getenv("MYSCALE_DATABASE"), "default"), FTSParams: os.Getenv("MYSCALE_FTS_PARAMS")},
 		"analyticdb": analyticStore(),

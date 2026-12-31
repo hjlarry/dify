@@ -7,14 +7,12 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
-	cz "github.com/clickzetta/goclickzetta"
+	"github.com/langgenius/dify/go-api/internal/platform/clickzetta"
 )
 
 type clickVolume struct {
@@ -26,20 +24,11 @@ func openClickVolume() (Store, error) {
 	opt := func(name, def string) string {
 		return cmp.Or(os.Getenv("CLICKZETTA_VOLUME_"+name), os.Getenv("CLICKZETTA_"+name), def)
 	}
-	cfg := cz.Config{
+	cfg := clickzetta.Config{
 		UserName: opt("USERNAME", ""), Password: opt("PASSWORD", ""), Instance: opt("INSTANCE", ""),
 		Workspace: opt("WORKSPACE", "quick_start"), VirtualCluster: opt("VCLUSTER", "default_ap"),
-		Schema: opt("SCHEMA", "dify"), Service: opt("SERVICE", "api.clickzetta.com"), Params: map[string]*string{},
+		Schema: opt("SCHEMA", "dify"), Service: opt("SERVICE", "api.clickzetta.com"),
 	}
-	if !strings.Contains(cfg.Service, "://") {
-		cfg.Service = "https://" + cfg.Service
-	}
-	u, err := url.Parse(cfg.Service)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !loopbackHTTP(u) || cfg.UserName == "" || cfg.Password == "" || cfg.Instance == "" {
-		return nil, errors.New("invalid ClickZetta Volume credentials or service")
-	}
-	cfg.Protocol = u.Scheme
-	cfg.Service = strings.TrimRight(cfg.Service, "/")
 	v := &clickVolume{
 		kind:        cmp.Or(os.Getenv("CLICKZETTA_VOLUME_TYPE"), "table"),
 		name:        os.Getenv("CLICKZETTA_VOLUME_NAME"),
@@ -62,9 +51,11 @@ func openClickVolume() (Store, error) {
 	default:
 		return nil, errors.New("invalid ClickZetta Volume type")
 	}
-	v.db = sql.OpenDB(cz.NewConnector(cz.ClickzettaDriver{}, cfg))
-	v.db.SetMaxOpenConns(8)
-	v.db.SetConnMaxIdleTime(5 * time.Minute)
+	db, err := cfg.Open()
+	if err != nil {
+		return nil, err
+	}
+	v.db = db
 	return bucketStore{"clickzetta-volume", v}, nil
 }
 

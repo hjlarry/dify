@@ -11,7 +11,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from unittest.mock import patch
-from urllib.parse import urlsplit
 
 import pyarrow as pa
 
@@ -21,7 +20,9 @@ def result(names, rows):
         {
             "name": name,
             "type": {
-                "category": "INT64" if name == "size" else "STRING",
+                "category": {"size": "INT64", "distance": "FLOAT64"}.get(
+                    name, "STRING"
+                ),
                 "nullable": True,
             },
         }
@@ -29,7 +30,8 @@ def result(names, rows):
     ]
     arrays = [
         pa.array(
-            [row[i] for row in rows], type=pa.int64() if name == "size" else pa.string()
+            [row[i] for row in rows],
+            type={"size": pa.int64(), "distance": pa.float64()}.get(name, pa.string()),
         )
         for i, name in enumerate(names)
     ]
