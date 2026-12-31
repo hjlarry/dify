@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/langgenius/dify/go-api/internal/platform/config"
 	"github.com/langgenius/dify/go-api/migrations"
 )
 
@@ -17,7 +18,11 @@ func main() {
 	flag.Parse()
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
-	if err := migrations.ApplyURL(ctx, os.Getenv("DATABASE_URL"), *mode); err != nil {
+	dsn, err := config.DatabaseURLFromEnv()
+	if err == nil {
+		err = migrations.ApplyURL(ctx, dsn, *mode)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

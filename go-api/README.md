@@ -52,6 +52,8 @@ CGO_ENABLED=0 go build -mod=readonly -trimpath -tags=timetzdata -o ./bin/ ./cmd/
 
 Provide service settings as environment variables, using the shared Go environment in [compose.yaml](compose.yaml) as a reference. Replace Compose hostnames with addresses reachable by each process. Set `GO_API_ADDR`, `OPENDAL_FS_ROOT` and the public URLs explicitly. Run `bin/migrate -mode install`, then `bin/migrate -mode check`, then `bin/api` and `bin/worker` in separate processes. Both validate the schema before accepting stateful work.
 
+For 1.21.1 Compose environments the API, worker and one-shot migration also accept `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, `DB_CHARSET` and PostgreSQL query parameters in `DB_EXTRAS`. The API and worker accept `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_DB` and `REDIS_USE_SSL` for a standalone endpoint. Supply raw credentials in the split fields. The programs escape them when building connection URLs. A nonempty `DATABASE_URL` or `REDIS_URL` takes precedence over its split settings. Use PostgreSQL as the application database. Redis TLS verifies the server certificate against the system trust store. Deployments using Sentinel or Cluster need a compatible standalone endpoint for this stack.
+
 ### Internal administration and mail
 
 `INNER_API` defaults to false. If Enterprise or billing needs internal administration, enable it only behind a private ingress, configure `INNER_API_KEY` and supply that value as `X-Inner-Api-Key`. Keep this key separate from `INNER_API_KEY_FOR_PLUGIN`. The sample Compose installation leaves these endpoints disabled.

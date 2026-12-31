@@ -40,8 +40,14 @@ func main() {
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	cfg, err := workerConfig(*cutover)
+	if err != nil {
+		stop()
+		logger.Error("invalid worker configuration", "err", err)
+		os.Exit(1)
+	}
 	if manual {
-		err := command(ctx, config.LoadFromEnv(), logger, flag.Arg(0), flag.Args()[1:], os.Stderr)
+		err := command(ctx, cfg, logger, flag.Arg(0), flag.Args()[1:], os.Stderr)
 		stop()
 		if err != nil && !errors.Is(err, flag.ErrHelp) {
 			if !errors.Is(err, errMaintenanceReported) {
@@ -51,13 +57,27 @@ func main() {
 		}
 		return
 	}
-	err := run(ctx, config.LoadFromEnv(), logger)
+	err = run(ctx, cfg, logger)
 	stop()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("worker failed to start or stopped unexpectedly", "err", err)
 		os.Exit(1)
 	}
 	logger.Info("go-worker stopped cleanly")
+}
+
+// Cutover inventory must work while the other services are offline.
+func workerConfig(audit string) (config.Config, error) {
+	if audit == "" {
+		return config.DeploymentFromEnv()
+	}
+	cfg := config.LoadFromEnv()
+	if audit == "database" {
+		var err error
+		cfg.DatabaseURL, err = config.DatabaseURLFromEnv()
+		return cfg, err
+	}
+	return cfg, nil
 }
 
 func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {

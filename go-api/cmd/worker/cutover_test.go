@@ -54,3 +54,26 @@ func TestCutoverDatabase(t *testing.T) {
 	exec(`UPDATE go_workflow_jobs SET state='running',effect_pending=true`)
 	audit(true, sqlc.CutoverWorkRow{GoRunning: 1, UncertainEffects: 1, KnowledgeJobs: 1})
 }
+
+func TestCutoverConfigUsesOnlyRequiredConnection(t *testing.T) {
+	for _, key := range []string{"DATABASE_URL", "REDIS_URL", "DB_TYPE", "DB_PORT", "DB_EXTRAS"} {
+		t.Setenv(key, "")
+	}
+	t.Setenv("REDIS_HOST", "cache")
+	t.Setenv("REDIS_DB", "not-a-database")
+	t.Setenv("DB_HOST", "db_postgres")
+	cfg, err := workerConfig("database")
+	if err != nil || cfg.DatabaseURL == "" {
+		t.Fatal("database inventory depends on Redis", err)
+	}
+	if _, err = workerConfig(""); err == nil {
+		t.Fatal("worker startup accepted invalid Redis settings")
+	}
+	t.Setenv("DB_PORT", "invalid")
+	if _, err = workerConfig("redis"); err != nil {
+		t.Fatal("broker inventory depends on database configuration", err)
+	}
+	if _, err = workerConfig("database"); err == nil {
+		t.Fatal("database inventory accepted invalid database port")
+	}
+}

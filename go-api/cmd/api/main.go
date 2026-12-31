@@ -31,7 +31,11 @@ import (
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	cfg := config.LoadFromEnv()
+	cfg, err := config.DeploymentFromEnv()
+	if err != nil {
+		logger.Error("invalid API configuration", "err", err)
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
