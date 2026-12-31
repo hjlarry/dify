@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
+	"github.com/langgenius/dify/go-api/internal/platform/traceid"
 )
 
 var (
@@ -38,12 +39,8 @@ type TraceSnapshot struct {
 }
 
 func TraceSpanID(key string) string {
-	digest := sha256.Sum256([]byte("dify-application-span:" + key))
-	id := hex.EncodeToString(digest[:8])
-	if id == "0000000000000000" {
-		return "0000000000000001"
-	}
-	return id
+	id := traceid.Span(key)
+	return hex.EncodeToString(id[:])
 }
 
 func traceObject(raw []byte) map[string]any {
