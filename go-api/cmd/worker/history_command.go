@@ -28,6 +28,7 @@ type maintenanceFunc func(context.Context, config.Config, *slog.Logger, string, 
 var maintenanceCommands = map[string]maintenanceFunc{
 	"vdb-migrate":                      runVectorMigration,
 	"app-migration-wizard":             runMigrationWizard,
+	"import-app-migration":             runMigrationImport,
 	"export-app-migration":             runMigrationExport,
 	"app-migration-template":           runAppMigrationTemplate,
 	"add-qdrant-index":                 runQdrantIndex,

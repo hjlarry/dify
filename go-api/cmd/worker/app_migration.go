@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
@@ -117,4 +118,88 @@ func printMigrationReport(out io.Writer, report migration.Report) {
 			fmt.Fprintf(out, "%s %s: %s\n", r.Kind, r.ID, r.Message)
 		}
 	}
+}
+
+func runMigrationImport(ctx context.Context, cfg config.Config, _ *slog.Logger, command string, args []string, help io.Writer) error {
+	f := flag.NewFlagSet(command, flag.ContinueOnError)
+	f.SetOutput(help)
+	input := f.String("input", "", "v1 JSON migration package")
+	target := f.String("target-tenant", "", "override the target workspace by ID or unique name")
+	email := f.String("operator-email", "", "use this target workspace member instead of the earliest owner")
+	ids := f.String("id-strategy", "", "override preserve-id or generate-new-id")
+	conflict := f.String("conflict-strategy", "", "override fail, skip or update")
+	var createToken *bool
+	f.BoolFunc("create-app-api-token-on-import", "create or reuse app keys", func(value string) error {
+		enabled, err := strconv.ParseBool(value)
+		createToken = &enabled
+		return err
+	})
+	f.BoolFunc("no-create-app-api-token-on-import", "leave app keys untouched", func(value string) error {
+		disabled, err := strconv.ParseBool(value)
+		enabled := !disabled
+		createToken = &enabled
+		return err
+	})
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || *input == "" {
+		return errors.New("expected --input")
+	}
+	file, err := os.Open(*input)
+	if err != nil {
+		return err
+	}
+	p, err := migration.ReadPackage(file)
+	file.Close()
+	if err != nil {
+		return err
+	}
+	opts := &p.Metadata.Import
+	if *ids != "" {
+		opts.IDStrategy = *ids
+	}
+	if *conflict != "" {
+		opts.Conflict = *conflict
+	}
+	if createToken != nil {
+		opts.CreateToken = *createToken
+	}
+	if err := opts.Defaults(); err != nil {
+		return err
+	}
+	b, err := backend.Open(ctx, cfg, nil)
+	if err != nil {
+		return err
+	}
+	defer b.Close()
+	if b.Storage.PG == nil {
+		return errors.New("app migration requires PostgreSQL")
+	}
+	res, err := b.Apps.ImportMigration(ctx, b.Providers, p, *target, *email)
+	if res.Target.ID != "" {
+		printImportResult(os.Stdout, res)
+		if err != nil {
+			return fmt.Errorf("import stopped, prior resource commits are retained: %w", err)
+		}
+	}
+	return err
+}
+
+func printImportResult(w io.Writer, r migration.ImportResult) {
+	fmt.Fprintf(w, "target tenant: %s\noperator: %s\n", r.Target.Name, r.Target.Email)
+	if r.CreatedTokens+r.ReusedTokens > 0 {
+		fmt.Fprintf(w, "app api tokens: %d created, %d reused\n", r.CreatedTokens, r.ReusedTokens)
+	}
+	if len(r.IDs) > 0 {
+		fmt.Fprintf(w, "resource references resolved: %d\n", len(r.IDs))
+		for _, m := range r.Mappings() {
+			label := m.Kind
+			if m.Name != "" {
+				label += " " + m.Name
+			}
+			fmt.Fprintf(w, "- %s: %s -> %s\n", label, m.Source, m.Target)
+		}
+	}
+	printMigrationReport(w, r.Report)
 }

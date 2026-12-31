@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/app/domain/migration"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -139,5 +141,98 @@ func TestAppMigrationWizard(t *testing.T) {
 	p = read()
 	if len(p.Workflows) != 1 || len(p.WorkflowTools) != 0 || !p.Metadata.Secrets || p.Metadata.Import.Conflict != "skip" || p.Metadata.Import.IDStrategy != "generate-new-id" || len(p.API) != 1 || p.API[0]["credentials"] == nil {
 		t.Fatal("explicit wizard choices")
+	}
+}
+
+func (d *deployment) migrationTarget() string {
+	d.T.Helper()
+	target := uuid.NewString()
+	keys := crypto.CredentialKeys{Root: d.dir + "/storage"}
+	public, err := keys.Create(d.T.Context(), target, false)
+	if err != nil {
+		d.T.Fatal(err)
+	}
+	pgtest.Exec(d.T, d.Storage.PG, "INSERT INTO tenants(id,name,encrypt_public_key) VALUES($1,'Destination',$2)", target, public)
+	pgtest.Exec(d.T, d.Storage.PG, "INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'owner')", target, d.Account)
+	return target
+}
+
+func (d *deployment) importMigration(p migration.Package, ok bool, args ...string) string {
+	d.T.Helper()
+	data, err := json.Marshal(p)
+	path := filepath.Join(d.dir, "migration-import.json")
+	if err != nil || os.WriteFile(path, data, 0600) != nil {
+		d.T.Fatal("write package", err)
+	}
+	out := d.operatorCommand(ok, "", append([]string{"import-app-migration", "--input", path}, args...)...)
+	if strings.Contains(out, migrationKey) {
+		d.T.Fatal("printed credentials")
+	}
+	return out
+}
+
+func TestAppMigrationImport(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	sel, child, caller, tool := d.migrationSource()
+	sel.Secrets, sel.Apps.All = true, true
+	sel.Additional = migration.Tools{API: []string{"lookup"}}
+	target := d.migrationTarget()
+	p, _, _ := d.exportMigration(sel)
+	p.Metadata.Target = map[string]string{"name": "Destination", "id": target}
+	mcpID := uuid.NewString()
+	p.MCP = []migration.Resource{{"id": mcpID, "name": "Documents", "server_identifier": "docs",
+		"server_url": "https://invalid.example/" + migrationKey, "headers": object{"Token": migrationKey},
+		"icon_type": "emoji", "icon": "D", "tools": []object{{"name": "read", "inputSchema": object{"type": "object"}}}}}
+	p.Dependencies = []migration.Resource{{"kind": "mcp_tool", "provider_id": "docs"}, {"kind": "mcp_tool", "provider_id": "absent"}}
+	d.importMigration(p, false, "--operator-email", "not-a-member@example.test")
+	out := d.importMigration(p, true, "--id-strategy", "generate-new-id", "--create-app-api-token-on-import")
+	for _, line := range []string{"workflow created: 2", "app api tokens: 2 created, 0 reused", "workflow_tool created: 1", "api_tool created: 1", "mcp_tool created: 1", "dependency available: 1", "dependency skipped: 1", "missing in target tenant"} {
+		if !strings.Contains(out, line) {
+			t.Fatalf("missing %q in %s", line, out)
+		}
+	}
+	var newChild, newCaller, newTool, key string
+	if err := db.QueryRow(ctx, `SELECT p.app_id::text,a.id::text,p.id::text,t.token
+        FROM tool_workflow_providers p JOIN apps a ON a.tenant_id=p.tenant_id AND a.id<>p.app_id
+        JOIN api_tokens t ON t.app_id=a.id AND t.tenant_id=a.tenant_id
+        WHERE p.tenant_id=$1 AND a.workflow_id IS NULL AND p.name='pick'`, target).Scan(&newChild, &newCaller, &newTool, &key); err != nil {
+		t.Fatal(err)
+	}
+	if child == newChild || caller == newCaller || tool == newTool || strings.Contains(out, key) {
+		t.Fatal("IDs or token handling")
+	}
+	for source, dest := range map[string]string{child: newChild, caller: newCaller, tool: newTool} {
+		if !strings.Contains(out, source+" -> "+dest) {
+			t.Fatal("missing mapping", out)
+		}
+	}
+	sel.Source = migration.Workspace{ID: target, Name: "Destination"}
+	sel.Additional.MCP = []string{"docs"}
+	copy, _, _ := d.exportMigration(sel)
+	if len(copy.API) != 1 || len(copy.WorkflowTools) != 1 || len(copy.MCP) != 1 || copy.MCP[0]["id"] == mcpID ||
+		copy.API[0]["credentials"].(object)["api_key_value"] != migrationKey || copy.MCP[0]["headers"].(object)["Token"] != migrationKey {
+		t.Fatal("private declarations were not restored under destination keys")
+	}
+	copy.Metadata.Import.CreateToken = true
+	d.importMigration(copy, false, "--target-tenant", target)
+	skipped := d.importMigration(copy, true, "--target-tenant", target, "--conflict-strategy", "skip")
+	if !strings.Contains(skipped, "workflow skipped: 2") || !strings.Contains(skipped, "workflow_tool skipped: 1") || strings.Contains(skipped, "app api tokens:") {
+		t.Fatal(skipped)
+	}
+	updated := d.importMigration(copy, true, "--target-tenant", "Destination", "--conflict-strategy", "update")
+	if !strings.Contains(updated, "workflow updated: 2") || !strings.Contains(updated, "mcp_tool updated: 1") || !strings.Contains(updated, "0 created, 2 reused") {
+		t.Fatal(updated)
+	}
+	d.JSON("POST", "workspaces/switch", object{"tenant_id": target}, 200)
+	d.JSON("POST", "apps/"+newCaller+"/workflows/publish", object{}, 200)
+	stop()
+	d.start("api")
+	data := d.json(key, "POST", "/v1/workflows/run", object{"inputs": object{}, "response_mode": "blocking", "user": "migration"}, 200)["data"].(object)
+	if data["status"] != "succeeded" || data["outputs"].(object)["choice"] != "blue" {
+		t.Fatal("round trip failed", data["status"])
 	}
 }
