@@ -9,6 +9,9 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
+// spec: knowledge-spaces/members-that-cannot-be-accepted
+// spec: knowledge-spaces/creator-is-the-owner
+// spec: knowledge-spaces/access-channels-of-a-new-knowledge-base
 func TestSpaceProvision(t *testing.T) {
 	ctx := t.Context()
 	s, a, member := spaceAdmin(t)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,8 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
+// spec: knowledge-spaces/inaccessible-knowledge-bases-do-not-shorten-a-page
+// spec: knowledge-spaces/search-across-too-many-knowledge-bases
 func TestKnowledgeSpaceDirectory(t *testing.T) {
 	db := pgtest.Open(t)
 	d := isolated(t, db, modelDaemon(t))
@@ -82,6 +85,23 @@ func TestKnowledgeSpaceDirectory(t *testing.T) {
 	first := page["data"].([]any)[0].(object)
 	if page["has_more"] != true || first["control_space_id"] != b || first["technical_status"] != "available" || calls.Load() != 1 {
 		t.Fatal(page, calls.Load())
+	}
+	// Include private rows ahead of and between accessible entries. Neither
+	// their positions nor their count may change page size or has_more.
+	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_control_spaces(id,tenant_id,owner_account_id,provisioning_key,visibility,created_at)
+ VALUES(gen_random_uuid(),$1,gen_random_uuid(),'hidden-new','only_me','2099-01-01'),
+       (gen_random_uuid(),$1,gen_random_uuid(),'hidden-middle','only_me','2025-06-01')`, d.Tenant)
+	for i, want := range [][]string{{b, a}, {c}} {
+		page = d.JSON("GET", root+"?limit=2&page="+strconv.Itoa(i+1), nil, 200)
+		rows := page["data"].([]any)
+		if page["has_more"] != (i == 0) || len(rows) != len(want) {
+			t.Fatal(page)
+		}
+		for j, id := range want {
+			if rows[j].(object)["control_space_id"] != id {
+				t.Fatal(rows)
+			}
+		}
 	}
 	page = d.JSON("GET", root+"?creator_ids=none&creator_ids="+d.Account+"&tag_ids="+tag+"&query=%20STRASSE%20", nil, 200)
 	if page["has_more"] != false || len(page["data"].([]any)) != 1 {

@@ -130,3 +130,62 @@ func TestKnowledgeFSCreateJourney(t *testing.T) {
 		t.Fatal(creates.Load(), starts.Load(), updates.Load(), policies.Load())
 	}
 }
+
+// spec: knowledge-spaces/members-that-cannot-be-accepted
+// spec: knowledge-spaces/replay-with-different-access
+// spec: knowledge-spaces/creator-is-the-owner
+// spec: knowledge-spaces/access-channels-of-a-new-knowledge-base
+// spec: knowledge-spaces/selected-members-become-viewers-with-the-creation
+func TestKnowledgeSpaceCreationAccess(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	d.enableSpaces("http://127.0.0.1:1", spaceKey(t))
+	d.enableLifecycle()
+	d.start("api")
+	d.Login()
+	d.cutoverSpaces(db)
+	const root = "knowledge-fs/spaces"
+	first, second := uuid.NewString(), uuid.NewString()
+	for _, id := range []string{first, second} {
+		pgtest.Exec(t, db, `INSERT INTO accounts(id,name,email,status) VALUES($1,'Member',$2,'active')`, id, id+"@example.test")
+		pgtest.Exec(t, db, `INSERT INTO tenant_account_joins(tenant_id,account_id,role) VALUES($1,$2,'normal')`, d.Tenant, id)
+	}
+	viewer := func(id string) object { return object{"account_id": id, "role": "viewer"} }
+	selected := object{"name": "Team", "slug": "team", "idempotency_key": "shared", "visibility": "partial_members"}
+	tooMany := make([]object, 1001)
+	for i := range tooMany {
+		tooMany[i] = viewer(uuid.NewString())
+	}
+	for _, rows := range [][]object{{viewer(uuid.NewString())}, tooMany} {
+		selected["members"] = rows
+		d.JSON("POST", root, selected, 400)
+	}
+	var count int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM knowledge_fs_control_spaces WHERE tenant_id=$1", d.Tenant).Scan(&count); err != nil || count != 0 {
+		t.Fatal("invalid members created a space", count, err)
+	}
+	selected["members"] = []object{viewer(first), viewer(second)}
+	shared := d.JSON("POST", root, selected, 202)["control_space_id"].(string)
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM knowledge_fs_control_space_permissions
+ WHERE control_space_id=$1 AND status='active' AND role='viewer' AND account_id IN ($2,$3)`, shared, first, second).Scan(&count); err != nil || count != 2 {
+		t.Fatal("selected members did not receive viewer access on creation", count, err)
+	}
+	private := object{"name": "Personal", "slug": "personal", "idempotency_key": "private", "visibility": "only_me"}
+	own := d.JSON("POST", root, private, 202)["control_space_id"].(string)
+	private["visibility"], private["members"] = "partial_members", selected["members"]
+	d.JSON("POST", root, private, 409)
+	for id, expected := range map[string]string{own: "only_me", shared: "partial_members"} {
+		row := d.JSON("GET", root+"/"+id, nil, 200)
+		if row["visibility"] != expected || row["owner_account_id"] != d.Account || len(row["permission_keys"].([]any)) != 6 {
+			t.Fatal("unexpected creator permissions", row)
+		}
+		access := d.JSON("GET", root+"/"+id+"/external-access", nil, 200)
+		if access["service_api_enabled"] != true || access["workflow_enabled"] != true || access["personal_agent_enabled"] != true {
+			t.Fatal("unexpected initial external access", access)
+		}
+	}
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FROM knowledge_fs_control_space_permissions
+ WHERE control_space_id=$1 AND account_id<>$2`, own, d.Account).Scan(&count); err != nil || count != 0 {
+		t.Fatal("replay changed private membership", count, err)
+	}
+}

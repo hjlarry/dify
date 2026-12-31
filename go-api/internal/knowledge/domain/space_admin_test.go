@@ -96,3 +96,20 @@ func TestSpaceMemberValidation(t *testing.T) {
 		}
 	}
 }
+
+// spec: knowledge-spaces/members-that-cannot-be-accepted
+func TestSpaceCreationMemberLimit(t *testing.T) {
+	members := make([]string, 1001)
+	for i := range members {
+		members[i] = uuid.NewString()
+	}
+	tenant, owner := uuid.NewString(), uuid.NewString()
+	c := SpaceCreation{Visibility: "partial_members", Members: members[:1000]}
+	if err := c.Prepare(tenant, owner); err != nil {
+		t.Fatal(err)
+	}
+	c.Members = members
+	if err := c.Prepare(tenant, owner); !errors.Is(err, ErrProductRequest) {
+		t.Fatal(err)
+	}
+}
