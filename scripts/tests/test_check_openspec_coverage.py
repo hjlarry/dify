@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[5]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "check_openspec_coverage.py"
 
 SPEC = """
@@ -70,7 +70,7 @@ def notes_repo(tmp_path: Path, *, gaps: str | None = "", python_test: str = "", 
     if gaps is not None:
         write(tmp_path, "openspec/specs/notes/coverage-gaps.md", GAPS_HEADER + textwrap.indent(gaps, "    "))
     if python_test:
-        write(tmp_path, "api/tests/unit_tests/test_notes.py", python_test)
+        write(tmp_path, "dify-agent/tests/test_notes.py", python_test)
     if web_test:
         write(tmp_path, "web/features/notes/__tests__/notes.spec.tsx", web_test)
     return tmp_path
@@ -116,6 +116,36 @@ def test_web_tests_reference_scenarios_with_a_line_comment(tmp_path: Path) -> No
     """
 
     assert coverage.check(notes_repo(tmp_path, web_test=web_test)).errors == []
+
+
+def test_go_markers_are_on_runnable_test_functions(tmp_path: Path) -> None:
+    repo = notes_repo(tmp_path)
+    path = "go-api/internal/app/notes_test.go"
+    write(
+        repo,
+        path,
+        """
+        package app
+
+        import "testing"
+
+        // spec: notes/save-succeeds
+        func TestSaveNote(t *testing.T) {}
+
+        // spec: notes/save-is-refused-too-long
+        func TestRefuseLongNote(t *testing.T) {}
+        """,
+    )
+    result = coverage.check(repo)
+    assert result.errors == []
+    assert [(ref.path, ref.line) for ref in result.references] == [(path, 5), (path, 8)]
+
+
+@pytest.mark.parametrize("decl", ["func save() {}", "func Testhelper(t *testing.T) {}", "func TestNote() {}"])
+def test_go_helpers_cannot_cover_a_scenario(tmp_path: Path, decl: str) -> None:
+    repo = notes_repo(tmp_path, gaps=None)
+    write(repo, "go-api/internal/app/notes_test.go", f"// spec: notes/save-succeeds\n{decl}\n")
+    assert "not directly above a test" in coverage.check(repo).errors[0]
 
 
 def test_gherkin_features_reference_scenarios_with_a_hash_comment(tmp_path: Path) -> None:
@@ -185,7 +215,7 @@ def test_a_reference_to_a_renamed_scenario_fails(tmp_path: Path) -> None:
     errors = coverage.check(notes_repo(tmp_path, gaps=gaps, python_test=python_test)).errors
 
     assert len(errors) == 1
-    assert errors[0].startswith("api/tests/unit_tests/test_notes.py:1: no scenario 'saving-works'")
+    assert errors[0].startswith("dify-agent/tests/test_notes.py:1: no scenario 'saving-works'")
 
 
 def test_a_reference_to_an_unknown_capability_fails(tmp_path: Path) -> None:
@@ -193,7 +223,7 @@ def test_a_reference_to_an_unknown_capability_fails(tmp_path: Path) -> None:
 
     errors = coverage.check(notes_repo(tmp_path, python_test=python_test)).errors
 
-    assert errors == ["api/tests/unit_tests/test_notes.py:12: no capability 'memos' under openspec/specs/"]
+    assert errors == ["dify-agent/tests/test_notes.py:12: no capability 'memos' under openspec/specs/"]
 
 
 def test_a_reference_that_is_not_directly_above_a_test_fails(tmp_path: Path) -> None:
@@ -211,7 +241,7 @@ def test_a_reference_that_is_not_directly_above_a_test_fails(tmp_path: Path) -> 
     errors = coverage.check(notes_repo(tmp_path, gaps=gaps, python_test=python_test)).errors
 
     assert errors == [
-        "api/tests/unit_tests/test_notes.py:1: spec reference notes/save-succeeds is not directly above a test"
+        "dify-agent/tests/test_notes.py:1: spec reference notes/save-succeeds is not directly above a test"
     ]
 
 
@@ -311,7 +341,7 @@ def test_command_reports_a_summary_and_exits_non_zero_on_problems(
     assert coverage.main(["--root", str(repo)]) == 0
     assert "| notes | 2 | 2 | 0 | 0 |" in capsys.readouterr().out
 
-    (repo / "api/tests/unit_tests/test_notes.py").write_text("", encoding="utf-8")
+    (repo / "dify-agent/tests/test_notes.py").write_text("", encoding="utf-8")
 
     assert coverage.main(["--root", str(repo)]) == 1
     captured = capsys.readouterr()
@@ -324,7 +354,7 @@ def test_report_lists_the_tests_of_every_scenario(tmp_path: Path, capsys: pytest
     assert coverage.main(["--root", str(repo), "--report"]) == 0
 
     out = capsys.readouterr().out
-    assert "| Save a note | Save succeeds | `api/tests/unit_tests/test_notes.py:1` | — |" in out
+    assert "| Save a note | Save succeeds | `dify-agent/tests/test_notes.py:1` | — |" in out
 
 
 def test_this_repository_passes() -> None:

@@ -72,7 +72,7 @@ jobs:
 
       - name: Test Python guards
         if: inputs.run-python-style
-        run: uv run --no-project --with pytest python -B -m pytest -q scripts/tests
+        run: uv run --no-project --with pytest --with pyyaml==6.0.3 python -B -m pytest -q scripts/tests
 
       - name: Check changed Python sources
         # HEAD^1 is the tested target of a pull request merge. Limit the diff to

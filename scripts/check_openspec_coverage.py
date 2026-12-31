@@ -6,6 +6,9 @@ A test declares the scenario it verifies with a comment directly above it::
     // spec: knowledge-tidy/enable-duplicate-detection-only
     it('enables free duplicate detection without token consent', ...)
 
+    // spec: knowledge-tidy/documents-failed
+    func TestFailedDocuments(t *testing.T) { ... }
+
     # spec: knowledge-tidy/conflict-detection-requested-without-acknowledgment
     def test_conflict_detection_requires_cost_acknowledgment(): ...
 
@@ -45,7 +48,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SPECS_DIR = Path("openspec/specs")
 GAPS_FILE = "coverage-gaps.md"
-TEST_ROOTS = ("api/tests", "web", "e2e", "packages", "dify-agent", "cli", "sdks")
+TEST_ROOTS = ("api/tests", "go-api", "web", "e2e", "packages", "dify-agent", "cli", "sdks")
 PRUNED_DIRS = frozenset(
     {
         "node_modules",
@@ -61,17 +64,15 @@ PRUNED_DIRS = frozenset(
     }
 )
 
-# The check's own tests contain example references inside string fixtures.
-EXCLUDED_FILES = frozenset({"api/tests/e2e_tests/contracts/commands/test_check_openspec_coverage.py"})
-
 _TEST_FILE = re.compile(
-    r"(^test_.*\.py$)|(_test\.py$)|(\.(spec|test)\.(ts|tsx|js|jsx|mts)$)|(\.steps\.ts$)|(\.feature$)"
+    r"(^test_.*\.py$)|(_test\.(py|go)$)|(\.(spec|test)\.(ts|tsx|js|jsx|mts)$)|(\.steps\.ts$)|(\.feature$)"
 )
 _MARKER = re.compile(r"^\s*(?://|#)\s*spec:\s*(\S+)\s*$")
 _REFERENCE = re.compile(r"^([a-z0-9][a-z0-9-]*)/([a-z0-9][a-z0-9-]*)$")
 _TEST_DECLARATION = re.compile(
     r"^\s*(?:(?:async\s+)?def\s+test\w*\s*\(|class\s+Test\w*|(?:it|test|describe|Scenario)\b[\w.]*\s*[(`]|Scenario(?:\s+Outline)?\s*:)"
 )
+_GO_TEST_DECLARATION = re.compile(r"^func\s+Test(?![a-z])\w*\s*\(\s*(?:\w+\s+)?\*testing\.T\s*\)\s*\{")
 _SKIPPABLE = re.compile(r"^\s*(?:$|//|#|@|/\*|\*)")
 _SCENARIO = re.compile(r"^####\s+Scenario:\s*(.+?)\s*$")
 _REQUIREMENT = re.compile(r"^###\s+Requirement:\s*(.+?)\s*$")
@@ -233,8 +234,7 @@ def read_references(root: Path, result: Result) -> None:
             continue
         lines = text.splitlines()
         relative = path.relative_to(root).as_posix()
-        if relative in EXCLUDED_FILES:
-            continue
+        declaration = _GO_TEST_DECLARATION if path.suffix == ".go" else _TEST_DECLARATION
         for index, line in enumerate(lines):
             marker = _MARKER.match(line)
             if not marker:
@@ -248,7 +248,7 @@ def read_references(root: Path, result: Result) -> None:
                 (later for later in lines[index + 1 :] if not _SKIPPABLE.match(later)),
                 "",
             )
-            if not _TEST_DECLARATION.match(following):
+            if not declaration.match(following):
                 result.errors.append(f"{location}: spec reference {reference} is not directly above a test")
                 continue
             result.references.append(TestReference(reference, relative, index + 1))

@@ -9,7 +9,7 @@ from types import ModuleType
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[5]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "check_workflow_paths.py"
 MAIN_CI = REPO_ROOT / ".github/workflows/main-ci.yml"
 STYLE = REPO_ROOT / ".github/workflows/style.yml"
@@ -90,10 +90,13 @@ def test_repository_patterns_are_current(capsys: pytest.CaptureFixture[str]) -> 
 @pytest.mark.parametrize(
     ("name", "path", "expected"),
     [
-        ("api", "api/openapi/markdown/console-openapi.md", True),
-        ("api", "api/AGENTS.md", False),
-        ("e2e", "api/tests/e2e_tests/middleware/.env.example", True),
-        ("e2e", "api/tests/unit_tests/test_app.py", False),
+        ("api", "go-api/spec/COMPATIBILITY.md", True),
+        ("api", "go-api/internal/app/publish_test.go", True),
+        ("web", "go-api/internal/identity/transport/console.go", True),
+        ("web", "go-api/internal/identity/transport/console_test.go", False),
+        ("e2e", "docker/envs/middleware.env.example", True),
+        ("e2e", "go-api/cmd/api/main.go", True),
+        ("e2e", "go-api/internal/app/publish_test.go", False),
     ],
 )
 def test_exclusions_keep_files_that_the_jobs_read(name: str, path: str, expected: bool) -> None:
@@ -101,8 +104,7 @@ def test_exclusions_keep_files_that_the_jobs_read(name: str, path: str, expected
     assert checker.matches(filters[name], path) is expected
 
 
-@pytest.mark.parametrize("name", ["api", "python-style"])
-def test_guard_changes_trigger_their_jobs(name: str) -> None:
+def test_guard_changes_trigger_their_jobs() -> None:
     """Every script the style job runs, and every ast-grep rule, selects the jobs that verify it."""
     filters = dict(checker.pattern_lists(MAIN_CI.read_text(encoding="utf-8")))
     guards = set(re.findall(r"scripts/\w+\.py", STYLE.read_text(encoding="utf-8")))
@@ -112,7 +114,7 @@ def test_guard_changes_trigger_their_jobs(name: str) -> None:
     paths = (
         guards | rules | {"scripts/ast_grep_guard.py", ".github/workflows/style.yml", ".github/workflows/main-ci.yml"}
     )
-    assert [path for path in sorted(paths) if not checker.matches(filters[name], path)] == []
+    assert [path for path in sorted(paths) if not checker.matches(filters["python-style"], path)] == []
 
 
 def test_every_checked_image_type_triggers_the_image_check() -> None:
