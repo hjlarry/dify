@@ -205,3 +205,39 @@ func TestArchiveChangePartial(t *testing.T) {
 	}
 	checkHistory(t, s, b, before)
 }
+
+func TestArchiveChangePages(t *testing.T) {
+	s, a, _, b, _ := historyFixture(t)
+	ctx := t.Context()
+	archiveHistory(t, s.Pool)
+	if _, err := a.Archive(ctx, usecase.ArchiveScan{Window: archive.Window{End: b.Runs[0].Created.Add(time.Hour), Shards: 1}, Batch: 4, Workers: 1}); err != nil {
+		t.Fatal(err)
+	}
+	p := archive.Page{Period: b.Period, Limit: 3}
+	rows, err := s.HistoryPage(ctx, p)
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	p.Shard = "01-of-02"
+	if _, err := a.Maintain(ctx, usecase.HistoryOptions{Page: p, Shards: 2}); !errors.Is(err, archive.ErrScope) {
+		t.Fatal(err)
+	}
+	p.Shard = "00-of-01"
+	pgtest.Exec(t, s.Pool, "UPDATE workflow_runs SET status='stopped' WHERE tenant_id=$1", rows[1].Tenant)
+	o := usecase.HistoryOptions{Page: p, Shards: 1, All: true, Dry: true}
+	for _, dry := range []bool{true, false} {
+		o.Dry = dry
+		r, err := a.Maintain(ctx, o)
+		if !errors.Is(err, archive.ErrDrift) || r.Failed != rows[1].CatalogID || r.Bundles != 1 {
+			t.Fatal(r, err)
+		}
+		if dry && (r.After != "" || r.PreviewAfter != rows[0].CatalogID) || !dry && (r.PreviewAfter != "" || r.After != rows[0].CatalogID) {
+			t.Fatal(r)
+		}
+	}
+	pgtest.Exec(t, s.Pool, "UPDATE workflow_runs SET status='succeeded' WHERE tenant_id=$1", rows[1].Tenant)
+	o.Page.After = rows[0].CatalogID
+	if r, err := a.Maintain(ctx, o); err != nil || r.Runs != 1 || r.After != rows[1].CatalogID {
+		t.Fatal(r, err)
+	}
+}

@@ -162,3 +162,26 @@ func (s *Store) ChangeHistory(ctx context.Context, c archive.Change, start func(
 	}
 	return action, nil
 }
+
+// Exclude the resume cursor from preflight. A mixed month cannot be
+// split safely even if the first part of it has already been processed.
+func (s *Store) CheckHistoryShards(ctx context.Context, p archive.Page, total int) error {
+	if total < 1 || total > 16 || !p.Valid() {
+		return archive.ErrScope
+	}
+	expected := make([]string, total)
+	for i := range expected {
+		expected[i] = archive.Window{Shard: i, Shards: total}.ShardName()
+	}
+	if !slices.Contains(expected, p.Shard) {
+		return archive.ErrScope
+	}
+	invalid, err := sqlc.New(s.Pool).MismatchedHistoryShards(ctx, sqlc.MismatchedHistoryShardsParams{ArchiveYear: int32(p.Year), ArchiveMonth: int32(p.Month), Tenants: p.Tenants, Expected: expected})
+	if err != nil {
+		return err
+	}
+	if invalid {
+		return archive.ErrScope
+	}
+	return nil
+}

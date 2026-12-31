@@ -2,12 +2,13 @@ package acceptance_test
 
 import (
 	"fmt"
-	"github.com/google/uuid"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
@@ -61,6 +62,44 @@ func TestWorkflowArchiveCommands(t *testing.T) {
 	again := d.archiveCommand(command...)
 	if !strings.Contains(again, `"existing":2`) {
 		t.Fatal(again)
+	}
+	count(2)
+	var first, last string
+	if err := db.QueryRow(t.Context(), "SELECT min(id::text),max(id::text) FROM workflow_run_archive_bundles").Scan(&first, &last); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) {
+		t.Helper()
+		var n, l, p int
+		if err := db.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM workflow_runs),(SELECT count(*) FROM workflow_app_logs),(SELECT count(*) FROM workflow_runs WHERE status='paused')").Scan(&n, &l, &p); err != nil || n != want || l != want || p != 1 {
+			t.Fatal(n, l, p, err)
+		}
+	}
+	remove := []string{"delete-archived-workflow-runs", "--tenant-ids", tenant, "--target-month", "2025-01", "--limit", "1", "--run-shard-index", "0", "--run-shard-total", "1"}
+	preview := d.archiveCommand(append(remove, "--dry-run", "--all-pages")...)
+	if !strings.Contains(preview, `"preview_next_catalog_id":"`+last+`"`) || !strings.Contains(preview, `"next_catalog_id":""`) || !strings.Contains(preview, `"pages":2`) {
+		t.Fatal(preview)
+	}
+	check(3)
+	page := d.archiveCommand(remove...)
+	if !strings.Contains(page, `"next_catalog_id":"`+first+`"`) {
+		t.Fatal(page)
+	}
+	check(2)
+	d.archiveCommand(append(remove, "--after-catalog-id", first, "--all-pages")...)
+	check(1)
+	if out := d.archiveCommand(append(remove, "--all-pages")...); !strings.Contains(out, `"unchanged":2`) {
+		t.Fatal(out)
+	}
+	restore := []string{"restore-workflow-runs", "--target-month", "2025-01"}
+	d.archiveCommand(append(restore, "--dry-run")...)
+	check(1)
+	if out := d.archiveCommand(restore...); !strings.Contains(out, `"rows":4`) || strings.Contains(out, "unlogged") {
+		t.Fatal(out)
+	}
+	check(3)
+	if out := d.archiveCommand(restore...); !strings.Contains(out, `"unchanged":2`) {
+		t.Fatal(out)
 	}
 	count(2)
 }

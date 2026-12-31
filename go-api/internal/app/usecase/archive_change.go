@@ -44,3 +44,64 @@ func (a Archiver) ChangeBundle(ctx context.Context, row archive.CatalogEntry, re
 	}
 	return action, err
 }
+
+type HistoryOptions struct {
+	Page              archive.Page
+	Shards            int
+	Restore, Dry, All bool
+}
+
+type HistoryReport struct {
+	Pages, Bundles, Unchanged, Reconciled int
+	Runs, Rows, Bytes                     int64
+	After, PreviewAfter, Failed           string
+}
+
+// Maintain processes a catalog in keyset order. Only a committed bundle
+// with all markers in place can advance the destructive resume cursor.
+func (a Archiver) Maintain(ctx context.Context, o HistoryOptions) (HistoryReport, error) {
+	p := o.Page
+	r := HistoryReport{After: p.After}
+	if !p.Valid() || p.Limit <= 0 || o.Restore && (o.All || o.Shards != 0) || (p.Shard == "") != (o.Shards == 0) {
+		return r, archive.ErrScope
+	}
+	if o.Shards != 0 {
+		if err := a.Store.CheckHistoryShards(ctx, p, o.Shards); err != nil {
+			return r, err
+		}
+	}
+	for {
+		rows, err := a.Store.HistoryPage(ctx, p)
+		if err != nil || len(rows) == 0 {
+			return r, err
+		}
+		r.Pages++
+		for _, row := range rows {
+			action, err := a.ChangeBundle(ctx, row, o.Restore, o.Dry)
+			if err != nil {
+				r.Failed = row.CatalogID
+				return r, err
+			}
+			switch action {
+			case archive.NoChange:
+				r.Unchanged++
+			case archive.FinishMarkers:
+				r.Reconciled++
+			default:
+				r.Runs += row.Runs
+				r.Rows += row.Rows
+				r.Bytes += row.Bytes
+			}
+			r.Bundles++
+			p.After = row.CatalogID
+			if o.Dry {
+				r.PreviewAfter = p.After
+			} else {
+				r.After = p.After
+			}
+		}
+		if !o.All {
+			return r, nil
+		}
+	}
+}

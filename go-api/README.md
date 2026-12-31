@@ -346,6 +346,19 @@ Filter with either `--tenant-ids` or `--tenant-prefixes`. The default page size 
 
 The writer creates the seven data objects before publishing the immutable V2 manifest. It repairs missing index and catalog entries on retry. Preserve shard indexes even after a permanent deletion so a later scan does not recreate those archives. If a partial upload differs from the current data, the command stops for reconciliation. Never overwrite a published bundle. Archiving always retains the source rows.
 
+### Remove and restore archived workflow history
+
+Use the catalog month in UTC and start with a preview. Both commands require a readable archive bucket. A real operation also needs permission to create and remove marker objects in that bucket.
+
+```sh
+docker compose exec worker /app/worker delete-archived-workflow-runs --target-month 2025-01 --limit 100 --dry-run
+docker compose exec worker /app/worker restore-workflow-runs --target-month 2025-01 --limit 100 --dry-run
+```
+
+Scope a run with `--tenant-ids` if needed. Without it, a page can contain any workspace in the month. Delete accepts `--all-pages` and paired shard flags. A mixed shard layout requires a serial scan without shard flags. Remove `--dry-run` only after verifying the scope. For another page, pass the previous `next_catalog_id` as `--after-catalog-id` with the same command, month, tenants and shard. Use `preview_next_catalog_id` only to continue a preview. An empty page ends a scan.
+
+Each bundle is verified and committed independently. On error inspect `failed_catalog_id`, resolve any drift, then retry the same direction from the last successful cursor. An interrupted operation can leave a started marker on either side of the database commit. Repeating it finishes the markers without duplicating rows. Restore accepts an empty deleted scope or a complete identical history. Active jobs, pending mail, unconfirmed external effects, in-progress app deletion and owner removal of an archive can prevent changes. Restoring history never restarts an execution or recreates a transient event stream. Preserve referenced files and offloaded objects independently of the seven history tables.
+
 ## Rehearse an upgrade and rollback
 
 Use an **isolated copy**. Database compatibility alone does not establish a safe cutover. Read the [migration prerequisites](migrations/README.md) and the [Graphon cutover checks](spec/GRAPHON.md#g10-comparison-and-s14-cutover) first.

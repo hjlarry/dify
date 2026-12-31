@@ -1023,6 +1023,7 @@ type Querier interface {
 	// messages. Keep an inaccessible reference distinct from an absent one.
 	MessageUpload(ctx context.Context, arg MessageUploadParams) (MessageUploadRow, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
+	MismatchedHistoryShards(ctx context.Context, arg MismatchedHistoryShardsParams) (bool, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NativeCallLogTarget(ctx context.Context, arg NativeCallLogTargetParams) (NativeCallLogTargetRow, error)
 	NativeLogUsage(ctx context.Context, arg NativeLogUsageParams) (NativeLogUsageRow, error)

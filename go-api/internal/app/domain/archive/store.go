@@ -37,6 +37,7 @@ type SourceCount struct {
 }
 
 type HistoryStore interface {
+	CheckHistoryShards(context.Context, Page, int) error
 	HistoryPage(context.Context, Page) ([]CatalogEntry, error)
 	ChangeHistory(context.Context, Change, func(context.Context) error, func() bool) (Action, error)
 	ArchiveCounts(context.Context, Window) ([]SourceCount, error)

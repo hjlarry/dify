@@ -86,6 +86,34 @@ func (q *Queries) LockHistoryBundle(ctx context.Context, arg LockHistoryBundlePa
 	return id, err
 }
 
+const mismatchedHistoryShards = `-- name: MismatchedHistoryShards :one
+SELECT EXISTS(
+ SELECT FROM workflow_run_archive_bundles
+ WHERE year=$1::int AND month=$2::int
+ AND (coalesce(cardinality($3::text[]),0)=0 OR tenant_id=ANY($3::text[]::uuid[]))
+ AND deletion_status IS NULL AND shard<>ALL($4::text[])
+)::boolean AS invalid
+`
+
+type MismatchedHistoryShardsParams struct {
+	ArchiveYear  int32    `json:"archive_year"`
+	ArchiveMonth int32    `json:"archive_month"`
+	Tenants      []string `json:"tenants"`
+	Expected     []string `json:"expected"`
+}
+
+func (q *Queries) MismatchedHistoryShards(ctx context.Context, arg MismatchedHistoryShardsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mismatchedHistoryShards,
+		arg.ArchiveYear,
+		arg.ArchiveMonth,
+		arg.Tenants,
+		arg.Expected,
+	)
+	var invalid bool
+	err := row.Scan(&invalid)
+	return invalid, err
+}
+
 const removeArchivedAppLogs = `-- name: RemoveArchivedAppLogs :execrows
 DELETE FROM workflow_app_logs WHERE id=ANY($1::text[]::uuid[])
 `

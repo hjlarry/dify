@@ -67,3 +67,11 @@ DELETE FROM workflow_trigger_logs WHERE id=ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- name: RestoreArchivedTriggerLogs :execrows
 INSERT INTO workflow_trigger_logs SELECT (r).* FROM json_populate_recordset(NULL::workflow_trigger_logs,sqlc.arg(records)::json) AS r;
+
+-- name: MismatchedHistoryShards :one
+SELECT EXISTS(
+ SELECT FROM workflow_run_archive_bundles
+ WHERE year=sqlc.arg(archive_year)::int AND month=sqlc.arg(archive_month)::int
+ AND (coalesce(cardinality(sqlc.arg(tenants)::text[]),0)=0 OR tenant_id=ANY(sqlc.arg(tenants)::text[]::uuid[]))
+ AND deletion_status IS NULL AND shard<>ALL(sqlc.arg(expected)::text[])
+)::boolean AS invalid;
