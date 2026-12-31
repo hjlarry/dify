@@ -29,6 +29,9 @@ type MySQLVector struct {
 	Port                          int
 	CAFile                        string
 	FullText                      bool
+	Metric                        string
+	HNSWM                         int
+	OceanBase                     OceanBaseOptions
 
 	mu   sync.Mutex
 	pool *sql.DB
@@ -45,9 +48,13 @@ func (v *MySQLVector) Close() {
 
 type mysqlCollection struct {
 	*sql.Conn
-	table, dataset           string
-	backend, content, vector string
-	fullText                 bool
+	table, dataset                 string
+	backend, content, vector, meta string
+	fullText                       bool
+	metric                         string
+	hnswM                          int
+	batch                          int
+	ocean                          OceanBaseOptions
 }
 
 func (v *MySQLVector) connector(database string) (driver.Connector, error) {
@@ -79,6 +86,15 @@ func (v *MySQLVector) connect(ctx context.Context, write bool) (*sql.Conn, error
 		}
 		v.pool = sql.OpenDB(connector)
 		v.pool.SetMaxOpenConns(8)
+		if v.Backend == "oceanbase" && v.OceanBase.PoolSize > 0 {
+			v.pool.SetMaxIdleConns(v.OceanBase.PoolSize)
+			total := v.OceanBase.PoolSize + v.OceanBase.MaxOverflow
+			if v.OceanBase.MaxOverflow == -1 {
+				total = 0
+			}
+			v.pool.SetMaxOpenConns(total)
+			v.pool.SetConnMaxLifetime(time.Hour)
+		}
 		v.pool.SetConnMaxIdleTime(5 * time.Minute)
 	}
 	db := v.pool
@@ -102,18 +118,23 @@ func (v *MySQLVector) connect(ctx context.Context, write bool) (*sql.Conn, error
 }
 
 func (v *MySQLVector) open(ctx context.Context, k domain.Index, write bool) (mysqlCollection, error) {
-	if k.Backend != v.Backend || k.Tenant == "" || k.Dataset == "" || v.Host == "" || v.Port < 1 || v.Port > 65535 || v.User == "" || !collectionName.MatchString(v.Database) || !collectionName.MatchString(k.Collection) {
+	if (k.Backend != v.Backend && !(k.Backend == "seekdb" && v.Backend == "oceanbase")) || k.Tenant == "" || k.Dataset == "" || v.Host == "" || v.Port < 1 || v.Port > 65535 || v.User == "" || !collectionName.MatchString(v.Database) || !collectionName.MatchString(k.Collection) {
 		return mysqlCollection{}, domain.ErrVectorRoute
 	}
-	c := mysqlCollection{table: "`" + strings.ToLower(k.Collection) + "`", dataset: k.Dataset, backend: v.Backend, fullText: v.FullText}
+	c := mysqlCollection{table: "`" + strings.ToLower(k.Collection) + "`", dataset: k.Dataset, backend: v.Backend, fullText: v.FullText, meta: "meta", batch: 64, metric: v.Metric, hnswM: v.HNSWM}
 	switch v.Backend {
 	case "matrixone":
 		if v.Password == "" {
 			return mysqlCollection{}, domain.ErrVectorRoute
 		}
-		c.content, c.vector = "document", "embedding"
+		c.content, c.vector, c.metric = "document", "embedding", "l2"
 	case "tidb_vector":
-		c.content, c.vector = "text", "vector"
+		c.content, c.vector, c.metric = "text", "vector", "cosine"
+	case "oceanbase":
+		c.content, c.vector, c.meta = "text", "vector", "metadata"
+		if err := c.configureOceanBase(v.OceanBase); err != nil {
+			return mysqlCollection{}, err
+		}
 	default:
 		return mysqlCollection{}, domain.ErrVectorRoute
 	}
@@ -122,11 +143,21 @@ func (v *MySQLVector) open(ctx context.Context, k domain.Index, write bool) (mys
 	return c, err
 }
 
-const mysqlDataset = "JSON_UNQUOTE(JSON_EXTRACT(meta,'$.dataset_id'))=?"
-const mysqlDocument = "JSON_UNQUOTE(JSON_EXTRACT(meta,'$.document_id'))"
+func (c mysqlCollection) datasetFilter() string {
+	return "JSON_UNQUOTE(JSON_EXTRACT(" + c.meta + ",'$.dataset_id'))=?"
+}
+func (c mysqlCollection) documentField() string {
+	if c.backend == "tidb_vector" {
+		return "document_id"
+	}
+	return "JSON_UNQUOTE(JSON_EXTRACT(" + c.meta + ",'$.document_id'))"
+}
 
 func (c mysqlCollection) ensure(ctx context.Context, dim int) error {
-	if c.backend == "tidb_vector" {
+	switch c.backend {
+	case "oceanbase":
+		return c.ensureOceanBase(ctx, dim)
+	case "tidb_vector":
 		return c.ensureTiDB(ctx, dim)
 	}
 	statements := []string{
@@ -164,7 +195,7 @@ func (c mysqlCollection) missingTable(err error) bool {
 func (c mysqlCollection) remove(ctx context.Context, tx *sql.Tx, ids []string) error {
 	for batch := range slices.Chunk(ids, 256) {
 		args := []any{c.dataset}
-		stmt := "DELETE FROM " + c.table + " WHERE " + mysqlDataset + " AND id IN " + mysqlIDs(&args, batch)
+		stmt := "DELETE FROM " + c.table + " WHERE " + c.datasetFilter() + " AND id IN " + mysqlIDs(&args, batch)
 		if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
 			if c.missingTable(err) {
 				return errNoCollection
@@ -206,7 +237,7 @@ func (v *MySQLVector) Upsert(ctx context.Context, k domain.Index, points []domai
 	if err = c.remove(ctx, tx, ids); err != nil {
 		return err
 	}
-	for batch := range slices.Chunk(points, 64) {
+	for batch := range slices.Chunk(points, c.batch) {
 		args := make([]any, 0, 4*len(batch))
 		for _, p := range batch {
 			vec, err := json.Marshal(p.Vector)
@@ -219,12 +250,19 @@ func (v *MySQLVector) Upsert(ctx context.Context, k domain.Index, points []domai
 			}
 			args = append(args, p.Node, p.Content, string(meta), string(vec))
 		}
-		stmt := "INSERT INTO " + c.table + " (id," + c.content + ",meta," + c.vector + ") VALUES " + strings.TrimSuffix(strings.Repeat("(?,?,?,?),", len(batch)), ",")
+		stmt := "INSERT INTO " + c.table + " (id," + c.content + "," + c.meta + "," + c.vector + ") VALUES " + strings.TrimSuffix(strings.Repeat("(?,?,?,?),", len(batch)), ",")
 		if _, err = tx.ExecContext(ctx, stmt, args...); err != nil {
 			return vectorDBError(ctx, err)
 		}
 	}
-	return vectorDBError(ctx, tx.Commit())
+	if err := tx.Commit(); err != nil {
+		return vectorDBError(ctx, err)
+	}
+	if c.backend == "oceanbase" && c.ocean.RefreshThreshold > 0 && len(points) >= c.ocean.RefreshThreshold {
+		// As in pyobvector, refreshing a committed index is best effort.
+		_, _ = c.ExecContext(ctx, "CALL DBMS_VECTOR.REFRESH_INDEX('vector_index', ?, '', 10000)", strings.Trim(c.table, "\x60"))
+	}
+	return nil
 }
 
 func (v *MySQLVector) Delete(ctx context.Context, k domain.Index, ids []string) error {
@@ -254,7 +292,7 @@ func (v *MySQLVector) Search(ctx context.Context, k domain.Index, q domain.Vecto
 	if q.Limit <= 0 {
 		return nil, domain.ErrVectorStore
 	}
-	if len(q.Vector) == 0 && (q.Text == "" || v.Backend == "tidb_vector" && !v.FullText) {
+	if len(q.Vector) == 0 && (q.Text == "" || (v.Backend == "tidb_vector" || v.Backend == "oceanbase") && !v.FullText) {
 		return nil, nil
 	}
 	c, err := v.open(ctx, k, false)
@@ -262,39 +300,9 @@ func (v *MySQLVector) Search(ctx context.Context, k domain.Index, q domain.Vecto
 		return nil, err
 	}
 	defer c.Close()
-	// The pinned mo-vector client uses L2 even if MATRIXONE_METRIC was
-	// configured. Full text uses boolean MATCH and the release's 1-rank score.
-	expr, order := "MATCH(document) AGAINST(? IN BOOLEAN MODE)", ""
-	arg := "+" + q.Text
-	document := mysqlDocument
-	if c.backend == "tidb_vector" {
-		document = "document_id"
-		expr, order, arg = "FTS_MATCH_WORD(?,text)", " ORDER BY distance DESC", q.Text
-	}
-	if len(q.Vector) != 0 {
-		vec, err := json.Marshal(q.Vector)
-		if err != nil {
-			return nil, domain.ErrEmbedding
-		}
-		expr, order, arg = "l2_distance(embedding,?)", " ORDER BY distance ASC", string(vec)
-		if c.backend == "tidb_vector" {
-			expr = "VEC_COSINE_DISTANCE(vector,?)"
-		}
-	}
-	args := []any{arg, c.dataset}
-	stmt := "SELECT id," + c.content + ",meta," + expr + " AS distance FROM " + c.table + " WHERE " + mysqlDataset
-	if c.backend == "tidb_vector" && len(q.Vector) == 0 {
-		stmt += " AND " + expr
-		args = append(args, q.Text)
-	}
-	if len(q.Documents) != 0 {
-		stmt += " AND " + document + " IN " + mysqlIDs(&args, q.Documents)
-	}
-	stmt += order + " LIMIT ?"
-	args = append(args, q.Limit)
-	rows, err := c.QueryContext(ctx, stmt, args...)
-	if err != nil {
-		return nil, vectorDBError(ctx, err)
+	rows, err := c.searchRows(ctx, q)
+	if err != nil || rows == nil {
+		return nil, err
 	}
 	defer rows.Close()
 	var out []domain.Point
@@ -309,13 +317,7 @@ func (v *MySQLVector) Search(ctx context.Context, k domain.Index, q domain.Vecto
 		if json.Unmarshal(raw, &p.VectorMetadata) != nil || p.Node == "" || p.Document == "" || id != p.Node || p.Dataset != k.Dataset || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Document) {
 			continue
 		}
-		p.Score = 1 - distance
-		if c.backend == "matrixone" && len(q.Vector) > 0 {
-			p.Score = 1 / (1 + distance)
-		}
-		if c.backend == "tidb_vector" && len(q.Vector) == 0 {
-			p.Score = distance
-		}
+		p.Score = c.score(distance, len(q.Vector) > 0)
 		if p.Score >= q.Threshold {
 			out = append(out, p)
 		}
@@ -345,7 +347,7 @@ func (v *MySQLVector) VerifyAndPrune(ctx context.Context, k domain.Index, nodes 
 		return vectorDBError(ctx, err)
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, "SELECT id,meta FROM "+c.table+" WHERE "+mysqlDataset, c.dataset)
+	rows, err := tx.QueryContext(ctx, "SELECT id,"+c.meta+" FROM "+c.table+" WHERE "+c.datasetFilter(), c.dataset)
 	if err != nil {
 		if len(nodes) == 0 && c.missingTable(err) {
 			return nil
@@ -401,16 +403,104 @@ func (c mysqlCollection) ensureTiDB(ctx context.Context, dim int) error {
 	if !c.fullText {
 		return nil
 	}
-	// A pre-existing semantic-only collection needs the index as well.
+	return c.ensureIndex(ctx, "idx_text", "FULLTEXT INDEX idx_text (text) WITH PARSER MULTILINGUAL")
+}
+
+// A pre-existing semantic-only collection may need an additional index.
+// Index definitions are generated from known identifiers and validated options.
+func (c mysqlCollection) ensureIndex(ctx context.Context, name, definition string) error {
 	var count int
-	err := c.QueryRowContext(ctx, "SELECT COUNT(1) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME='idx_text'", strings.Trim(c.table, "`")).Scan(&count)
+	err := c.QueryRowContext(ctx, "SELECT COUNT(1) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND INDEX_NAME=?", strings.Trim(c.table, "`"), name).Scan(&count)
 	if err != nil || count != 0 {
 		return vectorDBError(ctx, err)
 	}
-	_, err = c.ExecContext(ctx, "ALTER TABLE "+c.table+" ADD FULLTEXT INDEX idx_text (text) WITH PARSER MULTILINGUAL")
+	_, err = c.ExecContext(ctx, "ALTER TABLE "+c.table+" ADD "+definition)
 	var code *mysql.MySQLError
 	if errors.As(err, &code) && code.Number == 1061 {
 		return nil
 	}
 	return vectorDBError(ctx, err)
+}
+
+// The names and expressions come from the adapter. User queries, vectors and
+// document IDs always travel as parameters.
+func (c mysqlCollection) searchRows(ctx context.Context, q domain.VectorQuery) (*sql.Rows, error) {
+	var expr, arg, filter, order string
+	if len(q.Vector) != 0 {
+		vec, err := json.Marshal(q.Vector)
+		if err != nil {
+			return nil, domain.ErrEmbedding
+		}
+		arg = string(vec)
+		order = " ORDER BY distance ASC"
+		switch c.backend {
+		case "matrixone":
+			// The pinned mo-vector client always uses L2.
+			expr = "l2_distance(embedding,?)"
+		case "tidb_vector":
+			expr = "VEC_COSINE_DISTANCE(vector,?)"
+		case "oceanbase":
+			if c.ocean.EFSearch > 0 {
+				if _, err := c.ExecContext(ctx, "SET @@ob_hnsw_ef_search = ?", c.ocean.EFSearch); err != nil {
+					return nil, vectorDBError(ctx, err)
+				}
+			}
+			switch c.metric {
+			case "l2":
+				expr = "l2_distance(vector,?)"
+			case "cosine":
+				expr = "cosine_distance(vector,?)"
+			case "inner_product":
+				expr = "inner_product(vector,?)"
+			}
+			order += " APPROXIMATE"
+		}
+	} else {
+		arg = q.Text
+		order = " ORDER BY distance DESC"
+		switch c.backend {
+		case "matrixone":
+			expr, arg, order = "MATCH(document) AGAINST(? IN BOOLEAN MODE)", "+"+q.Text, ""
+		case "tidb_vector":
+			expr = "FTS_MATCH_WORD(?,text)"
+			filter = expr
+		case "oceanbase":
+			if ok, err := c.hybridOceanBase(ctx); err != nil || !ok {
+				return nil, err
+			}
+			expr = "MATCH(text) AGAINST(?)"
+			filter = expr + " > 0"
+		}
+	}
+	args := []any{arg, c.dataset}
+	stmt := "SELECT id," + c.content + "," + c.meta + "," + expr + " AS distance FROM " + c.table + " WHERE " + c.datasetFilter()
+	if filter != "" {
+		stmt += " AND " + filter
+		args = append(args, q.Text)
+	}
+	if len(q.Documents) != 0 {
+		stmt += " AND " + c.documentField() + " IN " + mysqlIDs(&args, q.Documents)
+	}
+	stmt += order + " LIMIT ?"
+	args = append(args, q.Limit)
+	rows, err := c.QueryContext(ctx, stmt, args...)
+	return rows, vectorDBError(ctx, err)
+}
+
+func (c mysqlCollection) score(value float64, semantic bool) float64 {
+	if !semantic {
+		if c.backend == "matrixone" {
+			return 1 - value
+		}
+		return value
+	}
+	switch c.metric {
+	case "l2":
+		return 1 / (1 + value)
+	case "inner_product":
+		// 1.21.1 orders positive inner_product ascending, then negates it.
+		return -value
+	default:
+		return 1 - value
+	}
 }

@@ -19,6 +19,23 @@ func TestStoredTiDBVector(t *testing.T) {
 	exerciseMySQLVector(t, &adapter.MySQLVector{Backend: "tidb_vector", User: os.Getenv("VDB_TEST_USER"), CAFile: os.Getenv("SSL_CERT_FILE")})
 }
 
+func TestStoredOceanBase(t *testing.T) {
+	v := &adapter.MySQLVector{Backend: "oceanbase", User: os.Getenv("VDB_TEST_USER"), FullText: true, OceanBase: adapter.OceanBaseOptions{EFSearch: 80, BatchSize: 28, RefreshThreshold: 200}}
+	exerciseMySQLVector(t, v)
+	k := domain.Index{Backend: "oceanbase", Tenant: "test", Dataset: original}
+	for _, tc := range []struct {
+		metric string
+		score  float64
+	}{{"inner_product", -0.6}, {"cosine", 0.6}} {
+		k.Collection = "legacy_" + tc.metric
+		v.Metric = tc.metric
+		found, err := v.Search(t.Context(), k, domain.VectorQuery{Vector: []float64{1, 0}, Limit: 2, Threshold: -2})
+		if err != nil || len(found) != 1 || found[0].Score < tc.score-1e-6 || found[0].Score > tc.score+1e-6 {
+			t.Fatal(tc, found, err)
+		}
+	}
+}
+
 func exerciseMySQLVector(t *testing.T, v *adapter.MySQLVector) {
 	t.Helper()
 	u, err := url.Parse(os.Getenv("VDB_TEST_HTTP"))

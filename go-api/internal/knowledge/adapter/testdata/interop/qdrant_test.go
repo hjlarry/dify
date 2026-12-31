@@ -36,8 +36,8 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 	if k.Backend == "chroma" || k.Backend == "relyt" {
 		minScore = .199
 	}
-	if k.Backend == "matrixone" {
-		// mo-vector uses 1/(1+L2 distance).
+	if k.Backend == "matrixone" || k.Backend == "oceanbase" {
+		// Both drivers default to 1/(1+L2 distance).
 		minScore = .5278
 	}
 	if k.Backend == "opensearch" {
@@ -70,7 +70,7 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		}
 	} else {
 		text := "workflow knowledge"
-		if k.Backend == "pgvector" || k.Backend == "matrixone" {
+		if k.Backend == "pgvector" || k.Backend == "matrixone" || k.Backend == "oceanbase" {
 			text = "Dify"
 		} // plainto_tsquery requires all words.
 		found, err = store.Search(ctx, k, domain.VectorQuery{Text: text, Limit: 2})

@@ -100,6 +100,11 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		deps.Objects = blob.Local{Root: auth.Config.StoragePath}
 	}
 	store := &repo.Store{Objects: deps.Objects, KeywordStorage: cmp.Or(os.Getenv("KEYWORD_DATA_SOURCE_TYPE"), "database"), Cache: storage.Redis, Prefix: auth.Config.RedisPrefix, Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX"), VectorStore: cmp.Or(os.Getenv("VECTOR_STORE"), "weaviate"), VectorWhitelist: strings.EqualFold(os.Getenv("VECTOR_STORE_WHITELIST_ENABLE"), "true")}
+	// Both entry points use the same factory. 1.21.1 persists "oceanbase"
+	// even when the operator specified VECTOR_STORE=seekdb.
+	if store.VectorStore == "seekdb" {
+		store.VectorStore = "oceanbase"
+	}
 	base, public, private := os.Getenv("TIDB_API_URL"), os.Getenv("TIDB_PUBLIC_KEY"), os.Getenv("TIDB_PRIVATE_KEY")
 	var cloud domain.TiDBProvisioner
 	if monthly, e := strconv.Atoi(cmp.Or(os.Getenv("TIDB_SPEND_LIMIT"), "100")); e == nil {
@@ -182,7 +187,23 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 		CA: os.Getenv("ELASTICSEARCH_CA_CERTS"), TimeoutMS: setting("ELASTICSEARCH_REQUEST_TIMEOUT", 100000),
 		Retries: setting("ELASTICSEARCH_MAX_RETRIES", 2), RetryTimeout: !strings.EqualFold(os.Getenv("ELASTICSEARCH_RETRY_ON_TIMEOUT"), "false"),
 	}
+	ocean := &adapter.MySQLVector{
+		Backend: "oceanbase", Host: os.Getenv("OCEANBASE_VECTOR_HOST"), Port: setting("OCEANBASE_VECTOR_PORT", 2881),
+		User: os.Getenv("OCEANBASE_VECTOR_USER"), Password: os.Getenv("OCEANBASE_VECTOR_PASSWORD"), Database: os.Getenv("OCEANBASE_VECTOR_DATABASE"),
+		FullText: strings.EqualFold(os.Getenv("OCEANBASE_ENABLE_HYBRID_SEARCH"), "true"),
+		Metric:   os.Getenv("OCEANBASE_VECTOR_METRIC_TYPE"), HNSWM: setting("OCEANBASE_HNSW_M", 16),
+		OceanBase: adapter.OceanBaseOptions{
+			Parser: os.Getenv("OCEANBASE_FULLTEXT_PARSER"), BatchSize: setting("OCEANBASE_VECTOR_BATCH_SIZE", 100),
+			PoolSize: setting("OCEANBASE_VECTOR_POOL_SIZE", 5), MaxOverflow: setting("OCEANBASE_VECTOR_MAX_OVERFLOW", 10),
+			EFConstruction: setting("OCEANBASE_HNSW_EF_CONSTRUCTION", 256), EFSearch: setting("OCEANBASE_HNSW_EF_SEARCH", -1),
+			RefreshThreshold: setting("OCEANBASE_HNSW_REFRESH_THRESHOLD", 1000),
+		},
+	}
+	if os.Getenv("OCEANBASE_VECTOR_MAX_OVERFLOW") == "-1" {
+		ocean.OceanBase.MaxOverflow = -1
+	}
 	return map[string]domain.VectorStore{
+		"oceanbase": ocean, "seekdb": ocean,
 		"elasticsearch": elastic, "elasticsearch-ja": elastic,
 		"pgvecto-rs":  &adapter.PGVectoRS{VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("PGVECTO_RS_HOST"), "localhost"), Port: setting("PGVECTO_RS_PORT", 5431), User: cmp.Or(os.Getenv("PGVECTO_RS_USER"), "postgres"), Password: os.Getenv("PGVECTO_RS_PASSWORD"), Database: cmp.Or(os.Getenv("PGVECTO_RS_DATABASE"), "postgres"), Min: 1, Max: 5}},
 		"relyt":       &adapter.PGVectoRS{Relyt: true, VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("RELYT_HOST"), "localhost"), Port: setting("RELYT_PORT", 9200), User: os.Getenv("RELYT_USER"), Password: os.Getenv("RELYT_PASSWORD"), Database: cmp.Or(os.Getenv("RELYT_DATABASE"), "default"), Min: 1, Max: 5}},

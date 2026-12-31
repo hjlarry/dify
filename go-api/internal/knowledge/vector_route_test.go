@@ -85,3 +85,17 @@ func TestStoredVectorRoute(t *testing.T) {
 		t.Fatal("cleanup lost route")
 	}
 }
+
+// The seekdb entry point in the 1.21.1 package delegates to OceanBaseVectorFactory.
+func TestSeekDBVectorRoute(t *testing.T) {
+	t.Setenv("VECTOR_STORE", "seekdb")
+	t.Setenv("VECTOR_STORE_WHITELIST_ENABLE", "false")
+	t.Setenv("VECTOR_INDEX_NAME_PREFIX", "OBVector")
+	c := setup(t)
+	ds := c.highQuality(c.key(), "seekdb")
+	k, err := c.svc.Store.Index(t.Context(), c.Tenant, ds)
+	want := "obvector_" + strings.ReplaceAll(ds, "-", "_") + "_node"
+	if err != nil || k.Backend != "oceanbase" || k.Collection != want || k.Pinned || c.svc.SpaceBackend != k.Backend || c.svc.Vectors[k.Backend] == nil || c.svc.Vectors["seekdb"] != c.svc.Vectors[k.Backend] {
+		t.Fatal(k, err)
+	}
+}

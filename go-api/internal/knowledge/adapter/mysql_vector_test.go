@@ -110,7 +110,7 @@ func TestTiDBVectorSQL(t *testing.T) {
 	defer c.Close()
 	for _, count := range []int{0, 1} {
 		m.ExpectExec(`CREATE TABLE IF NOT EXISTS .shared. .*doc_id .*document_id .*VECTOR<FLOAT>\(2\).*VEC_COSINE_DISTANCE.*HNSW, FULLTEXT INDEX idx_text.*MULTILINGUAL`).WillReturnResult(sqlmock.NewResult(0, 0))
-		m.ExpectQuery("SELECT COUNT.*FROM INFORMATION_SCHEMA.STATISTICS").WithArgs("shared").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(count))
+		m.ExpectQuery("SELECT COUNT.*FROM INFORMATION_SCHEMA.STATISTICS").WithArgs("shared", "idx_text").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(count))
 		if count == 0 {
 			m.ExpectExec("ALTER TABLE .shared. ADD FULLTEXT INDEX idx_text").WillReturnError(&mysql.MySQLError{Number: 1061})
 		}
