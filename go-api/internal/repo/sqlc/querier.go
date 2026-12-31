@@ -227,6 +227,9 @@ type Querier interface {
 	AwaitDefaultInstall(ctx context.Context, arg AwaitDefaultInstallParams) (int64, error)
 	// Each call is one committed page. Advance over accounts that must stay NULL.
 	BackfillBuilderOrigins(ctx context.Context, arg BackfillBuilderOriginsParams) (BackfillBuilderOriginsRow, error)
+	BackfillControlPermission(ctx context.Context, arg BackfillControlPermissionParams) (int64, error)
+	BackfillControlPolicy(ctx context.Context, arg BackfillControlPolicyParams) error
+	BackfillControlRevision(ctx context.Context, arg BackfillControlRevisionParams) error
 	BeginDebugStep(ctx context.Context, arg BeginDebugStepParams) (int64, error)
 	BeginNodeExecution(ctx context.Context, arg BeginNodeExecutionParams) (int64, error)
 	BeginSegmentSummary(ctx context.Context, arg BeginSegmentSummaryParams) (int64, error)
@@ -365,6 +368,7 @@ type Querier interface {
 	CloseWorkflowCallParents(ctx context.Context, arg CloseWorkflowCallParentsParams) ([]AgentCallParentRun, error)
 	CommunityInstance(ctx context.Context) (CommunityInstanceRow, error)
 	CompleteCodeLogin(ctx context.Context, arg CompleteCodeLoginParams) (int64, error)
+	CompleteControlBackfill(ctx context.Context, arg CompleteControlBackfillParams) (int64, error)
 	CompleteEmptyDelta(ctx context.Context, arg CompleteEmptyDeltaParams) (int64, error)
 	CompleteFormMail(ctx context.Context, arg CompleteFormMailParams) (int64, error)
 	CompleteIndexSegments(ctx context.Context, arg CompleteIndexSegmentsParams) (bool, error)
@@ -423,6 +427,7 @@ type Querier interface {
 	CountIdleTiDB(ctx context.Context) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CountOAuthSessions(ctx context.Context, account string) (int64, error)
+	CountOpenControlIssues(ctx context.Context, arg CountOpenControlIssuesParams) (int64, error)
 	CountOtherMCPConnections(ctx context.Context, arg CountOtherMCPConnectionsParams) (int64, error)
 	CountPluginMigrationTargets(ctx context.Context, tenants []string) (int64, error)
 	CountTriggerSubscriptions(ctx context.Context, arg CountTriggerSubscriptionsParams) (int64, error)
@@ -1311,6 +1316,8 @@ type Querier interface {
 	RecordCallCancelReceipt(ctx context.Context, arg RecordCallCancelReceiptParams) (int64, error)
 	RecordCallUncertainty(ctx context.Context, arg RecordCallUncertaintyParams) (int64, error)
 	RecordChatflowForm(ctx context.Context, arg RecordChatflowFormParams) (int64, error)
+	RecordControlIssue(ctx context.Context, arg RecordControlIssueParams) error
+	RecordControlQuarantine(ctx context.Context, arg RecordControlQuarantineParams) error
 	RecordCutoverAnchor(ctx context.Context, arg RecordCutoverAnchorParams) error
 	RecordEndUserHandoff(ctx context.Context, account string) error
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
@@ -1325,9 +1332,11 @@ type Querier interface {
 	RecordWorkflowEvent(ctx context.Context, arg RecordWorkflowEventParams) error
 	RecoverConversationDeletions(ctx context.Context, batch int32) (int64, error)
 	RecoverPendingTriggers(ctx context.Context, batchSize int32) ([]RecoverPendingTriggersRow, error)
+	RefreshBackfillSpace(ctx context.Context, arg RefreshBackfillSpaceParams) error
 	RefreshBuiltinMetadata(ctx context.Context, arg RefreshBuiltinMetadataParams) error
 	RefreshToolCredential(ctx context.Context, arg RefreshToolCredentialParams) (int64, error)
 	RegisterAgentParent(ctx context.Context, arg RegisterAgentParentParams) error
+	RegisterBackfillSpace(ctx context.Context, arg RegisterBackfillSpaceParams) (string, error)
 	// Do not resurrect a month already marked for owner deletion. Use the
 	// same row order as RequestArchiveDeletion.
 	RegisterHistoryArchive(ctx context.Context, arg RegisterHistoryArchiveParams) (int64, error)

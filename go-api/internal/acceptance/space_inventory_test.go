@@ -75,3 +75,61 @@ func TestSpaceInventory(t *testing.T) {
 		t.Fatal(version, membership, err)
 	}
 }
+
+func TestSpaceBackfill(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant, owner := uuid.NewString(), uuid.NewString()
+	pgtest.Exec(t, db, "INSERT INTO tenants(id,name) VALUES($1,'Legacy')", tenant)
+	in := migrationInventory(tenant, owner)
+	file := controlFile(t, in)
+	args := []string{"backfill", "--input", file}
+	dry := d.controlCommand(args...)
+	if dry["permissions_granted"] != float64(2) || dry["open_issues"] != float64(3) || dry["quarantined"] != float64(10) || dry["applied"] != false {
+		t.Fatal(dry)
+	}
+	d.operatorCommand(false, "", spaceCommand, "backfill", "--input", file, "--apply")
+	d.controlCommand("inventory", "--input", file, "--apply")
+	for _, added := range []float64{1, 0} {
+		r := d.controlCommand(append(args, "--apply")...)
+		if r["control_spaces_registered"] != added || r["permissions_granted"] != added || r["quarantined"] != dry["quarantined"] || r["open_issues"] != dry["open_issues"] || r["phase"] != "inventory" {
+			t.Fatal(r)
+		}
+	}
+	status := d.controlCommand("status", "--tenant-id", tenant)
+	if status["open_issues"] != float64(3) || status["quarantine_count"] != float64(11) || status["unresolved_cutover_quarantine"] != float64(10) {
+		t.Fatal(status)
+	}
+	one := in["spaces"].([]object)[0]
+	one["knowledge_space_revision"] = 9
+	one["visibility"] = "all_members"
+	one["external_access_enabled"] = true
+	if r := d.controlCommand("backfill", "--input", controlFile(t, in), "--apply"); r["open_issues"] != float64(4) {
+		t.Fatal(r)
+	}
+	var allowed bool
+	if err := db.QueryRow(t.Context(), `SELECT p.workflow_enabled FROM knowledge_fs_external_access_policies p JOIN knowledge_fs_control_spaces c ON c.id=p.control_space_id WHERE p.tenant_id=$1 AND c.knowledge_space_revision=10 AND c.visibility='only_me' AND c.resource_version=0`, tenant).Scan(&allowed); err != nil || allowed {
+		t.Fatal(allowed, err)
+	}
+	one["knowledge_space_revision"] = 11
+	actor := uuid.NewString()
+	one["permissions"] = []object{{"subject_id": "tester", "account_id": actor, "role": "viewer"}}
+	if r := d.controlCommand("backfill", "--input", controlFile(t, in), "--apply"); r["permissions_granted"] != float64(1) || r["open_issues"] != float64(4) {
+		t.Fatal(r)
+	}
+	pgtest.Exec(t, db, "UPDATE knowledge_fs_control_space_permissions SET status='revoked',revoked_at=now() WHERE tenant_id=$1 AND account_id=$2", tenant, actor)
+	one["permissions"].([]object)[0]["role"] = "editor"
+	if r := d.controlCommand("backfill", "--input", controlFile(t, in), "--apply"); r["permissions_granted"] != float64(0) {
+		t.Fatal(r)
+	}
+	var membership int64
+	if err := db.QueryRow(t.Context(), `SELECT a.membership_epoch FROM knowledge_fs_control_spaces c
+ JOIN knowledge_fs_external_access_policies p ON p.control_space_id=c.id
+ JOIN knowledge_fs_authorization_revisions a ON a.control_space_id=c.id
+ JOIN knowledge_fs_control_space_permissions g ON g.control_space_id=c.id
+ WHERE c.tenant_id=$1 AND g.account_id=$2 AND c.knowledge_space_revision=11 AND c.visibility='all_team_members'
+ AND c.resource_version=1 AND p.revision=1 AND p.agent_enabled AND p.service_api_enabled AND p.workflow_enabled AND NOT p.mcp_enabled
+ AND g.status='revoked' AND g.role='editor' AND g.revision=1`, tenant, actor).Scan(&membership); err != nil || membership != 9007199254740993 {
+		t.Fatal(membership, err)
+	}
+}

@@ -61,7 +61,7 @@ func (q *Queries) EnsureManagementOwner(ctx context.Context, arg EnsureManagemen
 }
 
 const findManagementSpace = `-- name: FindManagementSpace :many
-SELECT id::text AS id,owner_account_id::text AS owner_id,provisioning_key,
+SELECT id::text AS id,owner_account_id::text AS owner_id,provisioning_key,knowledge_space_revision,
        coalesce(knowledge_space_id::text,'')::text AS remote_id
 FROM knowledge_fs_control_spaces
 WHERE tenant_id=$1::text::uuid AND
@@ -76,10 +76,11 @@ type FindManagementSpaceParams struct {
 }
 
 type FindManagementSpaceRow struct {
-	ID              string `json:"id"`
-	OwnerID         string `json:"owner_id"`
-	ProvisioningKey string `json:"provisioning_key"`
-	RemoteID        string `json:"remote_id"`
+	ID                     string `json:"id"`
+	OwnerID                string `json:"owner_id"`
+	ProvisioningKey        string `json:"provisioning_key"`
+	KnowledgeSpaceRevision int64  `json:"knowledge_space_revision"`
+	RemoteID               string `json:"remote_id"`
 }
 
 func (q *Queries) FindManagementSpace(ctx context.Context, arg FindManagementSpaceParams) ([]FindManagementSpaceRow, error) {
@@ -95,6 +96,7 @@ func (q *Queries) FindManagementSpace(ctx context.Context, arg FindManagementSpa
 			&i.ID,
 			&i.OwnerID,
 			&i.ProvisioningKey,
+			&i.KnowledgeSpaceRevision,
 			&i.RemoteID,
 		); err != nil {
 			return nil, err

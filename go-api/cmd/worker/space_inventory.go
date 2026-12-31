@@ -77,6 +77,21 @@ func runControlInventory(ctx context.Context, cfg config.Config, _ *slog.Logger,
 		store.Pool = conn.PG
 	}
 	for _, item := range items {
+		if spaceAction(command) == "backfill" {
+			var report control.BackfillReport
+			if *apply {
+				report, err = store.BackfillInventory(ctx, item)
+			} else {
+				report = item.ProjectBackfill()
+			}
+			if err != nil {
+				return err
+			}
+			if err := spaceOutput(report); err != nil {
+				return err
+			}
+			continue
+		}
 		replay := false
 		if *apply {
 			replay, err = store.StartInventory(ctx, item)

@@ -5,7 +5,7 @@ WHERE (sqlc.arg(tenant)::text='' OR tenant_id=nullif(sqlc.arg(tenant)::text,''):
 GROUP BY state ORDER BY state;
 
 -- name: FindManagementSpace :many
-SELECT id::text AS id,owner_account_id::text AS owner_id,provisioning_key,
+SELECT id::text AS id,owner_account_id::text AS owner_id,provisioning_key,knowledge_space_revision,
        coalesce(knowledge_space_id::text,'')::text AS remote_id
 FROM knowledge_fs_control_spaces
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND

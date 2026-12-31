@@ -21,6 +21,7 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"backfill":                  runControlInventory,
 	"inventory":                 runControlInventory,
 	"greenfield-initialize":     runControlStatus,
 	"status":                    runControlStatus,
