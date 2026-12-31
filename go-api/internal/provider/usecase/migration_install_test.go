@@ -103,3 +103,55 @@ func TestMigrationInstallBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type migrationCleanup struct {
+	Daemon
+	tenant, key string
+	rows        []domain.Object
+	calls       int
+	leftover    bool
+}
+
+func (d *migrationCleanup) ByPluginIDs(ctx context.Context, tenant string, ids []string) ([]domain.Object, error) {
+	if tenant != d.tenant || !slices.Equal(ids, []string{"org/demo"}) || ctx.Err() != nil {
+		return nil, domain.ErrProtocol
+	}
+	return d.rows, nil
+}
+func (d *migrationCleanup) Uninstall(ctx context.Context, tenant, installation string) (bool, error) {
+	d.calls++
+	if tenant != d.tenant || installation != d.key || ctx.Err() != nil {
+		return false, domain.ErrProtocol
+	}
+	if !d.leftover {
+		d.rows = nil
+	}
+	return true, nil
+}
+
+func TestMigrationReleaseGuards(t *testing.T) {
+	tenant, key := uuid.NewString(), uuid.NewString()
+	const identifier = "org/demo:2.0.1@0123456789abcdef0123456789abcdef"
+	ids := map[string]string{"org/demo": identifier}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, change := range []string{"tenant", "package", "id", "leftover", ""} {
+		row := domain.Object{"id": key, "tenant_id": tenant, "plugin_id": "org/demo", "plugin_unique_identifier": identifier}
+		d := migrationCleanup{tenant: tenant, key: key, rows: []domain.Object{row}}
+		switch change {
+		case "tenant":
+			row["tenant_id"] = uuid.NewString()
+		case "package":
+			row["plugin_unique_identifier"] = "org/demo:2.0.2@0123456789abcdef0123456789abcdef"
+		case "id":
+			row["id"] = ""
+		case "leftover":
+			d.leftover = true
+		}
+		s := Service{Daemon: &d}
+		err := s.releaseMigration(ctx, tenant, ids)
+		if (err == nil) != (change == "") || (d.calls == 1) != (change == "" || change == "leftover") {
+			t.Fatal(change, d.calls, err)
+		}
+	}
+}
