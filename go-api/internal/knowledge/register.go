@@ -8,12 +8,14 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/knowledge/adapter"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/keyword"
 	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
 	"github.com/langgenius/dify/go-api/internal/knowledge/transport"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
@@ -193,6 +195,19 @@ func baiduStore() adapter.Baidu {
 	}
 }
 
+func tencentStore() adapter.Tencent {
+	store := adapter.Tencent{
+		Endpoint: os.Getenv("TENCENT_VECTOR_DB_URL"), Username: os.Getenv("TENCENT_VECTOR_DB_USERNAME"), Key: os.Getenv("TENCENT_VECTOR_DB_API_KEY"), Database: os.Getenv("TENCENT_VECTOR_DB_DATABASE"),
+		Timeout: time.Duration(setting("TENCENT_VECTOR_DB_TIMEOUT", 30)) * time.Second,
+		Shards:  setting("TENCENT_VECTOR_DB_SHARD", 1), Replicas: setting("TENCENT_VECTOR_DB_REPLICAS", 2),
+	}
+	if strings.EqualFold(os.Getenv("TENCENT_VECTOR_DB_ENABLE_HYBRID_SEARCH"), "true") {
+		dir := cmp.Or(os.Getenv("TENCENT_VECTOR_DB_MODEL_DIR"), "deploy/tencent-text")
+		store.Sparse = sync.OnceValues(func() (*keyword.TencentBM25, error) { return keyword.LoadTencentBM25(dir) })
+	}
+	return store
+}
+
 func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	lindormTimeout, err := time.ParseDuration(os.Getenv("LINDORM_QUERY_TIMEOUT") + "s")
 	if err != nil || lindormTimeout <= 0 {
@@ -238,6 +253,7 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 		"relyt":        &adapter.PGVectoRS{Relyt: true, VectorDatabase: adapter.VectorDatabase{Host: cmp.Or(os.Getenv("RELYT_HOST"), "localhost"), Port: setting("RELYT_PORT", 9200), User: os.Getenv("RELYT_USER"), Password: os.Getenv("RELYT_PASSWORD"), Database: cmp.Or(os.Getenv("RELYT_DATABASE"), "default"), Min: 1, Max: 5}},
 		"tidb_vector":  &adapter.MySQLVector{Backend: "tidb_vector", Host: os.Getenv("TIDB_VECTOR_HOST"), Port: setting("TIDB_VECTOR_PORT", 4000), User: os.Getenv("TIDB_VECTOR_USER"), Password: os.Getenv("TIDB_VECTOR_PASSWORD"), Database: os.Getenv("TIDB_VECTOR_DATABASE"), CAFile: os.Getenv("TIDB_VECTOR_CA_FILE"), FullText: strings.EqualFold(os.Getenv("TIDB_VECTOR_ENABLE_FULLTEXT_SEARCH"), "true")},
 		"matrixone":    &adapter.MySQLVector{Backend: "matrixone", Host: cmp.Or(os.Getenv("MATRIXONE_HOST"), "localhost"), Port: setting("MATRIXONE_PORT", 6001), User: cmp.Or(os.Getenv("MATRIXONE_USER"), "dump"), Password: cmp.Or(os.Getenv("MATRIXONE_PASSWORD"), "111"), Database: cmp.Or(os.Getenv("MATRIXONE_DATABASE"), "dify")},
+		"tencent":      tencentStore(),
 		"vikingdb": adapter.VikingDB{
 			AccessKey: os.Getenv("VIKINGDB_ACCESS_KEY"), Secret: os.Getenv("VIKINGDB_SECRET_KEY"),
 			Host: cmp.Or(os.Getenv("VIKINGDB_HOST"), "api-vikingdb.mlp.cn-shanghai.volces.com"), Region: cmp.Or(os.Getenv("VIKINGDB_REGION"), "cn-shanghai"), Scheme: cmp.Or(os.Getenv("VIKINGDB_SCHEME"), "http"),
