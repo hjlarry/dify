@@ -1,7 +1,11 @@
-name: Run VDB Smoke Tests
+name: Run VDB Tests
 
 on:
   workflow_call:
+    inputs:
+      stores:
+        type: string
+        default: '["chroma","pgvector","qdrant","weaviate"]'
 
 permissions:
   contents: read
@@ -12,56 +16,22 @@ concurrency:
 
 jobs:
   test:
-    name: VDB Smoke Tests
-    runs-on: depot-ubuntu-24.04
+    name: Vector store ${{ matrix.store }}
+    runs-on: depot-ubuntu-24.04-4
+    timeout-minutes: 25
     strategy:
+      fail-fast: false
       matrix:
-        python-version:
-          - '3.13'
-
+        store: ${{ fromJSON(inputs.stores) }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Free Disk Space
-        uses: endersonmenezes/free-disk-space@24d3e2af1fe79ccdde8844605337a8835e20d012 # v4.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          remove_dotnet: true
-          remove_haskell: true
-          remove_tool_cache: true
-
-      - name: Setup UV and Python
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-          python-version: ${{ matrix.python-version }}
-          cache-dependency-glob: api/uv.lock
-
-      - name: Check UV lockfile
-        run: uv lock --project api --check
-
-      - name: Install dependencies
-        run: uv sync --project api --dev
-
-      #      - name: Set up Vector Store (TiDB)
-      #        uses: hoverkraft-tech/compose-action@v2.0.2
-      #        with:
-      #          compose-file: docker/tidb/docker-compose.yaml
-      #          services: |
-      #            tidb
-      #            tiflash
-
-      #      - name: Check VDB Ready (TiDB)
-      #        run: uv run --project api python api/providers/vdb/vdb-tidb-vector/tests/e2e_tests/check_tiflash_ready.py
-
-      - name: Test Vector Stores
-        run: |
-          uv run --project api pytest \
-            --start-vdb \
-            --timeout "${PYTEST_TIMEOUT:-180}" \
-            api/providers/vdb/vdb-chroma/tests/e2e_tests \
-            api/providers/vdb/vdb-pgvector/tests/e2e_tests \
-            api/providers/vdb/vdb-qdrant/tests/e2e_tests \
-            api/providers/vdb/vdb-weaviate/tests/e2e_tests
+          go-version-file: go-api/go.mod
+          cache-dependency-path: go-api/go.sum
+      - name: Check indexing, search, isolation and migration
+        env:
+          STORE: ${{ matrix.store }}
+        run: go-api/dev/test-vector-store.sh "$STORE"
