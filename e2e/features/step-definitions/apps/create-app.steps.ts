@@ -9,7 +9,6 @@ const appModeByType: Record<string, string> = {
   Agent: 'agent-chat',
   Chatbot: 'chat',
   Chatflow: 'advanced-chat',
-  'Text Generator': 'completion',
   Workflow: 'workflow',
 }
 

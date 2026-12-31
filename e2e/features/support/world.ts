@@ -81,7 +81,6 @@ export const createAgentBuilderWorldState = () => ({
   },
   workflow: {
     agentConsolePage: undefined as Page | undefined,
-    outputRouteSnippet: undefined as { id: string; name: string } | undefined,
     outputVariables: [] as AgentV2WorkflowOutputVariable[],
   },
 })
@@ -102,7 +101,6 @@ export class DifyWorld extends World {
   lastCreatedAgentName: string | undefined
   lastCreatedAgentRole: string | undefined
   createdAppIds: string[] = []
-  createdSnippetIds: string[] = []
   createdAgentIds: string[] = []
   createdDatasetIds: string[] = []
   createdAgentConfigFiles: CreatedAgentConfigFile[] = []
@@ -139,7 +137,6 @@ export class DifyWorld extends World {
     this.lastCreatedAgentName = undefined
     this.lastCreatedAgentRole = undefined
     this.createdAppIds = []
-    this.createdSnippetIds = []
     this.createdAgentIds = []
     this.createdDatasetIds = []
     this.createdAgentConfigFiles = []

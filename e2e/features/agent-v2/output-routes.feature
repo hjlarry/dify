@@ -12,16 +12,6 @@ Feature: Agent v2 output routes across workflow surfaces
     And I open the Agent v2 workflow node panel
     Then the Agent output route editor should show Rejected before Accepted
 
-  @output-route-snippet
-  Scenario: Inserting a routed Agent snippet leaves its route destinations for the user to choose
-    Given I am signed in as the default E2E admin
-    And a published snippet ending in an Agent v2 with output routes has been created via API
-    And a "workflow" app has been created via API
-    And a minimal runnable workflow draft has been synced
-    When I open the app from the app list
-    And I insert the routed Agent snippet between Start and End
-    Then the inserted Agent should receive the Start connection and leave its output routes unconnected
-
   @output-route-undo
   Scenario: One undo restores output routes and their connections after disabling them
     Given I am signed in as the default E2E admin
