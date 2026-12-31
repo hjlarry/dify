@@ -395,6 +395,7 @@ type Querier interface {
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
 	CountAllWorkspaces(ctx context.Context) (int64, error)
 	CountExternalTemplates(ctx context.Context, arg CountExternalTemplatesParams) (int64, error)
+	CountIdleTiDB(ctx context.Context) (int64, error)
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CountOAuthSessions(ctx context.Context, account string) (int64, error)
 	CountOtherMCPConnections(ctx context.Context, arg CountOtherMCPConnectionsParams) (int64, error)
@@ -952,6 +953,7 @@ type Querier interface {
 	LockTemporaryConversation(ctx context.Context, arg LockTemporaryConversationParams) (string, error)
 	LockTemporaryDebugApp(ctx context.Context, arg LockTemporaryDebugAppParams) (string, error)
 	LockTemporaryParticipant(ctx context.Context, arg LockTemporaryParticipantParams) (string, error)
+	LockTiDBReserve(ctx context.Context) error
 	LockToolPublication(ctx context.Context, arg LockToolPublicationParams) (LockToolPublicationRow, error)
 	LockTraceDelivery(ctx context.Context, arg LockTraceDeliveryParams) (LockTraceDeliveryRow, error)
 	LockTraceIngestion(ctx context.Context, run string) (LockTraceIngestionRow, error)
@@ -1075,6 +1077,7 @@ type Querier interface {
 	PendingAgentTerminals(ctx context.Context, arg PendingAgentTerminalsParams) ([]AgentCall, error)
 	PendingArchiveDeletions(ctx context.Context) ([]PendingArchiveDeletionsRow, error)
 	PendingDatasetJobs(ctx context.Context) (int64, error)
+	PendingIdleTiDB(ctx context.Context, cursorID string) ([]PendingIdleTiDBRow, error)
 	PendingInactivityNotices(ctx context.Context, afterID string) ([]string, error)
 	PendingTraceDeliveries(ctx context.Context, arg PendingTraceDeliveriesParams) ([]PendingTraceDeliveriesRow, error)
 	PendingTraceTerminals(ctx context.Context) ([]ApplicationTraceRun, error)
@@ -1255,6 +1258,7 @@ type Querier interface {
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)
 	ReserveFileTransfer(ctx context.Context, arg ReserveFileTransferParams) (ReserveFileTransferRow, error)
+	ReserveIdleTiDB(ctx context.Context, arg ReserveIdleTiDBParams) error
 	ReserveSpaceRevokes(ctx context.Context, arg ReserveSpaceRevokesParams) (int64, error)
 	ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error
 	// Claim a caller-selected tenant ID before creating the private key.
@@ -1390,6 +1394,8 @@ type Querier interface {
 	SetDocumentAvailability(ctx context.Context, arg SetDocumentAvailabilityParams) error
 	SetDocumentPaused(ctx context.Context, arg SetDocumentPausedParams) error
 	SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraphParams) (int64, error)
+	SetIdleTiDBCluster(ctx context.Context, arg SetIdleTiDBClusterParams) (int64, error)
+	SetIdleTiDBStatus(ctx context.Context, arg SetIdleTiDBStatusParams) error
 	SetInvitePassword(ctx context.Context, arg SetInvitePasswordParams) (int64, error)
 	SetKnowledgeAgentAccess(ctx context.Context, arg SetKnowledgeAgentAccessParams) error
 	SetPluginAutoUpgrade(ctx context.Context, arg SetPluginAutoUpgradeParams) error

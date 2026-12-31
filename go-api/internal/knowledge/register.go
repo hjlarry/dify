@@ -100,7 +100,13 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		deps.Objects = blob.Local{Root: auth.Config.StoragePath}
 	}
 	store := &repo.Store{Objects: deps.Objects, KeywordStorage: cmp.Or(os.Getenv("KEYWORD_DATA_SOURCE_TYPE"), "database"), Cache: storage.Redis, Prefix: auth.Config.RedisPrefix, Pool: storage.PG, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX"), VectorStore: cmp.Or(os.Getenv("VECTOR_STORE"), "weaviate"), VectorWhitelist: strings.EqualFold(os.Getenv("VECTOR_STORE_WHITELIST_ENABLE"), "true")}
+	base, public, private := os.Getenv("TIDB_API_URL"), os.Getenv("TIDB_PUBLIC_KEY"), os.Getenv("TIDB_PRIVATE_KEY")
+	var cloud domain.TiDBProvisioner
+	if monthly, e := strconv.Atoi(cmp.Or(os.Getenv("TIDB_SPEND_LIMIT"), "100")); e == nil {
+		cloud = adapter.NewTiDBCloud(base, public, private, os.Getenv("TIDB_PROJECT_ID"), cmp.Or(os.Getenv("TIDB_REGION"), "regions/aws-us-east-1"), monthly)
+	}
 	if deps.Vectors == nil {
+		store.Clusters = cloud
 		deps.Vectors = vectorStores(store)
 	}
 	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
@@ -108,9 +114,10 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		InternalURL: os.Getenv("INTERNAL_FILES_URL"),
 		Preview:     crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}
 	s := &usecase.Service{
-		Rank:             adapter.Reranker{Resolver: deps.Models, Client: deps.RankClient}.RankDataset,
-		Vectors:          deps.Vectors,
-		TiDBSQL:          adapter.NewTiDBSQL(os.Getenv("TIDB_API_URL"), os.Getenv("TIDB_PUBLIC_KEY"), os.Getenv("TIDB_PRIVATE_KEY")),
+		Rank:      adapter.Reranker{Resolver: deps.Models, Client: deps.RankClient}.RankDataset,
+		Vectors:   deps.Vectors,
+		TiDBCloud: cloud, TiDBStatus: adapter.NewTiDBStatus(base, public, private),
+		TiDBSQL:          adapter.NewTiDBSQL(base, public, private),
 		VectorThresholds: os.Getenv("TIDB_ON_QDRANT_ESTIMATED_STORAGE_LIMITS_MB"),
 		NotionOAuth: usecase.NotionConfig{
 			Gateway: notion, ClientID: os.Getenv("NOTION_CLIENT_ID"), ClientSecret: os.Getenv("NOTION_CLIENT_SECRET"),
@@ -168,9 +175,6 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	tidb := os.Getenv("TIDB_ON_QDRANT_URL")
 	store.TiDBFallback = tidb
-	if monthly, e := strconv.Atoi(cmp.Or(os.Getenv("TIDB_SPEND_LIMIT"), "100")); e == nil {
-		store.Clusters = adapter.NewTiDBCloud(os.Getenv("TIDB_API_URL"), os.Getenv("TIDB_PUBLIC_KEY"), os.Getenv("TIDB_PRIVATE_KEY"), os.Getenv("TIDB_PROJECT_ID"), cmp.Or(os.Getenv("TIDB_REGION"), "regions/aws-us-east-1"), monthly)
-	}
 	replicas := setting("QDRANT_REPLICATION_FACTOR", 1)
 	return map[string]domain.VectorStore{
 		"pgvector":       &adapter.PGVector{Host: os.Getenv("PGVECTOR_HOST"), Port: setting("PGVECTOR_PORT", 5433), User: os.Getenv("PGVECTOR_USER"), Password: os.Getenv("PGVECTOR_PASSWORD"), Database: os.Getenv("PGVECTOR_DATABASE"), Min: setting("PGVECTOR_MIN_CONNECTION", 1), Max: setting("PGVECTOR_MAX_CONNECTION", 5), Bigm: strings.EqualFold(os.Getenv("PGVECTOR_PG_BIGM"), "true")},

@@ -52,6 +52,8 @@ type Access interface {
 }
 
 type Service struct {
+	TiDBCloud         domain.TiDBProvisioner
+	TiDBStatus        domain.TiDBStatus
 	SpaceGate         *SpaceGate
 	SpaceBackend      string
 	OpenIndex         domain.OpenSpaceIndex

@@ -10,6 +10,10 @@ import (
 )
 
 type Jobs interface {
+	ReserveIdleTiDB(context.Context, int) ([]domain.IdleTiDB, error)
+	RecordIdleTiDB(context.Context, []domain.IdleTiDB, []domain.IdleTiDB) error
+	PendingIdleTiDB(context.Context, string) ([]domain.IdleTiDB, error)
+	MarkIdleTiDB(context.Context, []domain.IdleTiDB) error
 	PendingInactivityNotices(context.Context, string) ([]string, error)
 	InactivityNotice(context.Context, string) (domain.InactivityNotice, error)
 	MarkInactiveNotices(context.Context, string, []string) error

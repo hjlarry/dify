@@ -58,6 +58,59 @@ func (q *Queries) ClaimTiDB(ctx context.Context, arg ClaimTiDBParams) (string, e
 	return id, err
 }
 
+const countIdleTiDB = `-- name: CountIdleTiDB :one
+SELECT count(*) FROM tidb_auth_bindings WHERE active=false
+`
+
+func (q *Queries) CountIdleTiDB(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countIdleTiDB)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const lockTiDBReserve = `-- name: LockTiDBReserve :exec
+SELECT pg_advisory_xact_lock(hashtextextended('idle-tidb-clusters',0))
+`
+
+func (q *Queries) LockTiDBReserve(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockTiDBReserve)
+	return err
+}
+
+const pendingIdleTiDB = `-- name: PendingIdleTiDB :many
+SELECT id::text AS id,cluster_id,coalesce(qdrant_endpoint,'')::text AS endpoint
+FROM tidb_auth_bindings
+WHERE id>$1::text::uuid AND tenant_id IS NULL AND NOT active AND status='CREATING' AND cluster_id<>''
+ORDER BY id LIMIT 20
+`
+
+type PendingIdleTiDBRow struct {
+	ID        string `json:"id"`
+	ClusterID string `json:"cluster_id"`
+	Endpoint  string `json:"endpoint"`
+}
+
+func (q *Queries) PendingIdleTiDB(ctx context.Context, cursorID string) ([]PendingIdleTiDBRow, error) {
+	rows, err := q.db.Query(ctx, pendingIdleTiDB, cursorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PendingIdleTiDBRow{}
+	for rows.Next() {
+		var i PendingIdleTiDBRow
+		if err := rows.Scan(&i.ID, &i.ClusterID, &i.Endpoint); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordTiDBCreation = `-- name: RecordTiDBCreation :execrows
 UPDATE tidb_auth_bindings SET cluster_id=$1::text, status=CASE WHEN $1::text='' THEN 'FAILED' ELSE 'CREATING' END
 WHERE id=$2::text::uuid AND tenant_id=$3::text::uuid AND active AND status='CREATING' AND cluster_id=''
@@ -75,6 +128,22 @@ func (q *Queries) RecordTiDBCreation(ctx context.Context, arg RecordTiDBCreation
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const reserveIdleTiDB = `-- name: ReserveIdleTiDB :exec
+INSERT INTO tidb_auth_bindings(id,tenant_id,cluster_id,cluster_name,active,status,account,password)
+VALUES($1::text::uuid,NULL,'',$2,false,'CREATING','root',$3)
+`
+
+type ReserveIdleTiDBParams struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Password string `json:"password"`
+}
+
+func (q *Queries) ReserveIdleTiDB(ctx context.Context, arg ReserveIdleTiDBParams) error {
+	_, err := q.db.Exec(ctx, reserveIdleTiDB, arg.ID, arg.Name, arg.Password)
+	return err
 }
 
 const reserveTiDB = `-- name: ReserveTiDB :exec
@@ -95,6 +164,59 @@ func (q *Queries) ReserveTiDB(ctx context.Context, arg ReserveTiDBParams) error 
 		arg.Tenant,
 		arg.Name,
 		arg.Password,
+	)
+	return err
+}
+
+const setIdleTiDBCluster = `-- name: SetIdleTiDBCluster :execrows
+UPDATE tidb_auth_bindings
+SET cluster_id=$1::text,qdrant_endpoint=nullif($2::text,''),
+    status=CASE WHEN $1::text='' THEN 'FAILED' ELSE 'CREATING' END
+WHERE id=$3::text::uuid AND cluster_name=$4::text AND tenant_id IS NULL
+ AND NOT active AND status='CREATING' AND cluster_id=''
+`
+
+type SetIdleTiDBClusterParams struct {
+	Cluster  string `json:"cluster"`
+	Endpoint string `json:"endpoint"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+}
+
+func (q *Queries) SetIdleTiDBCluster(ctx context.Context, arg SetIdleTiDBClusterParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setIdleTiDBCluster,
+		arg.Cluster,
+		arg.Endpoint,
+		arg.ID,
+		arg.Name,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setIdleTiDBStatus = `-- name: SetIdleTiDBStatus :exec
+UPDATE tidb_auth_bindings
+SET account=$1::text,qdrant_endpoint=nullif($2::text,''),
+    status=CASE WHEN $2::text='' THEN 'CREATING' ELSE 'ACTIVE' END
+WHERE id=$3::text::uuid AND cluster_id=$4::text
+ AND tenant_id IS NULL AND NOT active AND status='CREATING'
+`
+
+type SetIdleTiDBStatusParams struct {
+	Account  string `json:"account"`
+	Endpoint string `json:"endpoint"`
+	ID       string `json:"id"`
+	Cluster  string `json:"cluster"`
+}
+
+func (q *Queries) SetIdleTiDBStatus(ctx context.Context, arg SetIdleTiDBStatusParams) error {
+	_, err := q.db.Exec(ctx, setIdleTiDBStatus,
+		arg.Account,
+		arg.Endpoint,
+		arg.ID,
+		arg.Cluster,
 	)
 	return err
 }
