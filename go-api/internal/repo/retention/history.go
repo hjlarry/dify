@@ -68,9 +68,9 @@ type cursor struct {
 	Batch                       int32
 }
 
-func (c cursor) page(ctx context.Context, q *sqlc.Queries, kind commercial.HistoryKind) ([]candidate, error) {
+func (c cursor) page(ctx context.Context, q *sqlc.Queries, kind commercial.HistoryKind, workflows []string) ([]candidate, error) {
 	if kind == commercial.WorkflowHistory {
-		rows, err := q.ExpiredRuns(ctx, sqlc.ExpiredRunsParams(c))
+		rows, err := q.ExpiredRuns(ctx, sqlc.ExpiredRunsParams{WorkflowIds: workflows, StartAt: c.StartAt, BeforeAt: c.BeforeAt, CursorAt: c.CursorAt, CursorID: c.CursorID, Batch: c.Batch})
 		out := make([]candidate, len(rows))
 		for i, row := range rows {
 			out[i] = candidate(row)
@@ -85,67 +85,72 @@ func (c cursor) page(ctx context.Context, q *sqlc.Queries, kind commercial.Histo
 	return out, err
 }
 
-func (h History) clean(ctx context.Context, kind commercial.HistoryKind) (Result, error) {
+func (h History) clean(ctx context.Context, kind commercial.HistoryKind, precise *runLogScope) (Result, error) {
 	var r Result
 	if err := h.validate(); err != nil {
 		return r, err
 	}
+	var workflows []string
+	if precise != nil {
+		workflows = precise.ids
+	}
+	var failures int
+	var first error
 	q := sqlc.New(h.Pool)
 	scan := cursor{StartAt: stamp(h.Start), BeforeAt: stamp(h.Before), CursorAt: stamp(h.Start.Add(-time.Microsecond)), CursorID: uuid.Nil.String(), Batch: h.Batch}
 	for {
-		rows, err := scan.page(ctx, q, kind)
-		if err != nil || len(rows) == 0 {
+		rows, err := scan.page(ctx, q, kind, workflows)
+		if err != nil {
 			return r, err
+		}
+		if len(rows) == 0 {
+			return r, first
 		}
 		last := rows[len(rows)-1]
 		scan.CursorAt, scan.CursorID = last.CreatedAt, last.ID
 		r.Scanned += int64(len(rows))
-		tenants := make([]string, len(rows))
-		for i, row := range rows {
-			tenants[i] = row.Tenant
-		}
-		allowed, err := h.Policy.Eligible(ctx, kind, tenants, time.Now())
-		if err != nil {
-			return r, err
-		}
-		selected := rows[:0]
-		for _, row := range rows {
-			if allowed[row.Tenant] {
-				selected = append(selected, row)
+		selected := rows
+		if precise == nil {
+			tenants := make([]string, len(rows))
+			for i, row := range rows {
+				tenants[i] = row.Tenant
+			}
+			allowed, err := h.Policy.Eligible(ctx, kind, tenants, time.Now())
+			if err != nil {
+				return r, err
+			}
+			selected = rows[:0]
+			for _, row := range rows {
+				if allowed[row.Tenant] {
+					selected = append(selected, row)
+				}
 			}
 		}
 		if len(selected) == 0 {
 			continue
 		}
-		raw, err := json.Marshal(selected)
+		n, err := h.purgePage(ctx, kind, precise, selected)
 		if err != nil {
-			return r, err
+			if precise == nil || ctx.Err() != nil {
+				return r, err
+			}
+			if first == nil {
+				first = err
+			}
+			failures++
+			if failures >= 3 {
+				return r, first
+			}
+			// The reference cursor has already advanced. Leave this failed
+			// page intact for the next sweep and back off before the next page.
+			select {
+			case <-ctx.Done():
+				return r, ctx.Err()
+			case <-time.After(time.Duration(failures) * 5 * time.Minute):
+			}
+			continue
 		}
-		var n int64
-		err = pgx.BeginFunc(ctx, h.Pool, func(tx pgx.Tx) error {
-			q := sqlc.New(tx)
-			var ids []string
-			var err error
-			if kind == commercial.WorkflowHistory {
-				ids, err = q.LockExpiredRuns(ctx, sqlc.LockExpiredRunsParams{Candidates: raw, StartAt: scan.StartAt, BeforeAt: scan.BeforeAt})
-			} else {
-				ids, err = q.LockExpiredMessages(ctx, sqlc.LockExpiredMessagesParams{Candidates: raw, StartAt: scan.StartAt, BeforeAt: scan.BeforeAt})
-			}
-			if err != nil {
-				return err
-			}
-			n = int64(len(ids))
-			if h.DryRun || n == 0 {
-				return nil
-			}
-			if kind == commercial.WorkflowHistory {
-				return purgeRuns(ctx, q, ids)
-			}
-			return purgeMessages(ctx, q, ids)
-		})
-		if err != nil {
-			return r, err
-		}
+		failures = 0
 		r.Eligible += n
 		if !h.DryRun {
 			r.Deleted += n
@@ -156,4 +161,44 @@ func (h History) clean(ctx context.Context, kind commercial.HistoryKind) (Result
 			}
 		}
 	}
+}
+
+func (h History) purgePage(ctx context.Context, kind commercial.HistoryKind, precise *runLogScope, selected []candidate) (int64, error) {
+	raw, err := json.Marshal(selected)
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	err = pgx.BeginFunc(ctx, h.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		var ids []string
+		var err error
+		if kind == commercial.WorkflowHistory {
+			var workflows []string
+			if precise != nil {
+				workflows = precise.ids
+			}
+			ids, err = q.LockExpiredRuns(ctx, sqlc.LockExpiredRunsParams{WorkflowIds: workflows, Candidates: raw, StartAt: stamp(h.Start), BeforeAt: stamp(h.Before)})
+		} else {
+			ids, err = q.LockExpiredMessages(ctx, sqlc.LockExpiredMessagesParams{Candidates: raw, StartAt: stamp(h.Start), BeforeAt: stamp(h.Before)})
+		}
+		if err != nil {
+			return err
+		}
+		n = int64(len(ids))
+		if h.DryRun || n == 0 {
+			return nil
+		}
+		if precise != nil {
+			if err = purgeRunMessages(ctx, q, ids); err != nil {
+				return err
+			}
+		}
+		if kind == commercial.WorkflowHistory {
+			return purgeRuns(ctx, q, ids)
+		}
+		return purgeMessages(ctx, q, ids)
+	})
+
+	return n, err
 }

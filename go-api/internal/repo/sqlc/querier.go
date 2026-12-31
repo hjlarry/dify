@@ -478,6 +478,7 @@ type Querier interface {
 	DeleteConversationForms(ctx context.Context, arg DeleteConversationFormsParams) ([]string, error)
 	DeleteConversationMessages(ctx context.Context, arg DeleteConversationMessagesParams) error
 	DeleteDebugValues(ctx context.Context, arg DeleteDebugValuesParams) (int64, error)
+	DeleteEmptyRunConversations(ctx context.Context, conversations []string) (int64, error)
 	DeleteExpiredFileTransfer(ctx context.Context, transferID string) error
 	DeleteExpiredOAuthSessions(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error)
 	DeleteExternalTemplate(ctx context.Context, arg DeleteExternalTemplateParams) (int64, error)
@@ -915,7 +916,11 @@ type Querier interface {
 	LockResultReceipt(ctx context.Context, arg LockResultReceiptParams) (LockResultReceiptRow, error)
 	LockRetryUpgrade(ctx context.Context, arg LockRetryUpgradeParams) (LockRetryUpgradeRow, error)
 	LockRunConversation(ctx context.Context, arg LockRunConversationParams) (string, error)
+	// Lock parent conversations before messages, matching chat turn insertion.
+	// A separate statement rechecks emptiness after the message batch is removed.
+	LockRunConversations(ctx context.Context, runs []string) ([]string, error)
 	LockRunGuestChoice(ctx context.Context, arg LockRunGuestChoiceParams) (string, error)
+	LockRunMessages(ctx context.Context, runs []string) ([]string, error)
 	LockRunningExecution(ctx context.Context, arg LockRunningExecutionParams) (LockRunningExecutionRow, error)
 	LockSandboxExecution(ctx context.Context, arg LockSandboxExecutionParams) (LockSandboxExecutionRow, error)
 	LockSandboxUsageEvent(ctx context.Context, arg LockSandboxUsageEventParams) (LockSandboxUsageEventRow, error)

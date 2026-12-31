@@ -1,6 +1,7 @@
 package retention_test
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
@@ -54,9 +55,11 @@ func TestExpiredWorkflowRuns(t *testing.T) {
 	c.billing.eligible[protected] = -1
 	c.billing.eligible[grace] = time.Now().Unix()
 	for _, tenant := range []string{paid, protected, grace} {
+		app := uuid.NewString()
+		c.exec("INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api) VALUES($1,$2,'test','workflow',true,true)", app, tenant)
 		for range 4 {
 			id := c.run("failed", h.Start)
-			c.exec("UPDATE workflow_runs SET tenant_id=$2 WHERE id=$1", id, tenant)
+			c.exec("UPDATE workflow_runs SET tenant_id=$2,app_id=$3 WHERE id=$1", id, tenant, app)
 		}
 	}
 	c.historyRows()
@@ -149,4 +152,150 @@ func TestExpiredWorkflowRunsConcurrent(t *testing.T) {
 		t.Fatal(total)
 	}
 	c.checkRuns(0)
+}
+
+func TestPreciseRunLogs(t *testing.T) {
+	ctx := t.Context()
+	c := setup(t)
+	h := c.history
+	h.Batch = 1
+	c.billing.err = errors.New("precise job must not request subscriptions")
+	target := uuid.NewString()
+	selected := c.run("succeeded", h.Start)
+	selected2 := c.run("failed", h.Start)
+	paused := c.run("paused", h.Start)
+	recent := c.run("stopped", h.Before)
+	outside := c.run("stopped", h.Start)
+	for _, run := range []string{selected, selected2, recent, paused} {
+		c.exec("UPDATE workflow_runs SET workflow_id=$1 WHERE id=$2", target, run)
+	}
+	c.historyRows()
+	c.message(h.Before, selected)
+	c.message(h.Before, selected2)
+	empty := c.conversation
+	c.conversation = uuid.NewString()
+	c.exec("INSERT INTO conversations(id,app_id,mode,name,inputs,status,from_source) VALUES($1,$2,'advanced-chat','mixed','{}','normal','api')", c.conversation, c.app)
+	c.message(h.Start, selected)
+	other := c.message(h.Start, outside)
+	c.message(h.Start, paused)
+	c.message(h.Before, recent)
+	c.exec("INSERT INTO workflow_conversation_variables(id,conversation_id,app_id,data) SELECT gen_random_uuid(),id,app_id,'{}' FROM conversations")
+	c.exec("INSERT INTO message_chains(message_id,type) SELECT id,'test' FROM messages")
+	c.exec("INSERT INTO message_feedbacks(app_id,conversation_id,message_id,rating,from_source) SELECT app_id,conversation_id,id,'like','api' FROM messages")
+	if _, err := h.CleanRunLogs(ctx, []string{target, "bad"}); err == nil {
+		t.Fatal("malformed workflow list ignored")
+	}
+	h.DryRun = true
+	r, err := h.CleanRunLogs(ctx, []string{target})
+	if err != nil || r != (retention.Result{Scanned: 2, Eligible: 2}) {
+		t.Fatal(r, err)
+	}
+	c.checkRuns(5)
+	c.count(6, "messages", "true")
+	h.DryRun = false
+	r, err = h.CleanRunLogs(ctx, []string{target})
+	if err != nil || r != (retention.Result{Scanned: 2, Eligible: 2, Deleted: 2}) {
+		t.Fatal(r, err)
+	}
+	c.checkRuns(3)
+	c.count(0, "conversations", "id=$1", empty)
+	c.count(1, "conversations", "id=$1", c.conversation)
+	c.count(0, "workflow_conversation_variables", "conversation_id=$1", empty)
+	c.count(1, "workflow_conversation_variables", "conversation_id=$1", c.conversation)
+	c.count(1, "messages", "id=$1", other)
+	for _, table := range []string{"messages", "message_feedbacks", "message_chains"} {
+		c.count(3, table, "true")
+	}
+	r, err = h.CleanRunLogs(ctx, nil)
+	if err != nil || r.Deleted != 1 {
+		t.Fatal(r, err)
+	}
+	c.checkRuns(2)
+	c.count(1, "conversations", "true")
+	c.count(2, "messages", "true")
+}
+
+func TestPreciseRunLocks(t *testing.T) {
+	c := setup(t)
+	h, ctx := c.history, t.Context()
+	id := c.run("succeeded", h.Start)
+	c.message(h.Start, id)
+	c.historyRows()
+	// A new turn holds the conversation while inserting its message.
+	tx, err := c.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `UPDATE conversations SET updated_at=now() WHERE id=$1`, c.conversation); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO messages(app_id,conversation_id,inputs,query,message,message_unit_price,answer,answer_unit_price,currency,from_source)
+ VALUES($1,$2,'{}','live','{}',0,'body',0,'USD','api')`, c.app, c.conversation); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() { _, e := h.CleanRunLogs(ctx, nil); result <- e }()
+	end := time.Now().Add(3 * time.Second)
+	for {
+		var waiting bool
+		if err = c.pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)))", tx.Conn().PgConn().PID()).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("sweep did not wait on the chat turn")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-result; err != nil {
+		t.Fatal(err)
+	}
+	c.checkRuns(0)
+	c.count(1, "conversations", "true")
+	c.count(1, "messages", "query='live'")
+}
+
+func TestPreciseRunRollback(t *testing.T) {
+	c := setup(t)
+	h := c.history
+	c.message(h.Start, c.run("failed", h.Start))
+	c.historyRows()
+	c.exec("INSERT INTO message_chains(message_id,type) SELECT id,'test' FROM messages")
+	c.exec("CREATE SEQUENCE sweep_attempt")
+	c.exec(`CREATE FUNCTION fail_expiry() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('sweep_attempt'); RAISE EXCEPTION 'busy'; END; $$`)
+	c.exec("CREATE TRIGGER cancel_expiry BEFORE DELETE ON workflow_runs FOR EACH ROW EXECUTE FUNCTION fail_expiry()")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { _, err := h.CleanRunLogs(ctx, nil); result <- err }()
+	for {
+		var attempted bool
+		if err := c.pool.QueryRow(ctx, "SELECT is_called FROM sweep_attempt").Scan(&attempted); err != nil {
+			t.Fatal(err)
+		}
+		if attempted {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	if err := <-result; err == nil {
+		t.Fatal("failed page succeeded")
+	}
+	c.checkRuns(1)
+	c.count(1, "messages", "true")
+	c.count(1, "message_chains", "true")
+	c.count(1, "conversations", "true")
+	c.exec("DROP TRIGGER cancel_expiry ON workflow_runs")
+	if r, err := h.CleanRunLogs(t.Context(), nil); err != nil || r.Deleted != 1 {
+		t.Fatal(r, err)
+	}
+	c.checkRuns(0)
+	c.count(0, "conversations", "true")
 }

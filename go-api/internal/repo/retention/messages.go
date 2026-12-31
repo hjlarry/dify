@@ -9,7 +9,7 @@ import (
 )
 
 func (h History) CleanMessages(ctx context.Context) (Result, error) {
-	return h.clean(ctx, commercial.MessageHistory)
+	return h.clean(ctx, commercial.MessageHistory, nil)
 }
 
 func purgeMessages(ctx context.Context, q *sqlc.Queries, ids []string) error {

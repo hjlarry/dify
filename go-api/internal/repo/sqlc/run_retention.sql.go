@@ -11,21 +11,42 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteEmptyRunConversations = `-- name: DeleteEmptyRunConversations :execrows
+WITH empty AS (
+ SELECT c.id,c.app_id FROM conversations c
+ WHERE c.id=ANY($1::text[]::uuid[]) AND NOT c.is_deleted
+ AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id)
+), vars AS (
+ DELETE FROM workflow_conversation_variables v USING empty e WHERE v.conversation_id=e.id AND v.app_id=e.app_id
+)
+DELETE FROM conversations WHERE id IN (SELECT id FROM empty)
+`
+
+func (q *Queries) DeleteEmptyRunConversations(ctx context.Context, conversations []string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEmptyRunConversations, conversations)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const expiredRuns = `-- name: ExpiredRuns :many
 SELECT r.id::text AS id,r.app_id::text AS app,r.tenant_id::text AS tenant,r.created_at
 FROM workflow_runs r
 WHERE r.created_at>=$1::timestamp AND r.created_at<$2::timestamp
  AND r.status IN ('succeeded','failed','partial-succeeded','stopped')
- AND (r.created_at,r.id)>($3::timestamp,$4::text::uuid)
-ORDER BY r.created_at,r.id LIMIT $5::int
+ AND (coalesce(cardinality($3::text[]),0)=0 OR r.workflow_id=ANY($3::text[]::uuid[]))
+ AND (r.created_at,r.id)>($4::timestamp,$5::text::uuid)
+ORDER BY r.created_at,r.id LIMIT $6::int
 `
 
 type ExpiredRunsParams struct {
-	StartAt  pgtype.Timestamp `json:"start_at"`
-	BeforeAt pgtype.Timestamp `json:"before_at"`
-	CursorAt pgtype.Timestamp `json:"cursor_at"`
-	CursorID string           `json:"cursor_id"`
-	Batch    int32            `json:"batch"`
+	StartAt     pgtype.Timestamp `json:"start_at"`
+	BeforeAt    pgtype.Timestamp `json:"before_at"`
+	WorkflowIds []string         `json:"workflow_ids"`
+	CursorAt    pgtype.Timestamp `json:"cursor_at"`
+	CursorID    string           `json:"cursor_id"`
+	Batch       int32            `json:"batch"`
 }
 
 type ExpiredRunsRow struct {
@@ -39,6 +60,7 @@ func (q *Queries) ExpiredRuns(ctx context.Context, arg ExpiredRunsParams) ([]Exp
 	rows, err := q.db.Query(ctx, expiredRuns,
 		arg.StartAt,
 		arg.BeforeAt,
+		arg.WorkflowIds,
 		arg.CursorAt,
 		arg.CursorID,
 		arg.Batch,
@@ -72,19 +94,87 @@ FROM jsonb_to_recordset($1::jsonb) AS c(id uuid,app uuid,tenant uuid)
 JOIN workflow_runs r ON r.id=c.id AND r.app_id=c.app AND r.tenant_id=c.tenant
 WHERE r.created_at>=$2::timestamp AND r.created_at<$3::timestamp
  AND r.status IN ('succeeded','failed','partial-succeeded','stopped')
+ AND (coalesce(cardinality($4::text[]),0)=0 OR r.workflow_id=ANY($4::text[]::uuid[]))
+ AND NOT EXISTS(SELECT 1 FROM go_app_deletions d WHERE d.app_id=r.app_id)
+ AND NOT EXISTS(SELECT 1 FROM apps a WHERE a.id=r.app_id AND a.tenant_id<>r.tenant_id)
  AND NOT EXISTS(SELECT 1 FROM go_workflow_jobs j WHERE j.run_id=r.id
    AND (j.state<>'finished' OR j.tenant_id<>r.tenant_id OR j.app_id<>r.app_id))
 ORDER BY r.id FOR UPDATE OF r SKIP LOCKED
 `
 
 type LockExpiredRunsParams struct {
-	Candidates []byte           `json:"candidates"`
-	StartAt    pgtype.Timestamp `json:"start_at"`
-	BeforeAt   pgtype.Timestamp `json:"before_at"`
+	Candidates  []byte           `json:"candidates"`
+	StartAt     pgtype.Timestamp `json:"start_at"`
+	BeforeAt    pgtype.Timestamp `json:"before_at"`
+	WorkflowIds []string         `json:"workflow_ids"`
 }
 
 func (q *Queries) LockExpiredRuns(ctx context.Context, arg LockExpiredRunsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, lockExpiredRuns, arg.Candidates, arg.StartAt, arg.BeforeAt)
+	rows, err := q.db.Query(ctx, lockExpiredRuns,
+		arg.Candidates,
+		arg.StartAt,
+		arg.BeforeAt,
+		arg.WorkflowIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRunConversations = `-- name: LockRunConversations :many
+SELECT c.id::text AS id FROM conversations c
+WHERE NOT c.is_deleted AND EXISTS(
+ SELECT 1 FROM workflow_runs r JOIN messages m ON m.workflow_run_id=r.id AND m.app_id=r.app_id
+ WHERE r.id=ANY($1::text[]::uuid[]) AND m.conversation_id=c.id AND m.app_id=c.app_id
+)
+ORDER BY c.id FOR UPDATE OF c
+`
+
+// Lock parent conversations before messages, matching chat turn insertion.
+// A separate statement rechecks emptiness after the message batch is removed.
+func (q *Queries) LockRunConversations(ctx context.Context, runs []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockRunConversations, runs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRunMessages = `-- name: LockRunMessages :many
+SELECT m.id::text AS id FROM workflow_runs r JOIN messages m ON m.workflow_run_id=r.id AND m.app_id=r.app_id
+WHERE r.id=ANY($1::text[]::uuid[])
+ AND NOT EXISTS(SELECT 1 FROM go_message_tasks t WHERE t.message_id=m.id AND t.expires_at>now())
+ AND NOT EXISTS(SELECT 1 FROM go_conversation_deletions d WHERE d.conversation_id=m.conversation_id)
+ORDER BY m.id FOR UPDATE OF m
+`
+
+func (q *Queries) LockRunMessages(ctx context.Context, runs []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockRunMessages, runs)
 	if err != nil {
 		return nil, err
 	}
