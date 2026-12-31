@@ -56,11 +56,15 @@ type archiveManifest struct {
 	Tables  map[string]archiveEntry `json:"tables"`
 }
 
+func archiveMonthPath(m archive.WorkspaceMonth) string {
+	return fmt.Sprintf("workflow-runs/v2/tenant_prefix=%s/tenant_id=%s/year=%04d/month=%02d", m.Tenant[:1], m.Tenant, m.Year, m.Month)
+}
+
 func bundlePrefix(m archive.WorkspaceMonth, b archive.Bundle) (string, error) {
 	if uuid.Validate(m.Tenant) != nil || !m.Valid() || b.Period != m.Period || !archiveShard.MatchString(b.Shard) || !archiveBundleID.MatchString(b.Bundle) {
 		return "", errArchiveScope
 	}
-	return fmt.Sprintf("workflow-runs/v2/tenant_prefix=%s/tenant_id=%s/year=%04d/month=%02d/shard=%s/bundle=%s", m.Tenant[:1], m.Tenant, m.Year, m.Month, b.Shard, b.Bundle), nil
+	return archiveMonthPath(m) + "/shard=" + b.Shard + "/bundle=" + b.Bundle, nil
 }
 
 func (a ArchiveFiles) manifest(ctx context.Context, m archive.WorkspaceMonth, b archive.Bundle) (archiveManifest, error) {

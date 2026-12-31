@@ -65,7 +65,7 @@ func (m archiveManifest) stored() (archive.Stored, error) {
 		b.Rows += e.Rows
 		b.Bytes += e.Size
 	}
-	return archive.Stored{Bundle: b, IDs: m.IDs, Window: w}, nil
+	return archive.Stored{Bundle: b, Tenant: m.Tenant, IDs: m.IDs, Window: w}, nil
 }
 
 func (m archiveManifest) window() (archive.Window, error) {
