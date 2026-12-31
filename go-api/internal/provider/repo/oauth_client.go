@@ -62,7 +62,7 @@ func (s *Store) SaveOAuthClient(ctx context.Context, sc domain.Scope, key domain
 			return domain.ErrToolClientChanged
 		}
 		if !key.Trigger && previous.ID != "" && (previous.Sealed != sealed || previous.Enabled && !enabled) {
-			return disconnectClient(ctx, q, sc.Tenant, key.String(), previous.ID)
+			return disconnectClient(ctx, q, sqlc.DisconnectOAuthClientParams{Tenant: sc.Tenant, Provider: key.String(), ClientID: previous.ID})
 		}
 		return nil
 	})
@@ -87,13 +87,12 @@ func (s *Store) DeleteOAuthClient(ctx context.Context, sc domain.Scope, key doma
 		if err != nil || key.Trigger {
 			return err
 		}
-		return disconnectClient(ctx, q, sc.Tenant, key.String(), id)
+		return disconnectClient(ctx, q, sqlc.DisconnectOAuthClientParams{Tenant: sc.Tenant, Provider: key.String(), ClientID: id})
 	})
 }
 
-func disconnectClient(ctx context.Context, q *sqlc.Queries, tenant, provider, id string) error {
-	args := sqlc.DisconnectWorkspaceClientParams{Tenant: tenant, Provider: provider, ClientID: id}
-	n, err := q.DisconnectWorkspaceClient(ctx, args)
+func disconnectClient(ctx context.Context, q *sqlc.Queries, args sqlc.DisconnectOAuthClientParams) error {
+	n, err := q.DisconnectOAuthClient(ctx, args)
 	if err != nil || n == 0 {
 		return err
 	}

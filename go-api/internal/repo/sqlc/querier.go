@@ -278,6 +278,7 @@ type Querier interface {
 	ChangePassword(ctx context.Context, arg ChangePasswordParams) (int64, error)
 	ChangeProviderBinding(ctx context.Context, arg ChangeProviderBindingParams) (int64, error)
 	ChangeProviderPreference(ctx context.Context, arg ChangeProviderPreferenceParams) (int64, error)
+	ChangeSystemToolClient(ctx context.Context, arg ChangeSystemToolClientParams) error
 	ChangeToolClient(ctx context.Context, arg ChangeToolClientParams) (int64, error)
 	ChangeTriggerClient(ctx context.Context, arg ChangeTriggerClientParams) (int64, error)
 	ChangeTriggerSubscription(ctx context.Context, arg ChangeTriggerSubscriptionParams) (int64, error)
@@ -533,7 +534,7 @@ type Querier interface {
 	DirectModelConfig(ctx context.Context, arg DirectModelConfigParams) (DirectModelConfigRow, error)
 	DisableInactiveDocuments(ctx context.Context, arg DisableInactiveDocumentsParams) (int64, error)
 	DiscardNewUpload(ctx context.Context, arg DiscardNewUploadParams) (int64, error)
-	DisconnectWorkspaceClient(ctx context.Context, arg DisconnectWorkspaceClientParams) (int64, error)
+	DisconnectOAuthClient(ctx context.Context, arg DisconnectOAuthClientParams) (int64, error)
 	DispatchAgentCall(ctx context.Context, arg DispatchAgentCallParams) (AgentCall, error)
 	DocumentCleanupScope(ctx context.Context, arg DocumentCleanupScopeParams) ([]DocumentCleanupScopeRow, error)
 	DocumentDataset(ctx context.Context, arg DocumentDatasetParams) (string, error)
@@ -762,6 +763,9 @@ type Querier interface {
 	InsertResourceToken(ctx context.Context, arg InsertResourceTokenParams) error
 	InsertSkill(ctx context.Context, arg InsertSkillParams) error
 	InsertSkillFiles(ctx context.Context, arg InsertSkillFilesParams) error
+	InsertSystemDatasourceClient(ctx context.Context, arg InsertSystemDatasourceClientParams) (string, error)
+	InsertSystemToolClient(ctx context.Context, arg InsertSystemToolClientParams) (string, error)
+	InsertSystemTriggerClient(ctx context.Context, arg InsertSystemTriggerClientParams) (string, error)
 	InsertTag(ctx context.Context, arg InsertTagParams) (string, error)
 	InsertTraceBatch(ctx context.Context, arg InsertTraceBatchParams) (int64, error)
 	InsertTraceConfig(ctx context.Context, arg InsertTraceConfigParams) (int64, error)
@@ -1289,6 +1293,8 @@ type Querier interface {
 	RemoveSkillVersion(ctx context.Context, arg RemoveSkillVersionParams) (int64, error)
 	RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error
 	RemoveSpaceTags(ctx context.Context, arg RemoveSpaceTagsParams) error
+	RemoveSystemDatasourceClient(ctx context.Context, arg RemoveSystemDatasourceClientParams) error
+	RemoveSystemTriggerClient(ctx context.Context, arg RemoveSystemTriggerClientParams) error
 	RemoveToolClient(ctx context.Context, arg RemoveToolClientParams) (string, error)
 	RemoveTriggerBindings(ctx context.Context, arg RemoveTriggerBindingsParams) error
 	RemoveTriggerClient(ctx context.Context, arg RemoveTriggerClientParams) (string, error)

@@ -175,6 +175,12 @@ Local Compose leaves `MARKETPLACE_ENABLED=false`. To provision new workspaces fr
 
 The Worker pins resolved versions, follows the Daemon task ID and polls every five seconds with up to 60 retries. If a response is lost before the task ID is stored, the Worker looks for an outstanding Marketplace task with the exact pinned set. The Daemon accepts requests separately from PostgreSQL, so duplicate requests after a crash remain possible. Successful jobs leave the queue. Inspect `go_plugin_defaults.failed_at` and `failure` for terminal failures. As in 1.21.1, valid model preferences can be applied even if one of the plugins fails.
 
+### Configure system OAuth clients
+
+On the operator terminal run `docker compose exec worker /app/worker setup-system-tool-oauth-client --provider org/plugin/provider`. Use `setup-system-trigger-oauth-client` or `setup-datasource-oauth-client` for the other registries. Supply a single JSON object at the hidden prompt. The compatible `--client-params` flag can expose the value through shell history and process listings. The command does not log the input or the installation key.
+
+Tools and triggers use the API's `SECRET_KEY`. The legacy datasource table stores system credentials as plain JSONB, so restrict access to the database and backups. Trigger and datasource replacements get a new row ID. A changed tool client keeps its ID and marks matching platform grants across all workspaces for reconnection, clearing their live app and session choices in the same transaction. Existing workspace clients are independent.
+
 ### Automatic plugin upgrades
 
 Use `docker compose exec worker /app/worker backfill-plugin-auto-upgrade --dry-run` before migrating legacy upgrade strategies. Remove `--dry-run` to apply to workspaces with one to five categories. `--limit` caps the number of candidates in UUID order. `--batch-size` controls progress reporting only. Repeated `--tenant-id` flags select specific workspaces once each and override both the automatic filter and the limit. Use explicit IDs only on legacy policies. Applying them to already split strategies can replace separate category lists with entries from the tool policy.

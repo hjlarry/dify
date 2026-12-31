@@ -62,3 +62,10 @@ WITH ranked AS (
 )
 SELECT id::text AS id, name, auth_type, preferred FROM ranked
 WHERE user_id IS NULL OR visibility='all_team_members';
+
+-- name: RemoveSystemDatasourceClient :exec
+DELETE FROM datasource_oauth_params WHERE plugin_id=sqlc.arg(plugin_id) AND provider=sqlc.arg(provider);
+
+-- name: InsertSystemDatasourceClient :one
+INSERT INTO datasource_oauth_params(plugin_id,provider,system_credentials)
+VALUES(sqlc.arg(plugin_id),sqlc.arg(provider),sqlc.arg(params)) RETURNING id::text;

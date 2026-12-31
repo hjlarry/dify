@@ -46,21 +46,43 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND plugin_id=sqlc.arg(plugin_id) A
 DELETE FROM trigger_oauth_tenant_clients WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND plugin_id=sqlc.arg(plugin_id) AND provider=sqlc.arg(provider)
 RETURNING id::text AS client_id;
 
--- name: DisconnectWorkspaceClient :execrows
+-- name: DisconnectOAuthClient :execrows
 UPDATE end_user_connections AS c
 SET status='reconnect_required', encrypted_credentials='', expires_at=NULL, revision=c.revision+1, updated_at=now()
-WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.provider=sqlc.arg(provider)
- AND c.credential_type='oauth2' AND c.oauth_client_source='workspace'
- AND c.oauth_client_configuration_id=sqlc.arg(client_id)::text::uuid;
+WHERE c.provider=sqlc.arg(provider)
+ AND c.credential_type='oauth2' AND c.oauth_client_configuration_id=sqlc.arg(client_id)::text::uuid
+ AND ((sqlc.arg(platform)::boolean AND c.oauth_client_source='platform')
+   OR (NOT sqlc.arg(platform)::boolean AND c.oauth_client_source='workspace'
+       AND c.tenant_id=nullif(sqlc.arg(tenant)::text,'')::uuid));
 
 -- name: ClearAppClientChoices :exec
 DELETE FROM app_connections AS choice USING end_user_connections AS c
-WHERE choice.connection_id=c.id AND choice.tenant_id=c.tenant_id AND c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.provider=sqlc.arg(provider)
- AND c.credential_type='oauth2' AND c.oauth_client_source='workspace'
- AND c.oauth_client_configuration_id=sqlc.arg(client_id)::text::uuid;
+WHERE choice.connection_id=c.id AND choice.tenant_id=c.tenant_id AND c.provider=sqlc.arg(provider)
+ AND c.credential_type='oauth2' AND c.oauth_client_configuration_id=sqlc.arg(client_id)::text::uuid
+ AND ((sqlc.arg(platform)::boolean AND c.oauth_client_source='platform')
+   OR (NOT sqlc.arg(platform)::boolean AND c.oauth_client_source='workspace'
+       AND c.tenant_id=nullif(sqlc.arg(tenant)::text,'')::uuid));
 
 -- name: ClearSessionClientChoices :exec
 DELETE FROM session_connections AS choice USING end_user_connections AS c
-WHERE choice.connection_id=c.id AND choice.tenant_id=c.tenant_id AND c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.provider=sqlc.arg(provider)
- AND c.credential_type='oauth2' AND c.oauth_client_source='workspace'
- AND c.oauth_client_configuration_id=sqlc.arg(client_id)::text::uuid;
+WHERE choice.connection_id=c.id AND choice.tenant_id=c.tenant_id AND c.provider=sqlc.arg(provider)
+ AND c.credential_type='oauth2' AND c.oauth_client_configuration_id=sqlc.arg(client_id)::text::uuid
+ AND ((sqlc.arg(platform)::boolean AND c.oauth_client_source='platform')
+   OR (NOT sqlc.arg(platform)::boolean AND c.oauth_client_source='workspace'
+       AND c.tenant_id=nullif(sqlc.arg(tenant)::text,'')::uuid));
+
+-- name: InsertSystemToolClient :one
+INSERT INTO tool_oauth_system_clients(plugin_id,provider,encrypted_oauth_params)
+VALUES(sqlc.arg(plugin_id),sqlc.arg(provider),sqlc.arg(sealed))
+ON CONFLICT(plugin_id,provider) DO NOTHING RETURNING id::text;
+
+-- name: ChangeSystemToolClient :exec
+UPDATE tool_oauth_system_clients SET encrypted_oauth_params=sqlc.arg(sealed)
+WHERE id=sqlc.arg(id)::text::uuid;
+
+-- name: RemoveSystemTriggerClient :exec
+DELETE FROM trigger_oauth_system_clients WHERE plugin_id=sqlc.arg(plugin_id) AND provider=sqlc.arg(provider);
+
+-- name: InsertSystemTriggerClient :one
+INSERT INTO trigger_oauth_system_clients(plugin_id,provider,encrypted_oauth_params)
+VALUES(sqlc.arg(plugin_id),sqlc.arg(provider),sqlc.arg(sealed)) RETURNING id::text;

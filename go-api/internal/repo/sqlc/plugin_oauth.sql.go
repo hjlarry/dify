@@ -9,6 +9,21 @@ import (
 	"context"
 )
 
+const changeSystemToolClient = `-- name: ChangeSystemToolClient :exec
+UPDATE tool_oauth_system_clients SET encrypted_oauth_params=$1
+WHERE id=$2::text::uuid
+`
+
+type ChangeSystemToolClientParams struct {
+	Sealed string `json:"sealed"`
+	ID     string `json:"id"`
+}
+
+func (q *Queries) ChangeSystemToolClient(ctx context.Context, arg ChangeSystemToolClientParams) error {
+	_, err := q.db.Exec(ctx, changeSystemToolClient, arg.Sealed, arg.ID)
+	return err
+}
+
 const changeToolClient = `-- name: ChangeToolClient :execrows
 UPDATE tool_oauth_tenant_clients SET enabled=$1,encrypted_oauth_params=$2
 WHERE tenant_id=$3::text::uuid AND plugin_id=$4 AND provider=$5
@@ -79,60 +94,121 @@ func (q *Queries) ChangeTriggerClient(ctx context.Context, arg ChangeTriggerClie
 
 const clearAppClientChoices = `-- name: ClearAppClientChoices :exec
 DELETE FROM app_connections AS choice USING end_user_connections AS c
-WHERE choice.connection_id=c.id AND choice.tenant_id=c.tenant_id AND c.tenant_id=$1::text::uuid AND c.provider=$2
- AND c.credential_type='oauth2' AND c.oauth_client_source='workspace'
- AND c.oauth_client_configuration_id=$3::text::uuid
+WHERE choice.connection_id=c.id AND choice.tenant_id=c.tenant_id AND c.provider=$1
+ AND c.credential_type='oauth2' AND c.oauth_client_configuration_id=$2::text::uuid
+ AND (($3::boolean AND c.oauth_client_source='platform')
+   OR (NOT $3::boolean AND c.oauth_client_source='workspace'
+       AND c.tenant_id=nullif($4::text,'')::uuid))
 `
 
 type ClearAppClientChoicesParams struct {
-	Tenant   string `json:"tenant"`
 	Provider string `json:"provider"`
 	ClientID string `json:"client_id"`
+	Platform bool   `json:"platform"`
+	Tenant   string `json:"tenant"`
 }
 
 func (q *Queries) ClearAppClientChoices(ctx context.Context, arg ClearAppClientChoicesParams) error {
-	_, err := q.db.Exec(ctx, clearAppClientChoices, arg.Tenant, arg.Provider, arg.ClientID)
+	_, err := q.db.Exec(ctx, clearAppClientChoices,
+		arg.Provider,
+		arg.ClientID,
+		arg.Platform,
+		arg.Tenant,
+	)
 	return err
 }
 
 const clearSessionClientChoices = `-- name: ClearSessionClientChoices :exec
 DELETE FROM session_connections AS choice USING end_user_connections AS c
-WHERE choice.connection_id=c.id AND choice.tenant_id=c.tenant_id AND c.tenant_id=$1::text::uuid AND c.provider=$2
- AND c.credential_type='oauth2' AND c.oauth_client_source='workspace'
- AND c.oauth_client_configuration_id=$3::text::uuid
+WHERE choice.connection_id=c.id AND choice.tenant_id=c.tenant_id AND c.provider=$1
+ AND c.credential_type='oauth2' AND c.oauth_client_configuration_id=$2::text::uuid
+ AND (($3::boolean AND c.oauth_client_source='platform')
+   OR (NOT $3::boolean AND c.oauth_client_source='workspace'
+       AND c.tenant_id=nullif($4::text,'')::uuid))
 `
 
 type ClearSessionClientChoicesParams struct {
-	Tenant   string `json:"tenant"`
 	Provider string `json:"provider"`
 	ClientID string `json:"client_id"`
+	Platform bool   `json:"platform"`
+	Tenant   string `json:"tenant"`
 }
 
 func (q *Queries) ClearSessionClientChoices(ctx context.Context, arg ClearSessionClientChoicesParams) error {
-	_, err := q.db.Exec(ctx, clearSessionClientChoices, arg.Tenant, arg.Provider, arg.ClientID)
+	_, err := q.db.Exec(ctx, clearSessionClientChoices,
+		arg.Provider,
+		arg.ClientID,
+		arg.Platform,
+		arg.Tenant,
+	)
 	return err
 }
 
-const disconnectWorkspaceClient = `-- name: DisconnectWorkspaceClient :execrows
+const disconnectOAuthClient = `-- name: DisconnectOAuthClient :execrows
 UPDATE end_user_connections AS c
 SET status='reconnect_required', encrypted_credentials='', expires_at=NULL, revision=c.revision+1, updated_at=now()
-WHERE c.tenant_id=$1::text::uuid AND c.provider=$2
- AND c.credential_type='oauth2' AND c.oauth_client_source='workspace'
- AND c.oauth_client_configuration_id=$3::text::uuid
+WHERE c.provider=$1
+ AND c.credential_type='oauth2' AND c.oauth_client_configuration_id=$2::text::uuid
+ AND (($3::boolean AND c.oauth_client_source='platform')
+   OR (NOT $3::boolean AND c.oauth_client_source='workspace'
+       AND c.tenant_id=nullif($4::text,'')::uuid))
 `
 
-type DisconnectWorkspaceClientParams struct {
-	Tenant   string `json:"tenant"`
+type DisconnectOAuthClientParams struct {
 	Provider string `json:"provider"`
 	ClientID string `json:"client_id"`
+	Platform bool   `json:"platform"`
+	Tenant   string `json:"tenant"`
 }
 
-func (q *Queries) DisconnectWorkspaceClient(ctx context.Context, arg DisconnectWorkspaceClientParams) (int64, error) {
-	result, err := q.db.Exec(ctx, disconnectWorkspaceClient, arg.Tenant, arg.Provider, arg.ClientID)
+func (q *Queries) DisconnectOAuthClient(ctx context.Context, arg DisconnectOAuthClientParams) (int64, error) {
+	result, err := q.db.Exec(ctx, disconnectOAuthClient,
+		arg.Provider,
+		arg.ClientID,
+		arg.Platform,
+		arg.Tenant,
+	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const insertSystemToolClient = `-- name: InsertSystemToolClient :one
+INSERT INTO tool_oauth_system_clients(plugin_id,provider,encrypted_oauth_params)
+VALUES($1,$2,$3)
+ON CONFLICT(plugin_id,provider) DO NOTHING RETURNING id::text
+`
+
+type InsertSystemToolClientParams struct {
+	PluginID string `json:"plugin_id"`
+	Provider string `json:"provider"`
+	Sealed   string `json:"sealed"`
+}
+
+func (q *Queries) InsertSystemToolClient(ctx context.Context, arg InsertSystemToolClientParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSystemToolClient, arg.PluginID, arg.Provider, arg.Sealed)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertSystemTriggerClient = `-- name: InsertSystemTriggerClient :one
+INSERT INTO trigger_oauth_system_clients(plugin_id,provider,encrypted_oauth_params)
+VALUES($1,$2,$3) RETURNING id::text
+`
+
+type InsertSystemTriggerClientParams struct {
+	PluginID string `json:"plugin_id"`
+	Provider string `json:"provider"`
+	Sealed   string `json:"sealed"`
+}
+
+func (q *Queries) InsertSystemTriggerClient(ctx context.Context, arg InsertSystemTriggerClientParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSystemTriggerClient, arg.PluginID, arg.Provider, arg.Sealed)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const readToolClient = `-- name: ReadToolClient :one
@@ -209,6 +285,20 @@ func (q *Queries) ReadTriggerClient(ctx context.Context, arg ReadTriggerClientPa
 		&i.SystemID,
 	)
 	return i, err
+}
+
+const removeSystemTriggerClient = `-- name: RemoveSystemTriggerClient :exec
+DELETE FROM trigger_oauth_system_clients WHERE plugin_id=$1 AND provider=$2
+`
+
+type RemoveSystemTriggerClientParams struct {
+	PluginID string `json:"plugin_id"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) RemoveSystemTriggerClient(ctx context.Context, arg RemoveSystemTriggerClientParams) error {
+	_, err := q.db.Exec(ctx, removeSystemTriggerClient, arg.PluginID, arg.Provider)
+	return err
 }
 
 const removeToolClient = `-- name: RemoveToolClient :one

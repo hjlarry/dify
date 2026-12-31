@@ -36,11 +36,12 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	"convert-to-agent-apps":               runAppMaintenance,
 	"finalize-builder-origin-backfill":    runBuilderOrigin,
 	"backfill-plugin-auto-upgrade":        runPluginUpgradeBackfill,
-	"create-tenant":                       runCreateTenant,
-	freeLogCommand:                        runFreeLogs,
-	orphanDraftCommand:                    runDraftCleanup,
-	logExportCommand:                      runLogExport,
-	archiveDeleteCommand:                  runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
+	setupToolClient:                       runSystemOAuth, setupTriggerClient: runSystemOAuth, setupSourceClient: runSystemOAuth,
+	"create-tenant":      runCreateTenant,
+	freeLogCommand:       runFreeLogs,
+	orphanDraftCommand:   runDraftCleanup,
+	logExportCommand:     runLogExport,
+	archiveDeleteCommand: runArchiveMaintenance, archiveRestoreCommand: runArchiveMaintenance,
 }
 
 type cleanupOptions struct {

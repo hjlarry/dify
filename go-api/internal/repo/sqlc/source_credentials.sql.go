@@ -128,6 +128,24 @@ func (q *Queries) ExistingSourceNames(ctx context.Context, arg ExistingSourceNam
 	return items, nil
 }
 
+const insertSystemDatasourceClient = `-- name: InsertSystemDatasourceClient :one
+INSERT INTO datasource_oauth_params(plugin_id,provider,system_credentials)
+VALUES($1,$2,$3) RETURNING id::text
+`
+
+type InsertSystemDatasourceClientParams struct {
+	PluginID string `json:"plugin_id"`
+	Provider string `json:"provider"`
+	Params   []byte `json:"params"`
+}
+
+func (q *Queries) InsertSystemDatasourceClient(ctx context.Context, arg InsertSystemDatasourceClientParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSystemDatasourceClient, arg.PluginID, arg.Provider, arg.Params)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockSourceCredential = `-- name: LockSourceCredential :one
 SELECT c.id::text FROM datasource_providers c WHERE c.tenant_id=$1::text::uuid
 AND c.plugin_id=$2 AND c.provider=$3 AND c.id=$4::text::uuid FOR UPDATE
@@ -165,6 +183,20 @@ type RemoveSourceClientParams struct {
 
 func (q *Queries) RemoveSourceClient(ctx context.Context, arg RemoveSourceClientParams) error {
 	_, err := q.db.Exec(ctx, removeSourceClient, arg.Tenant, arg.Plugin, arg.Provider)
+	return err
+}
+
+const removeSystemDatasourceClient = `-- name: RemoveSystemDatasourceClient :exec
+DELETE FROM datasource_oauth_params WHERE plugin_id=$1 AND provider=$2
+`
+
+type RemoveSystemDatasourceClientParams struct {
+	PluginID string `json:"plugin_id"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) RemoveSystemDatasourceClient(ctx context.Context, arg RemoveSystemDatasourceClientParams) error {
+	_, err := q.db.Exec(ctx, removeSystemDatasourceClient, arg.PluginID, arg.Provider)
 	return err
 }
 

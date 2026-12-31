@@ -3,6 +3,7 @@ package repo
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -14,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
@@ -201,4 +203,30 @@ func (s *Store) WorkspaceSourceMetadata(ctx context.Context, tenant string, p do
 		out[i] = domain.SourceCredential{ID: r.ID, Name: r.Name, AuthType: r.AuthType, Default: r.Preferred}
 	}
 	return out, nil
+}
+
+// ReplaceSystemSourceClient preserves the release's JSONB system credentials.
+// The install-wide row is separate from every workspace's encrypted override.
+func (s *Store) ReplaceSystemSourceClient(ctx context.Context, p domain.SourceProvider, params map[string]any) (string, error) {
+	if p.Plugin == "" || p.Name == "" || params == nil {
+		return "", domain.Invalid("Invalid datasource client.")
+	}
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return "", err
+	}
+	var id string
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if err := q.RemoveSystemDatasourceClient(ctx, sqlc.RemoveSystemDatasourceClientParams{PluginID: p.Plugin, Provider: p.Name}); err != nil {
+			return err
+		}
+		var err error
+		id, err = q.InsertSystemDatasourceClient(ctx, sqlc.InsertSystemDatasourceClientParams{PluginID: p.Plugin, Provider: p.Name, Params: raw})
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
 }
