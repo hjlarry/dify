@@ -577,3 +577,55 @@ func TestSpaceUploadRenewal(t *testing.T) {
 		t.Fatal(version, count, err)
 	}
 }
+
+func TestSpaceIssuanceRollback(t *testing.T) {
+	ctx := t.Context()
+	s, a, _ := spaceAdmin(t)
+	issuer := usecase.SpaceIssuer{Store: s, Key: grantSigner(t), Issuer: "dify-control-plane", Audience: "knowledge-fs", TTL: 30}
+	r := domain.SpaceAccess{Product: true, SpacePrincipal: domain.SpacePrincipal{Caller: domain.Caller{Tenant: a.Tenant, User: a.Account, Role: "account"}, Channel: "interactive"}, Control: a.Control, Operation: "uploadSmallFile", Resource: "session", Permissions: a.Permissions}
+	if _, err := s.IssueSpace(ctx, r, nil); !errors.Is(err, domain.ErrSpaceDisabled) {
+		t.Fatal(err)
+	}
+	if _, err := s.IssueSpace(ctx, r, func(domain.SpaceRevision) (domain.SpaceIssuance, error) {
+		return domain.SpaceIssuance{Grant: domain.SpaceGrant{Space: "foreign", Token: "discard"}}, nil
+	}); !errors.Is(err, domain.ErrSpaceDenied) {
+		t.Fatal(err)
+	}
+	assertRows := func(version, count int) {
+		t.Helper()
+		var v, n int
+		err := s.Pool.QueryRow(ctx, `SELECT coalesce(sum(row_version),0),(SELECT count(*) FROM knowledge_fs_capability_issuance_audits)
+   FROM knowledge_fs_capability_issuance_reservations`).Scan(&v, &n)
+		if err != nil || v != version || n != count {
+			t.Fatal(err, v, n)
+		}
+	}
+	fail := func(table string) {
+		t.Helper()
+		pgtest.Exec(t, s.Pool, "ALTER TABLE "+table+" ADD CONSTRAINT deny_issue CHECK (false) NOT VALID")
+		grant, err := issuer.Issue(ctx, r)
+		pgtest.Exec(t, s.Pool, "ALTER TABLE "+table+" DROP CONSTRAINT deny_issue")
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Code != "23514" || grant.Token != "" {
+			t.Fatalf("expected rejected write to %s: %v", table, err)
+		}
+	}
+	for _, table := range []string{"knowledge_fs_capability_issuance_reservations", "knowledge_fs_capability_issuance_audits"} {
+		fail(table)
+		assertRows(0, 0)
+	}
+	first, err := issuer.Issue(ctx, r)
+	if err != nil || first.Token == "" {
+		t.Fatal(err)
+	}
+	assertRows(1, 1)
+	r.RenewTrace = first.Trace
+	for _, table := range []string{"knowledge_fs_capability_issuance_reservations", "knowledge_fs_capability_issuance_audits"} {
+		fail(table)
+		assertRows(1, 1)
+	}
+	if grant, err := issuer.Issue(ctx, r); err != nil || grant.Trace != first.Trace {
+		t.Fatal(err)
+	}
+	assertRows(2, 2)
+}

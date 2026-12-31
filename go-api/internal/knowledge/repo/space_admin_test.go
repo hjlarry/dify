@@ -257,3 +257,42 @@ func TestSpaceUpdateRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSpaceAdministrationScope(t *testing.T) {
+	s, a, _ := spaceAdmin(t)
+	ctx := t.Context()
+	for _, field := range []string{"tenant", "account", "control", "invalid"} {
+		other := a
+		switch field {
+		case "tenant":
+			other.Tenant = uuid.NewString()
+		case "account":
+			other.Account = uuid.NewString()
+		case "control":
+			other.Control = uuid.NewString()
+		case "invalid":
+			other.Control = "missing"
+		}
+		if _, err := s.SpacePolicy(ctx, other, nil); err == nil {
+			t.Error("unscoped read", field)
+		}
+		if _, err := s.SpacePolicy(ctx, other, &domain.SpaceExternalChange{}); err == nil {
+			t.Error("unscoped write", field)
+		}
+	}
+	if n, err := s.LinkedAppCount(ctx, a, uuid.NewString()); n != 0 || !errors.Is(err, domain.ErrProductSpace) {
+		t.Fatal(n, err)
+	}
+	for _, change := range []domain.SpaceAppBindingChange{
+		{App: "invalid", Channel: "agent"}, {App: uuid.NewString(), Channel: "other"},
+		{App: uuid.NewString(), Channel: "workflow"}, {App: uuid.NewString(), Channel: "agent", Revoke: true},
+	} {
+		if _, err := s.SpaceAppBindings(ctx, a, &change); !errors.Is(err, domain.ErrProductRequest) {
+			t.Fatal(change, err)
+		}
+	}
+	pgtest.Exec(t, s.Pool, `UPDATE knowledge_fs_workspace_cutover_ledgers SET product_routes_enabled=false WHERE tenant_id=$1`, a.Tenant)
+	if _, err := s.SpaceMembers(ctx, a, nil); !errors.Is(err, domain.ErrProductOperation) {
+		t.Fatal(err)
+	}
+}
