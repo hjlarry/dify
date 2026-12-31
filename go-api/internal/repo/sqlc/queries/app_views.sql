@@ -8,7 +8,8 @@ WITH page AS (
       AND (sqlc.arg(app)::text='' OR a.id=nullif(sqlc.arg(app)::text,'')::uuid)
       AND (a.mode=sqlc.arg(mode)::text OR (sqlc.arg(mode)::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')))
       AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.status='active'
-          AND ((sqlc.arg(agent_id)::text='' AND g.scope='roster' AND g.app_id=a.id)
+          AND ((sqlc.arg(agent_id)::text='' AND g.scope='roster' AND g.app_id=a.id
+               AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id))
             OR (g.id=nullif(sqlc.arg(agent_id)::text,'')::uuid AND coalesce(g.backing_app_id,g.app_id)=a.id))))
       AND (sqlc.arg(unrestricted)::boolean OR a.maintainer=nullif(sqlc.arg(account)::text,'')::uuid OR a.id::text=ANY(sqlc.arg(permitted)::text[]))
       AND (NOT sqlc.arg(only_mine)::boolean OR a.created_by=nullif(sqlc.arg(account)::text,'')::uuid)
@@ -30,7 +31,10 @@ WITH page AS (
 SELECT p.total::bigint AS total,p.id::text AS id,p.name,p.description,p.mode,p.icon_type,p.icon,p.icon_background,p.is_starred::boolean AS is_starred,
        p.enable_api,p.enable_site,p.max_active_requests,p.use_icon_as_answer_icon,p.tracing,
        p.created_by,p.created_at,p.updated_by,p.updated_at,p.maintainer,u.name AS author,
-       (SELECT g.id FROM agents g WHERE g.tenant_id=p.tenant_id AND coalesce(g.backing_app_id,g.app_id)=p.id AND g.status='active' AND (sqlc.arg(agent_id)::text='' OR g.id=nullif(sqlc.arg(agent_id)::text,'')::uuid) LIMIT 1) AS bound_agent_id,
+       (SELECT g.id FROM agents g WHERE g.tenant_id=p.tenant_id AND g.status='active'
+         AND ((sqlc.arg(agent_id)::text='' AND g.scope='roster' AND g.app_id=p.id)
+           OR (g.id=nullif(sqlc.arg(agent_id)::text,'')::uuid AND coalesce(g.backing_app_id,g.app_id)=p.id))
+         ORDER BY g.id LIMIT 1) AS bound_agent_id,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id',t.id,'name',t.name,'type',t.type) ORDER BY t.created_at,t.id),'[]') FROM tags t
          JOIN tag_bindings b ON t.id=b.tag_id AND t.tenant_id=b.tenant_id
          WHERE b.tenant_id=p.tenant_id AND ((sqlc.arg(agent_id)::text='' AND b.target_id=p.id AND t.type='app')

@@ -59,7 +59,7 @@ SELECT a.mode,a.name,a.max_active_requests,coalesce(a.maintainer::text,'')::text
 FROM apps a
 WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid
  AND a.status='normal' AND a.mode IN ('workflow','advanced-chat','chat','agent-chat')
- AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 `
 
 type PluginAppParams struct {

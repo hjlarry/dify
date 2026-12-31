@@ -87,7 +87,7 @@ LEFT JOIN app_model_configs m ON m.app_id=a.id AND m.id=a.app_model_config_id
 WHERE s.id=$1::text::uuid AND s.tenant_id=$2::text::uuid AND s.app_id=$3::text::uuid
  AND s.server_code=$4::text AND s.status='active' AND a.status='normal'
  AND a.mode IN ('workflow','advanced-chat','chat','agent-chat')
- AND NOT EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 `
 
 type MCPPublicationParams struct {
@@ -134,7 +134,7 @@ SELECT s.id::text AS server,s.app_id::text AS app,s.tenant_id::text AS tenant
 FROM app_mcp_servers s JOIN apps a ON a.tenant_id=s.tenant_id AND a.id=s.app_id
 WHERE s.server_code=$1::text AND s.status='active' AND a.status='normal'
  AND a.mode IN ('workflow','advanced-chat','chat','agent-chat')
- AND NOT EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 `
 
 type ResolveMCPCodeRow struct {

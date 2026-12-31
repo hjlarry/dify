@@ -22,9 +22,7 @@ SELECT a.tenant_id::text AS tenant,coalesce(g.id,a.id)::text AS target,
 FROM apps a LEFT JOIN agents g ON a.mode='agent' AND g.app_id=a.id AND g.tenant_id=a.tenant_id
  AND g.scope='roster' AND g.status='active' AND g.source IN ('agent_app','imported')
 WHERE NOT sqlc.arg(agent)::boolean AND a.id=sqlc.arg(target)::text::uuid AND a.status='normal'
- AND (a.mode IN ('workflow','chat','agent-chat','advanced-chat') OR (a.mode='agent' AND g.id IS NOT NULL AND NOT EXISTS (
-  SELECT FROM agents hidden WHERE hidden.tenant_id=a.tenant_id AND hidden.backing_app_id=a.id
-   AND (hidden.scope='workflow_only' OR (hidden.scope='roster' AND hidden.app_id IS DISTINCT FROM a.id)))))
+ AND (a.mode IN ('workflow','chat','agent-chat','advanced-chat') OR (a.mode='agent' AND g.id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)))
 UNION ALL
 SELECT g.tenant_id::text,g.id::text,'agent'::text FROM agents g
  WHERE sqlc.arg(agent)::boolean AND g.id=sqlc.arg(target)::text::uuid AND g.status='active';

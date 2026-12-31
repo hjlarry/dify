@@ -3,7 +3,7 @@ SELECT a.id::text AS app_id, a.mode, a.status, a.icon_type, coalesce(a.workflow_
        coalesce(a.app_model_config_id::text,'')::text AS config_id, coalesce(a.created_by::text,'')::text AS creator, a.name
 FROM apps a
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
-AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 FOR UPDATE;
 
 -- name: AppIconOwned :one
@@ -124,4 +124,4 @@ RETURNING k.token;
 -- name: ConsoleAppMode :one
 SELECT a.mode FROM apps a WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
  AND a.status='normal'
- AND NOT EXISTS(SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only');
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id);

@@ -23,7 +23,7 @@ FROM apps a LEFT JOIN tenants t ON t.id=a.tenant_id
 LEFT JOIN agents g ON a.mode='agent' AND g.tenant_id=a.tenant_id AND g.app_id=a.id
   AND g.scope='roster' AND g.source IN ('agent_app','imported')
 WHERE a.id=$1::text::uuid AND a.status='normal'
-AND NOT EXISTS(SELECT 1 FROM agents h WHERE h.tenant_id=a.tenant_id AND h.backing_app_id=a.id AND h.scope='workflow_only')
+AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 AND a.mode IN ('workflow','advanced-chat','agent-chat','chat','agent')
 ORDER BY (g.status='active') DESC,g.id LIMIT 1
 `

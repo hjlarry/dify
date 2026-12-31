@@ -203,3 +203,36 @@ func TestAgentRosterCopy(t *testing.T) {
 	pgtest.Exec(t, f.db, `UPDATE tenant_account_joins SET role='normal' WHERE account_id=$1`, f.account)
 	f.call("POST", path+"/copy", "{}", 403)
 }
+
+func TestAgentBackingAccess(t *testing.T) {
+	f := setup(t)
+	created := f.call("POST", "/agent", `{"name":"Public"}`, 201)
+	public, agent, private := created["app_id"].(string), created["id"].(string), uuid.NewString()
+	pgtest.Exec(t, f.db, `INSERT INTO apps(id,tenant_id,name,mode,enable_api,enable_site) VALUES($1,$2,'Private','agent',true,true)`, private, f.tenant)
+	pgtest.Exec(t, f.db, `UPDATE agents SET backing_app_id=$2 WHERE id=$1`, agent, private)
+	appPath, agentPath := "/apps/"+private, "/agent/"+agent
+	check := func() {
+		t.Helper()
+		f.call("GET", appPath, "", 404)
+		f.call("GET", appPath+"/trace", "", 404)
+		f.call("GET", appPath+"/api-keys", "", 404)
+		f.call("POST", appPath+"/site-enable", `{"enable_site":false}`, 404)
+		f.call("PUT", appPath, `{"name":"changed"}`, 404)
+		f.call("DELETE", appPath, "", 404)
+		var ok bool
+		if err := f.db.QueryRow(t.Context(), `SELECT name='Private' AND enable_site FROM apps WHERE id=$1`, private).Scan(&ok); err != nil || !ok {
+			t.Fatal("private app mutated", err)
+		}
+	}
+	check()
+	f.call("GET", "/apps/"+public+"/trace", "", 200)
+	f.call("GET", agentPath+"/trace", "", 200)
+	f.call("GET", agentPath+"/log-exports/latest", "", 200)
+	detail := f.call("GET", agentPath, "", 200)
+	if detail["backing_app_id"] != private || detail["app_id"] != public || detail["hidden_app_backed"] != true {
+		t.Fatal("incorrect Agent identity")
+	}
+	pgtest.Exec(t, f.db, "UPDATE agents SET status='archived',app_id=NULL WHERE id=$1", agent)
+	check()
+	f.call("GET", agentPath, "", 404)
+}

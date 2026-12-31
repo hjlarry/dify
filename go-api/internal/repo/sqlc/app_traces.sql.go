@@ -16,7 +16,7 @@ SELECT coalesce(c.id::text,'')::text AS id,coalesce(c.tracing_config::text,'')::
        coalesce(c.is_active,false)::boolean AS active,c.created_at,c.updated_at
 FROM apps a LEFT JOIN trace_app_config c ON c.app_id=a.id AND c.tracing_provider=$1::text
 WHERE a.id=$2::text::uuid AND a.tenant_id=$3::text::uuid AND a.status='normal'
- AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 `
 
 type ConsoleTraceConfigParams struct {
@@ -49,7 +49,7 @@ func (q *Queries) ConsoleTraceConfig(ctx context.Context, arg ConsoleTraceConfig
 const consoleTracePolicy = `-- name: ConsoleTracePolicy :one
 SELECT coalesce(a.tracing,'')::text AS policy
 FROM apps a WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid AND a.status='normal'
- AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 `
 
 type ConsoleTracePolicyParams struct {

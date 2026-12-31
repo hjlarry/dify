@@ -18,6 +18,7 @@ FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS ref(item,position)
 JOIN tenants t ON t.id=(ref.item->>'tenantId')::uuid AND t.status<>'archive'
 JOIN apps a ON a.id=(ref.item->>'appId')::uuid AND a.tenant_id=t.id
 WHERE a.status='normal' AND a.enable_api AND a.mode IN ('chat','agent-chat','advanced-chat','workflow','agent')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 ORDER BY ref.position
 `
 
@@ -191,7 +192,7 @@ LEFT JOIN agents g ON a.mode='agent' AND g.tenant_id=a.tenant_id AND g.app_id=a.
  AND g.scope='roster' AND g.source IN ('agent_app','imported') AND g.status='active'
 WHERE a.id=$1::text::uuid AND a.tenant_id=$2::text::uuid
  AND a.mode=$3::text AND a.status='normal'
- AND NOT EXISTS(SELECT 1 FROM agents h WHERE h.tenant_id=a.tenant_id AND h.backing_app_id=a.id AND h.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 ORDER BY s.created_at,s.id LIMIT 1
 `
 
@@ -238,6 +239,7 @@ SELECT a.name,a.description,a.mode,u.name AS author_name,
 FROM apps a LEFT JOIN accounts u ON u.id=a.created_by
 WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid
  AND a.enable_api AND a.status='normal'
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 `
 
 type PublicAppInfoParams struct {

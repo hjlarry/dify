@@ -21,7 +21,7 @@ WITH src AS (
  LEFT JOIN workflow_node_executions n ON $2::text='node' AND n.tenant_id=a.tenant_id AND n.app_id=a.id AND n.id=$3::text::uuid
  WHERE a.id=$4::text::uuid AND a.tenant_id=$5::text::uuid AND a.status='normal'
  AND (m.id IS NOT NULL OR w.id IS NOT NULL OR n.id IS NOT NULL)
- AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 )
 SELECT coalesce(r.id::text,'')::text AS run_id,coalesce(r.state,'not_collected')::text AS state,
  coalesce(r.source_kind,'')::text AS owner_kind, coalesce(r.provider,'')::text AS provider,

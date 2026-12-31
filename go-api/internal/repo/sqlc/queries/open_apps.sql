@@ -29,6 +29,7 @@ FROM jsonb_array_elements(sqlc.arg(page)::jsonb) WITH ORDINALITY AS ref(item,pos
 JOIN tenants t ON t.id=(ref.item->>'tenantId')::uuid AND t.status<>'archive'
 JOIN apps a ON a.id=(ref.item->>'appId')::uuid AND a.tenant_id=t.id
 WHERE a.status='normal' AND a.enable_api AND a.mode IN ('chat','agent-chat','advanced-chat','workflow','agent')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 ORDER BY ref.position;
 
 -- name: PublicAppInfo :one
@@ -38,7 +39,8 @@ SELECT a.name,a.description,a.mode,u.name AS author_name,
         ORDER BY b.created_at,b.id)::text[] AS tags
 FROM apps a LEFT JOIN accounts u ON u.id=a.created_by
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
- AND a.enable_api AND a.status='normal';
+ AND a.enable_api AND a.status='normal'
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id);
 
 -- name: OpenSettings :one
 SELECT a.mode,a.enable_api,a.enable_site,a.api_rpm,a.api_rph,
@@ -65,7 +67,7 @@ LEFT JOIN agents g ON a.mode='agent' AND g.tenant_id=a.tenant_id AND g.app_id=a.
  AND g.scope='roster' AND g.source IN ('agent_app','imported') AND g.status='active'
 WHERE a.id=sqlc.arg(app)::text::uuid AND a.tenant_id=sqlc.arg(tenant)::text::uuid
  AND a.mode=sqlc.arg(mode)::text AND a.status='normal'
- AND NOT EXISTS(SELECT 1 FROM agents h WHERE h.tenant_id=a.tenant_id AND h.backing_app_id=a.id AND h.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 ORDER BY s.created_at,s.id LIMIT 1;
 
 -- name: LockOpenAgent :one

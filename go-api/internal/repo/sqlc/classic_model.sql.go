@@ -44,7 +44,7 @@ SELECT a.mode,coalesce(a.app_model_config_id::text,'')::text AS config_id,coales
 FROM apps a LEFT JOIN app_model_configs m ON m.app_id=a.id AND m.id=a.app_model_config_id
 WHERE a.tenant_id=$1::text::uuid AND a.id=$2::text::uuid AND a.status='normal'
  AND a.mode IN ('chat','agent-chat')
- AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.backing_app_id=a.id AND g.scope='workflow_only')
+ AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id)
 `
 
 type ClassicRevisionParams struct {
