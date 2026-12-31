@@ -83,6 +83,9 @@ def exercise(port, key):
             },
             check=True,
         )
+        rebuilt = client.collections.use("RebuiltCollection").query.fetch_objects(limit=512).objects
+        assert len(rebuilt) == 257
+        assert all(row.properties["text"] == "current" for row in rebuilt)
         for name in ("LegacyCollection", "NewCollection", "UnnamedLegacy"):
             col = client.collections.use(name)
             records = col.query.fetch_objects(limit=10).objects

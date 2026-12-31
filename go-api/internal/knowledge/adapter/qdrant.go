@@ -168,6 +168,10 @@ type qPayload struct {
 	Dataset  string                `json:"group_id"`
 }
 
+func qdrantPointID(dataset, node string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify:qdrant:"+dataset+":"+node)).String()
+}
+
 func (v Qdrant) Upsert(ctx context.Context, k domain.Index, points []domain.Point) error {
 	if len(points) == 0 {
 		return nil
@@ -191,7 +195,7 @@ func (v Qdrant) Upsert(ctx context.Context, k domain.Index, points []domain.Poin
 		for i, p := range batch {
 			id := p.Node
 			if !c.tidb {
-				id = uuid.NewSHA1(uuid.NameSpaceURL, []byte("dify:qdrant:"+k.Dataset+":"+p.Node)).String()
+				id = qdrantPointID(k.Dataset, p.Node)
 				if parsed, e := uuid.Parse(p.Node); e == nil {
 					legacy = append(legacy, parsed.String())
 				}

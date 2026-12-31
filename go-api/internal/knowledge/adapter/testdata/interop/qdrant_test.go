@@ -14,7 +14,8 @@ const other = "710ad61c-6c3b-4e2c-9bea-bb723c3e8d70"
 const node = "064a1d74-d288-403c-8318-002f58980fe8"
 const secondary = "ce9c040d-ccc6-4566-8081-61f025d49516"
 
-func exerciseStore(t *testing.T, store domain.VectorStore, k domain.Index) {
+func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
+	exerciseMigration(t, store, k)
 	t.Helper()
 	ctx := t.Context()
 	query := domain.VectorQuery{Vector: []float64{1, 0}, Limit: 4}

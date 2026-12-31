@@ -64,6 +64,9 @@ def verify(endpoint, key):
         env={**os.environ, "VDB_TEST_HTTP": endpoint, "VDB_TEST_KEY": key},
         check=True,
     )
+    retained, cursor = client.scroll("RebuiltCollection", limit=512)
+    assert cursor is None and len(retained) == 257
+    assert all(row.payload["page_content"] == "current" for row in retained)
     records, _ = client.scroll(collection, limit=10)
     assert len(records) == 1, records
     assert records[0].id == str(

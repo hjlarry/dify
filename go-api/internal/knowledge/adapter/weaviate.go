@@ -289,6 +289,14 @@ func (v Weaviate) Delete(ctx context.Context, k domain.Index, ids []string) erro
 	return nil
 }
 
+func weaviatePointID(collection, node string) string {
+	id, err := uuid.Parse(node)
+	if err != nil {
+		id = uuid.NewSHA1(uuid.NameSpaceURL, []byte(collection+":"+node))
+	}
+	return id.String()
+}
+
 func (v Weaviate) Upsert(ctx context.Context, k domain.Index, points []domain.Point) error {
 	if len(points) == 0 {
 		return nil
@@ -311,11 +319,7 @@ func (v Weaviate) Upsert(ctx context.Context, k domain.Index, points []domain.Po
 		ids := make([]string, len(batch))
 		for i, p := range batch {
 			props := fields{"text": p.Content, "doc_id": p.Node, "document_id": p.Document, "dataset_id": k.Dataset, "doc_type": p.Type, "doc_hash": p.Hash, "is_summary": p.Summary, "original_chunk_id": p.Original}
-			id, err := uuid.Parse(p.Node)
-			if err != nil {
-				id = uuid.NewSHA1(uuid.NameSpaceURL, []byte(k.Collection+":"+p.Node))
-			}
-			item := fields{"class": c.class, "id": id.String(), "properties": props}
+			item := fields{"class": c.class, "id": weaviatePointID(k.Collection, p.Node), "properties": props}
 			if c.named {
 				item["vectors"] = fields{"default": p.Vector}
 			} else {

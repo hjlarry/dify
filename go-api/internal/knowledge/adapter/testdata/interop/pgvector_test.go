@@ -19,6 +19,13 @@ func TestStoredPGVector(t *testing.T) {
 	defer store.Close()
 	k := domain.Index{Tenant: "local", Backend: "pgvector", Collection: "LegacyCollection", Dataset: original}
 	exerciseStore(t, store, k)
+	var retained int
+	if err := c.QueryRow(ctx, "SELECT count(*) FROM embedding_rebuiltcollection WHERE text='current' AND meta->>'dataset_id'=$1", original).Scan(&retained); err != nil || retained != 257 {
+		t.Fatal(retained, err)
+	}
+	if err := c.QueryRow(ctx, "SELECT count(*) FROM embedding_rebuiltcollection").Scan(&retained); err != nil || retained != 257 {
+		t.Fatal(retained, err)
+	}
 	k.Dataset = other
 	if err := store.Delete(ctx, k, []string{node}); err != nil {
 		t.Fatal(err)

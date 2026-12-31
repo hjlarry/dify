@@ -73,3 +73,10 @@ func Cosine(query, document []float64) float64 {
 	}
 	return dot / (math.Sqrt(x) * math.Sqrt(y))
 }
+
+// MigrationIndex verifies a complete set of new point IDs before pruning
+// obsolete rows in the same dataset. A regular segment edit must never prune.
+type MigrationIndex interface {
+	VectorStore
+	VerifyAndPrune(context.Context, Index, []string) error
+}
