@@ -106,3 +106,75 @@ func TestSpaceTiDBWrite(t *testing.T) {
 		}
 	}
 }
+
+func TestSpaceTiDBConnectionBudget(t *testing.T) {
+	b := domain.TiDBBinding{ClusterID: "one", Account: "test", Password: "local"}
+	for _, port := range []int{0, 65536} {
+		if _, err := NewSpaceTiDB(t.Context(), b, "127.0.0.1", port); err != domain.ErrVectorRoute {
+			t.Fatal(port, err)
+		}
+	}
+	expired, stop := context.WithTimeout(t.Context(), -time.Second)
+	defer stop()
+	if _, err := NewSpaceTiDB(expired, b, "127.0.0.1", 4000); err != context.DeadlineExceeded {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := NewSpaceTiDB(canceled, b, "127.0.0.1", 4000); err != domain.ErrVectorStore {
+		t.Fatal(err)
+	}
+}
+
+func TestSpaceTiDBUnavailable(t *testing.T) {
+	c, m := spaceSQLTest(t)
+	ctx := t.Context()
+	r := domain.SpaceRequest{Scope: domain.SpaceIndex{IndexVersion: "database-fts@2"}, Operation: "search", IDs: []string{"p"}, Query: "refund", Limit: 2}
+	name := r.Scope.Collections(true)[0]
+	// A missing table and a replica still loading have different retry semantics.
+	m.ExpectQuery("TABLE_NAME FROM").WithArgs("ai", name).WillReturnRows(sqlmock.NewRows([]string{"TABLE_NAME"}))
+	if got, err := c.Execute(ctx, name, r); got != nil || err != nil {
+		t.Fatal(got, err)
+	}
+	existingSpaceTable(m, name, -1)
+	m.ExpectQuery("AVAILABLE FROM").WithArgs("ai", name).WillReturnRows(sqlmock.NewRows([]string{"AVAILABLE"}))
+	if _, err := c.Execute(ctx, name, r); err != domain.ErrVectorPending {
+		t.Fatal(err)
+	}
+
+	denied := &mysql.MySQLError{Number: 1142}
+	r.Operation = "upsert"
+	r.IDs = nil
+	r.Points = []domain.SpacePoint{{ID: "p", Generation: "g", Hash: "h", Text: "body"}}
+	m.ExpectExec("CREATE DATABASE").WillReturnResult(sqlmock.NewResult(0, 0))
+	existingSpaceTable(m, name, -1)
+	m.ExpectQuery("SHOW INDEX").WillReturnRows(sqlmock.NewRows([]string{"Index"}))
+	m.ExpectExec("ALTER TABLE").WillReturnError(denied)
+	if _, err := c.Execute(ctx, name, r); err != denied {
+		t.Fatal(err)
+	}
+}
+
+func TestSpaceTiDBIncompleteRead(t *testing.T) {
+	c, m := spaceSQLTest(t)
+	ctx := t.Context()
+	r := domain.SpaceRequest{Scope: domain.SpaceIndex{IndexVersion: "legacy"}, IDs: []string{"a", "b"}}
+	name := r.Scope.Collections(true)[0]
+	for _, op := range []string{"get", "search", "delete"} {
+		r.Operation = op
+		switch op {
+		case "get":
+			existingSpaceTable(m, name, -1)
+			m.ExpectQuery("SELECT id,generation_id").WillReturnRows(sqlmock.NewRows([]string{"id", "generation", "hash", "text"}).AddRow("a", "g", "h", "body").AddRow("b", "g", "h", nil))
+		case "search":
+			existingSpaceTable(m, name, 1)
+			m.ExpectQuery("fts_match_word").WillReturnRows(sqlmock.NewRows([]string{"id", "score"}).AddRow("a", .6).AddRow("b", nil))
+		case "delete":
+			existingSpaceTable(m, name, -1)
+			m.ExpectExec("DELETE FROM").WithArgs("a", "b").WillReturnError(context.DeadlineExceeded)
+		}
+		if out, err := c.Execute(ctx, name, r); err == nil || out != nil {
+			t.Fatal(op, out, err)
+		}
+	}
+}
