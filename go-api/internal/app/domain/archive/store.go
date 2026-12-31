@@ -28,3 +28,20 @@ type Files interface {
 	Sign(context.Context, Task, time.Duration) (string, error)
 	Purge(context.Context, WorkspaceMonth, []Bundle, func() error) error
 }
+
+// Maintenance uses the download worker's monthly lease. Keep producer
+// and repair methods off the HTTP-facing index.
+type HistoryStore interface {
+	ArchiveCandidates(context.Context, Window, []string, []string, Run, int32) ([]Run, error)
+	ArchiveSnapshot(context.Context, Batch) (Snapshot, error)
+	ArchiveIndex(context.Context, string, Period) ([]Bundle, error)
+	RegisterArchive(context.Context, Stored) error
+	WithArchiveMonth(context.Context, WorkspaceMonth, func(context.Context, func() bool) error) (bool, error)
+}
+
+type HistoryFiles interface {
+	Inventory(context.Context, WorkspaceMonth) (Inventory, error)
+	ReadHistory(context.Context, WorkspaceMonth, Bundle) (Stored, Snapshot, error)
+	PublishHistory(context.Context, Window, Batch, Snapshot, bool) (Stored, error)
+	RefreshIndexes(context.Context, WorkspaceMonth, []Stored) error
+}
