@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	shadowProducer = "dify-shadow-authorizer"
-	shadowOperator = "knowledge-fs-cutover"
+	ShadowProducer = "dify-shadow-authorizer"
+	ShadowOperator = "knowledge-fs-cutover"
 )
 
 func (w Watermark) Covers(other Watermark) bool {
@@ -37,7 +37,7 @@ func (in ShadowAuthorizationObservationInput) Check(tenant string, start time.Ti
 	if err != nil || stamp.Before(start) || stamp.After(time.Now()) {
 		return time.Time{}, errors.New("invalid shadow observation time")
 	}
-	if in.Tenant != tenant || in.Producer != shadowProducer {
+	if in.Tenant != tenant || in.Producer != ShadowProducer {
 		return time.Time{}, errors.New("unexpected shadow producer or workspace")
 	}
 	if !in.Revision.Covers(required) {

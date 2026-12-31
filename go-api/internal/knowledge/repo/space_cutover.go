@@ -110,13 +110,7 @@ func advanceEmptyCutover(ctx context.Context, q *sqlc.Queries, p sqlc.ReadSpaceC
 			if r == nil || r.Command != c {
 				return &c, nil
 			}
-			if !r.Ack.Valid() {
-				return nil, domain.ErrProductOperation
-			}
-			err = expectTransition(q.ConfirmEmptyFreeze(ctx, sqlc.ConfirmEmptyFreezeParams{
-				Tenant: p.Tenant, Anchor: p.Anchor, Version: l.CasVersion, FreezeID: c.Trace, Revision: c.Revision, Digest: c.Digest,
-				FrozenAt: pgtype.Timestamp{Time: r.Ack.Effective.UTC(), Valid: true}, RemoteUpdated: pgtype.Timestamp{Time: r.Ack.Updated.UTC(), Valid: true},
-				Applied: r.Ack.Applied, Replayed: r.Ack.Replayed}))
+			err = confirmWorkspaceTransition(ctx, q, l.CasVersion, time.Now().UTC(), time.Time{}, *r)
 			r = nil
 		case l.Phase == "frozen" && l.Frozen:
 			frozen, e := domain.EmptyCutover(p.Tenant, domain.FreezeWorkspace, l.FreezeRevision)
@@ -134,13 +128,8 @@ func advanceEmptyCutover(ctx context.Context, q *sqlc.Queries, p sqlc.ReadSpaceC
 			if r == nil || r.Command != c {
 				return &c, nil
 			}
-			if !r.Ack.Valid() {
-				return nil, domain.ErrProductOperation
-			}
-			return nil, expectTransition(q.ConfirmEmptyActivation(ctx, sqlc.ConfirmEmptyActivationParams{
-				Tenant: p.Tenant, Anchor: p.Anchor, Version: l.CasVersion, ActivationID: c.Trace, Revision: c.Revision, Digest: c.Digest,
-				ActivatedAt: pgtype.Timestamp{Time: r.Ack.Effective.UTC(), Valid: true}, RemoteUpdated: pgtype.Timestamp{Time: r.Ack.Updated.UTC(), Valid: true},
-				Applied: r.Ack.Applied, Replayed: r.Ack.Replayed}))
+			at := time.Now().UTC()
+			return nil, confirmWorkspaceTransition(ctx, q, l.CasVersion, at, at.Add(30*24*time.Hour), *r)
 		default:
 			return nil, domain.ErrProductOperation
 		}

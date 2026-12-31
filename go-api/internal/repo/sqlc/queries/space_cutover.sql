@@ -72,11 +72,11 @@ UPDATE knowledge_fs_workspace_cutover_ledgers SET legacy_dependency_ready=true,
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND cas_version=sqlc.arg(version)
  AND phase='shadow' AND shadow_completed_at IS NOT NULL;
 
--- name: ConfirmEmptyFreeze :execrows
+-- name: ConfirmWorkspaceFreeze :execrows
 UPDATE knowledge_fs_workspace_cutover_ledgers
-SET phase='frozen',freeze_at=now(),remote_freeze_id=sqlc.arg(freeze_id)::text,
+SET phase='frozen',freeze_at=sqlc.arg(stamp)::timestamp,remote_freeze_id=sqlc.arg(freeze_id)::text,
  remote_freeze_revision=sqlc.arg(revision)::bigint,remote_freeze_digest=sqlc.arg(digest)::text,
- remote_freeze_task_watermark=0,remote_freeze_control_space_id=sqlc.arg(anchor)::text::uuid,
+ remote_freeze_task_watermark=sqlc.arg(tasks)::bigint,remote_freeze_control_space_id=sqlc.arg(anchor)::text::uuid,
  remote_freeze_frozen_at=sqlc.arg(frozen_at)::timestamp,remote_freeze_updated_at=sqlc.arg(remote_updated)::timestamp,
  remote_freeze_acknowledged_at=now(),remote_freeze_applied=sqlc.arg(applied)::boolean,
  remote_freeze_replayed=sqlc.arg(replayed)::boolean,cas_version=cas_version+1,updated_at=now()
@@ -89,9 +89,9 @@ SET final_revision_watermark=sqlc.arg(final_mark)::json,applied_revision_waterma
  cas_version=cas_version+1,updated_at=now()
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND phase='frozen' AND cas_version=sqlc.arg(version);
 
--- name: ConfirmEmptyActivation :execrows
+-- name: ConfirmWorkspaceActivation :execrows
 UPDATE knowledge_fs_workspace_cutover_ledgers
-SET phase='cutover',cutover_at=now(),rollback_cutoff_at=now()+interval '30 days',
+SET phase='cutover',cutover_at=sqlc.arg(stamp)::timestamp,rollback_cutoff_at=sqlc.arg(cutoff)::timestamp,rolled_back_at=NULL,
  product_routes_enabled=true,capability_v2_enabled=true,integrated_mode_enabled=true,legacy_acl_read_only=true,smoke_results=NULL,
  remote_activation_id=sqlc.arg(activation_id)::text,remote_activation_revision=sqlc.arg(revision)::bigint,
  remote_activation_digest=sqlc.arg(digest)::text,remote_activation_control_space_id=sqlc.arg(anchor)::text::uuid,

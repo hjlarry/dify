@@ -21,6 +21,8 @@ import (
 )
 
 var knowledgeSpaceCommands = map[string]maintenanceFunc{
+	"freeze":                    runWorkspaceTransition,
+	"cutover":                   runWorkspaceTransition,
 	"final-delta":               runControlEvidence,
 	"legacy-dashboard":          runControlDashboard,
 	"shadow-complete":           runControlEvidence,

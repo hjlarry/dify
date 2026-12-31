@@ -49,19 +49,41 @@ func (q *Queries) AttestEmptyWorkspace(ctx context.Context, arg AttestEmptyWorks
 	return result.RowsAffected(), nil
 }
 
-const confirmEmptyActivation = `-- name: ConfirmEmptyActivation :execrows
-UPDATE knowledge_fs_workspace_cutover_ledgers
-SET phase='cutover',cutover_at=now(),rollback_cutoff_at=now()+interval '30 days',
- product_routes_enabled=true,capability_v2_enabled=true,integrated_mode_enabled=true,legacy_acl_read_only=true,smoke_results=NULL,
- remote_activation_id=$1::text,remote_activation_revision=$2::bigint,
- remote_activation_digest=$3::text,remote_activation_control_space_id=$4::text::uuid,
- remote_activation_activated_at=$5::timestamp,remote_activation_updated_at=$6::timestamp,
- remote_activation_acknowledged_at=now(),remote_activation_applied=$7::boolean,
- remote_activation_replayed=$8::boolean,cas_version=cas_version+1,updated_at=now()
-WHERE tenant_id=$9::text::uuid AND phase='frozen' AND cas_version=$10
+const confirmNoLegacyDependencies = `-- name: ConfirmNoLegacyDependencies :execrows
+UPDATE knowledge_fs_workspace_cutover_ledgers SET legacy_dependency_ready=true,
+ legacy_dependency_checked_at=clock_timestamp(),legacy_dependency_report='[]'::json,cas_version=cas_version+1,updated_at=now()
+WHERE tenant_id=$1::text::uuid AND cas_version=$2
+ AND phase='shadow' AND shadow_completed_at IS NOT NULL
 `
 
-type ConfirmEmptyActivationParams struct {
+type ConfirmNoLegacyDependenciesParams struct {
+	Tenant  string `json:"tenant"`
+	Version int64  `json:"version"`
+}
+
+func (q *Queries) ConfirmNoLegacyDependencies(ctx context.Context, arg ConfirmNoLegacyDependenciesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmNoLegacyDependencies, arg.Tenant, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const confirmWorkspaceActivation = `-- name: ConfirmWorkspaceActivation :execrows
+UPDATE knowledge_fs_workspace_cutover_ledgers
+SET phase='cutover',cutover_at=$1::timestamp,rollback_cutoff_at=$2::timestamp,rolled_back_at=NULL,
+ product_routes_enabled=true,capability_v2_enabled=true,integrated_mode_enabled=true,legacy_acl_read_only=true,smoke_results=NULL,
+ remote_activation_id=$3::text,remote_activation_revision=$4::bigint,
+ remote_activation_digest=$5::text,remote_activation_control_space_id=$6::text::uuid,
+ remote_activation_activated_at=$7::timestamp,remote_activation_updated_at=$8::timestamp,
+ remote_activation_acknowledged_at=now(),remote_activation_applied=$9::boolean,
+ remote_activation_replayed=$10::boolean,cas_version=cas_version+1,updated_at=now()
+WHERE tenant_id=$11::text::uuid AND phase='frozen' AND cas_version=$12
+`
+
+type ConfirmWorkspaceActivationParams struct {
+	Stamp         pgtype.Timestamp `json:"stamp"`
+	Cutoff        pgtype.Timestamp `json:"cutoff"`
 	ActivationID  string           `json:"activation_id"`
 	Revision      int64            `json:"revision"`
 	Digest        string           `json:"digest"`
@@ -74,8 +96,10 @@ type ConfirmEmptyActivationParams struct {
 	Version       int64            `json:"version"`
 }
 
-func (q *Queries) ConfirmEmptyActivation(ctx context.Context, arg ConfirmEmptyActivationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmEmptyActivation,
+func (q *Queries) ConfirmWorkspaceActivation(ctx context.Context, arg ConfirmWorkspaceActivationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmWorkspaceActivation,
+		arg.Stamp,
+		arg.Cutoff,
 		arg.ActivationID,
 		arg.Revision,
 		arg.Digest,
@@ -93,21 +117,23 @@ func (q *Queries) ConfirmEmptyActivation(ctx context.Context, arg ConfirmEmptyAc
 	return result.RowsAffected(), nil
 }
 
-const confirmEmptyFreeze = `-- name: ConfirmEmptyFreeze :execrows
+const confirmWorkspaceFreeze = `-- name: ConfirmWorkspaceFreeze :execrows
 UPDATE knowledge_fs_workspace_cutover_ledgers
-SET phase='frozen',freeze_at=now(),remote_freeze_id=$1::text,
- remote_freeze_revision=$2::bigint,remote_freeze_digest=$3::text,
- remote_freeze_task_watermark=0,remote_freeze_control_space_id=$4::text::uuid,
- remote_freeze_frozen_at=$5::timestamp,remote_freeze_updated_at=$6::timestamp,
- remote_freeze_acknowledged_at=now(),remote_freeze_applied=$7::boolean,
- remote_freeze_replayed=$8::boolean,cas_version=cas_version+1,updated_at=now()
-WHERE tenant_id=$9::text::uuid AND phase='shadow' AND cas_version=$10
+SET phase='frozen',freeze_at=$1::timestamp,remote_freeze_id=$2::text,
+ remote_freeze_revision=$3::bigint,remote_freeze_digest=$4::text,
+ remote_freeze_task_watermark=$5::bigint,remote_freeze_control_space_id=$6::text::uuid,
+ remote_freeze_frozen_at=$7::timestamp,remote_freeze_updated_at=$8::timestamp,
+ remote_freeze_acknowledged_at=now(),remote_freeze_applied=$9::boolean,
+ remote_freeze_replayed=$10::boolean,cas_version=cas_version+1,updated_at=now()
+WHERE tenant_id=$11::text::uuid AND phase='shadow' AND cas_version=$12
 `
 
-type ConfirmEmptyFreezeParams struct {
+type ConfirmWorkspaceFreezeParams struct {
+	Stamp         pgtype.Timestamp `json:"stamp"`
 	FreezeID      string           `json:"freeze_id"`
 	Revision      int64            `json:"revision"`
 	Digest        string           `json:"digest"`
+	Tasks         int64            `json:"tasks"`
 	Anchor        string           `json:"anchor"`
 	FrozenAt      pgtype.Timestamp `json:"frozen_at"`
 	RemoteUpdated pgtype.Timestamp `json:"remote_updated"`
@@ -117,11 +143,13 @@ type ConfirmEmptyFreezeParams struct {
 	Version       int64            `json:"version"`
 }
 
-func (q *Queries) ConfirmEmptyFreeze(ctx context.Context, arg ConfirmEmptyFreezeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmEmptyFreeze,
+func (q *Queries) ConfirmWorkspaceFreeze(ctx context.Context, arg ConfirmWorkspaceFreezeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmWorkspaceFreeze,
+		arg.Stamp,
 		arg.FreezeID,
 		arg.Revision,
 		arg.Digest,
+		arg.Tasks,
 		arg.Anchor,
 		arg.FrozenAt,
 		arg.RemoteUpdated,
@@ -130,26 +158,6 @@ func (q *Queries) ConfirmEmptyFreeze(ctx context.Context, arg ConfirmEmptyFreeze
 		arg.Tenant,
 		arg.Version,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const confirmNoLegacyDependencies = `-- name: ConfirmNoLegacyDependencies :execrows
-UPDATE knowledge_fs_workspace_cutover_ledgers SET legacy_dependency_ready=true,
- legacy_dependency_checked_at=clock_timestamp(),legacy_dependency_report='[]'::json,cas_version=cas_version+1,updated_at=now()
-WHERE tenant_id=$1::text::uuid AND cas_version=$2
- AND phase='shadow' AND shadow_completed_at IS NOT NULL
-`
-
-type ConfirmNoLegacyDependenciesParams struct {
-	Tenant  string `json:"tenant"`
-	Version int64  `json:"version"`
-}
-
-func (q *Queries) ConfirmNoLegacyDependencies(ctx context.Context, arg ConfirmNoLegacyDependenciesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmNoLegacyDependencies, arg.Tenant, arg.Version)
 	if err != nil {
 		return 0, err
 	}

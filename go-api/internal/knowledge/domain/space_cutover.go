@@ -105,3 +105,9 @@ func EmptyShadowDigest(owner string, at time.Time) string {
 		"completed_by_operator": "knowledge-fs-cutover", "producer": "dify-shadow-authorizer", "traffic_zero_evidence": json.RawMessage(EmptyShadowEvidence)})
 	return cutoverDigest(body)
 }
+
+type CutoverRequest struct {
+	Tenant, Operation string
+	Version           int64
+	At, Cutoff        time.Time
+}

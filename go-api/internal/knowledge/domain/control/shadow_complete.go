@@ -26,7 +26,7 @@ func (in *ShadowCompletionInput) validate() error {
 	if bytes.Equal(in.Evidence, []byte("null")) {
 		in.Evidence = nil
 	}
-	if in.Producer != shadowProducer || in.Operator != shadowOperator {
+	if in.Producer != ShadowProducer || in.Operator != ShadowOperator {
 		return errors.New("untrusted shadow completion producer or operator")
 	}
 	if in.Zero {
