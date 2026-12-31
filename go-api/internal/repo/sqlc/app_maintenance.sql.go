@@ -9,6 +9,40 @@ import (
 	"context"
 )
 
+const convertLegacyAgentBatch = `-- name: ConvertLegacyAgentBatch :one
+WITH candidates AS (
+ SELECT a.id FROM apps a
+ JOIN app_model_configs m ON m.id=a.app_model_config_id AND m.app_id=a.id
+ WHERE a.mode='chat'
+ AND (m.agent_mode LIKE '%"strategy": "function_call"%' OR m.agent_mode LIKE '%"strategy": "react"%')
+ AND (m.agent_mode LIKE '{"enabled": true%' OR m.agent_mode LIKE '{"max_iteration": %')
+ ORDER BY a.created_at DESC,a.id LIMIT 1000
+ FOR UPDATE OF a,m
+), converted AS (
+ UPDATE apps a SET mode='agent-chat' FROM candidates c WHERE a.id=c.id AND a.mode='chat'
+ RETURNING a.id
+), history AS (
+ UPDATE conversations c SET mode='agent-chat' FROM converted a WHERE c.app_id=a.id
+ RETURNING c.id
+)
+SELECT (SELECT count(*) FROM converted)::bigint AS apps,
+       (SELECT count(*) FROM history)::bigint AS conversations
+`
+
+type ConvertLegacyAgentBatchRow struct {
+	Apps          int64 `json:"apps"`
+	Conversations int64 `json:"conversations"`
+}
+
+// The operator command in 1.21.1 matches old serialized text, including
+// its key order and whitespace. Do not interpret it as a JSON predicate.
+func (q *Queries) ConvertLegacyAgentBatch(ctx context.Context) (ConvertLegacyAgentBatchRow, error) {
+	row := q.db.QueryRow(ctx, convertLegacyAgentBatch)
+	var i ConvertLegacyAgentBatchRow
+	err := row.Scan(&i.Apps, &i.Conversations)
+	return i, err
+}
+
 const missingAppSites = `-- name: MissingAppSites :many
 SELECT a.id::text AS app,a.tenant_id::text AS tenant FROM apps a
 WHERE ($1::text='' OR a.id>nullif($1::text,'')::uuid)

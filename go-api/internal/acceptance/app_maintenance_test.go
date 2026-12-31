@@ -61,3 +61,57 @@ func TestRepairSitesCommand(t *testing.T) {
 		t.Fatal(n, ok, err)
 	}
 }
+
+func TestConvertAgentAppsCommand(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	ctx := t.Context()
+	tenant := uuid.NewString()
+	pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_api,enable_site,app_model_config_id)
+ SELECT md5(n::text)::uuid,$1,'match-'||n,'chat',true,true,md5('m'||n)::uuid FROM generate_series(1,1001) n`, tenant)
+	pgtest.Exec(t, db, `INSERT INTO app_model_configs(id,app_id,agent_mode)
+ SELECT app_model_config_id,id,CASE WHEN name='match-1' THEN '{"max_iteration": 3, "strategy": "react"}'
+ ELSE '{"enabled": true, "strategy": "function_call"}' END FROM apps`)
+	for _, tc := range []struct{ mode, config string }{
+		{"chat", `{"enabled":true,"strategy":"react"}`},
+		{"chat", `{"strategy": "react", "enabled": true}`},
+		{"chat", `{"enabled": false, "strategy": "react"}`},
+		{"chat", `{"enabled": true, "strategy": "other"}`},
+		{"agent", `{"enabled": true, "strategy": "react"}`},
+	} {
+		id, cfg := uuid.NewString(), uuid.NewString()
+		pgtest.Exec(t, db, `INSERT INTO apps(id,tenant_id,name,mode,enable_api,enable_site,app_model_config_id) VALUES($1,$2,'ignored',$3,true,true,$4)`, id, tenant, tc.mode, cfg)
+		pgtest.Exec(t, db, `INSERT INTO app_model_configs(id,app_id,agent_mode) VALUES($1,$2,$3)`, cfg, id, tc.config)
+	}
+	// A stale pointer must not borrow another app's matching config.
+	pgtest.Exec(t, db, `INSERT INTO apps(tenant_id,name,mode,enable_api,enable_site,app_model_config_id)
+ SELECT tenant_id,'wrong owner','chat',true,true,app_model_config_id FROM apps WHERE name='match-1'`)
+	pgtest.Exec(t, db, `INSERT INTO conversations(app_id,mode,name,inputs,status,from_source,is_deleted)
+ SELECT a.id,a.mode,a.name,'{}','normal','console',idx=2 FROM apps a CROSS JOIN generate_series(1,2) idx`)
+	const command = "convert-to-agent-apps"
+	check := func(apps, conversations int) {
+		t.Helper()
+		var n, m int
+		var ok bool
+		if err := db.QueryRow(ctx, `SELECT count(DISTINCT a.id) FILTER(WHERE a.mode='agent-chat'), count(*) FILTER(WHERE c.mode='agent-chat'),
+   bool_and(a.mode=c.mode AND (a.mode<>'agent-chat' OR a.name LIKE 'match-%'))
+   FROM apps a JOIN conversations c ON c.app_id=a.id`).Scan(&n, &m, &ok); err != nil || n != apps || m != conversations || !ok {
+			t.Fatal(n, m, ok, err)
+		}
+	}
+	pgtest.Exec(t, db, "ALTER TABLE conversations ADD CONSTRAINT reject_conversion CHECK(mode<>'agent-chat')")
+	cmd := exec.CommandContext(ctx, filepath.Join(d.dir, "worker"), command)
+	cmd.Dir, cmd.Env = d.dir, d.env
+	if err := cmd.Run(); err == nil {
+		t.Fatal("conversation failure not reported")
+	}
+	check(0, 0)
+	pgtest.Exec(t, db, "ALTER TABLE conversations DROP CONSTRAINT reject_conversion")
+	if out := d.run("worker", command); !strings.Contains(out, `"apps":1001`) || !strings.Contains(out, `"conversations":2002`) {
+		t.Fatal(out)
+	}
+	check(1001, 2002)
+	if out := d.run("worker", command); !strings.Contains(out, `"apps":0`) {
+		t.Fatal(out)
+	}
+}

@@ -107,3 +107,17 @@ func (s *Store) ConvertChat(ctx context.Context, sc domain.Scope, options domain
 	s.created(ctx, sc.Tenant, out.ID, "advanced-chat")
 	return out, nil
 }
+
+// ConvertLegacyAgents is an explicit operator migration. The public site
+// read path only upgrades its own app and has different selection rules.
+func (s *Store) ConvertLegacyAgents(ctx context.Context) (apps, conversations int64, err error) {
+	q := sqlc.New(s.Pool)
+	for {
+		batch, err := q.ConvertLegacyAgentBatch(ctx)
+		if err != nil || batch.Apps == 0 {
+			return apps, conversations, err
+		}
+		apps += batch.Apps
+		conversations += batch.Conversations
+	}
+}

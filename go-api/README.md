@@ -346,7 +346,9 @@ As in 1.21.1, a reset rotates each tenant key and removes custom `providers`, `p
 
 Local and S3 storage stage replacements before committing the new public keys. If interrupted, keep writers stopped. Run the same command with `--recover-only` to finish committed local key publication and verify matching files without another purge. A failure before the database commit leaves the existing keys in place. Azure rotates by creating versions in the vault. Previous versions remain available and a SQL rollback cannot undo an external version creation.
 
-### Repair app sites
+### Maintain application records
+
+After backing up the database and stopping writers, use `docker compose exec worker /app/worker convert-to-agent-apps` only for legacy Agent Assistant data. It changes matching `chat` apps and all their conversations to `agent-chat`, including deleted history. The command uses 1.21.1's serialized config patterns and requires that the config belongs to that app. Each batch of up to 1,000 apps commits atomically. A rerun skips already converted apps.
 
 Run `docker compose exec worker /app/worker fix-app-site-missing` to recreate missing sites for retained apps. It leaves existing sites and internal Agent execution apps alone. The app keeps its original audit fields. Site language comes from the workspace owner or the earliest remaining member, with an English fallback.
 

@@ -398,6 +398,9 @@ type Querier interface {
 	ContentFileGrants(ctx context.Context, arg ContentFileGrantsParams) (ContentFileGrantsRow, error)
 	ConversationNameSource(ctx context.Context, arg ConversationNameSourceParams) (string, error)
 	ConversationPage(ctx context.Context, arg ConversationPageParams) ([]ConversationPageRow, error)
+	// The operator command in 1.21.1 matches old serialized text, including
+	// its key order and whitespace. Do not interpret it as a JSON predicate.
+	ConvertLegacyAgentBatch(ctx context.Context) (ConvertLegacyAgentBatchRow, error)
 	CopyRosterSettings(ctx context.Context, arg CopyRosterSettingsParams) (int64, error)
 	CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindingParams) (int64, error)
 	CountAllWorkspaces(ctx context.Context) (int64, error)
