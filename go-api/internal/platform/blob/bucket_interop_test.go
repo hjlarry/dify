@@ -13,6 +13,34 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 )
 
+func TestSupabaseStorageInterop(t *testing.T) {
+	if !strings.HasPrefix(os.Getenv("SUPABASE_URL"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "supabase" {
+		t.Fatal("use loopback Supabase fixture")
+	}
+	crossRead(t, "supabase")
+	t.Setenv("SUPABASE_BUCKET_NAME", os.Getenv("SUPABASE_BUCKET_NAME")+"-fresh")
+	ready := make(chan error, 2)
+	ctx := t.Context()
+	for range cap(ready) {
+		go func() { _, err := blob.Open(ctx, ""); ready <- err }()
+	}
+	for range cap(ready) {
+		if err := <-ready; err != nil {
+			t.Error(err)
+		}
+	}
+	s, err := blob.Open(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Create(ctx, "upload_files/empty.txt", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Size(ctx, "upload_files/empty.txt"); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
+
 func TestTOSStorageInterop(t *testing.T) {
 	if !strings.HasPrefix(os.Getenv("VOLCENGINE_TOS_ENDPOINT"), "http://127.0.0.1:") || os.Getenv("STORAGE_TYPE") != "volcengine-tos" {
 		t.Fatal("use loopback TOS fixture")
@@ -71,7 +99,11 @@ func crossRead(t *testing.T, kind string) {
 		t.Fatal(err)
 	}
 	roundTrip(t, store)
-	const original = "upload_files/tenant/原件 + %.txt"
+	original := "upload_files/tenant/原件 + %.txt"
+	if kind == "supabase" {
+		// The Storage API rejects Unicode object keys, including via the old client.
+		original = "upload_files/tenant/7f19e9ec-5256-4fa7-93dc-8f5489e5b13e.txt"
+	}
 	if b, err := store.Read(ctx, original, 128); err != nil || string(b) != "from python" {
 		t.Fatal(string(b), err)
 	}
