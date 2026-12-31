@@ -32,7 +32,7 @@ func openTest(t *testing.T) *openFixture {
 	ids := payload(f.expect("GET", "/identity", "", jar, 200))
 	o := transport.NewOpenAPI(transport.Console{Auth: f.auth})
 	o.Register(f.mux)
-	handler := o.Stamp(httpserver.BrowserAccess(f.mux, f.auth.Config.Console))
+	handler := o.Stamp(httpserver.BrowserAccess(f.mux, f.auth.Config.Console, nil))
 	a := &openFixture{consoleFixture: f, jar: jar, handler: handler, owner: ids["account"].(string), tenant: ids["tenant"].(string)}
 	r := a.request("GET", "/_catalog", "", "", 200, "old")
 	a.hash = fmt.Sprintf("%x", sha256.Sum256(r.Body.Bytes()))
@@ -109,7 +109,7 @@ func TestOpenCatalog(t *testing.T) {
 	api.Register(mux)
 	cfg := f.auth.Config.Console
 	cfg.OpenAPIOrigins = "https://tools.example.org"
-	disabled := api.Stamp(httpserver.BrowserAccess(mux, cfg))
+	disabled := api.Stamp(httpserver.BrowserAccess(mux, cfg, nil))
 	for _, method := range []string{"OPTIONS", "GET"} {
 		req := httptest.NewRequest(method, "/openapi/v1/_health", nil)
 		req.Header.Set("Origin", cfg.OpenAPIOrigins)

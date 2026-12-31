@@ -147,6 +147,8 @@ type AccountStore interface {
 }
 
 type Sessions interface {
+	CachedLicense(context.Context) string
+	CacheLicense(context.Context, string, time.Duration)
 	DeviceSessions
 	WithSocialIdentity(ctx context.Context, provider, subject, email string, action SocialClaim) error
 	WithSocialAccount(ctx context.Context, id string, action SocialClaim) error

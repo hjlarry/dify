@@ -14,7 +14,7 @@ func TestClientPreflight(t *testing.T) {
 	t.Setenv("CONSOLE_CORS_ALLOW_ORIGINS", "")
 	t.Setenv("WEB_API_CORS_ALLOW_ORIGINS", "https://site.example.org, https://second.example.org")
 	t.Setenv("OPENAPI_CORS_ALLOW_ORIGINS", "https://tools.example.org")
-	h := BrowserAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }), config.LoadFromEnv().Console)
+	h := BrowserAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }), config.LoadFromEnv().Console, nil)
 	for _, c := range []struct {
 		path, host, header  string
 		allowed, credential bool

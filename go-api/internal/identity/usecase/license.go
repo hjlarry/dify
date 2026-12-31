@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
 )
@@ -58,4 +59,40 @@ func (c *Console) LicenseDetail(ctx context.Context) (LicenseDetail, error) {
 		*target = LicenseLimit{Enabled: q.Enabled, Size: q.Used, Limit: q.Limit}
 	}
 	return result, nil
+}
+
+func licenseTTL(status string) time.Duration {
+	switch status {
+	case "active", "expiring":
+		return 10 * time.Minute
+	case "inactive", "expired", "lost", "none":
+		return 30 * time.Second
+	}
+	return 0
+}
+
+// AdmissionLicense distinguishes an explicit "none" from an unverifiable
+// license. Public feature defaults must never authorize a request here.
+func (c *Console) AdmissionLicense(ctx context.Context) string {
+	if status := c.Sessions.CachedLicense(ctx); licenseTTL(status) > 0 {
+		return status
+	}
+	info, err := c.Enterprise.SystemInfo(ctx)
+	if err != nil {
+		return ""
+	}
+	data, _ := info["License"].(fields)
+	if len(data) == 0 {
+		return ""
+	}
+	status := "inactive"
+	if value, present := data["status"]; present {
+		status, _ = value.(string)
+	}
+	ttl := licenseTTL(status)
+	if ttl == 0 {
+		return ""
+	}
+	c.Sessions.CacheLicense(ctx, status, ttl)
+	return status
 }

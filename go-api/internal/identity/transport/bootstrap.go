@@ -85,9 +85,7 @@ func (c Console) switchWorkspace(w http.ResponseWriter, r *http.Request) {
 func (c Console) profile(w http.ResponseWriter, r *http.Request) {
 	if err := c.Auth.CheckLicense(r.Context()); err != nil {
 		if rejection, ok := err.(*domain.Rejection); ok && rejection.Status == 401 {
-			for _, name := range []string{"access_token", "refresh_token", "csrf_token"} {
-				c.setCookie(w, name, "", 0)
-			}
+			c.clearAuthCookies(w)
 		}
 		WriteError(w, err)
 		return

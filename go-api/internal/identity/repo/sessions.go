@@ -166,3 +166,14 @@ func (s *Sessions) WithComplianceLimit(ctx context.Context, sc domain.ConsoleSub
 	}
 	return nil
 }
+
+const licenseStatusKey = "enterprise:license:status"
+
+// The Enterprise service is authoritative. Redis failures are cache misses.
+func (s *Sessions) CachedLicense(ctx context.Context) string {
+	return s.client.Get(ctx, s.prefix+licenseStatusKey).Val()
+}
+
+func (s *Sessions) CacheLicense(ctx context.Context, status string, ttl time.Duration) {
+	s.client.Set(ctx, s.prefix+licenseStatusKey, status, ttl)
+}

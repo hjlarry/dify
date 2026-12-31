@@ -40,7 +40,14 @@ func origins(raw string) []string {
 
 // BrowserAccess keeps the client groups independent. In particular, a
 // public app's embed origin grants no access to console or inner APIs.
-func BrowserAccess(next http.Handler, c config.Console) http.Handler {
+// The guard also applies to preflight requests after the origin is checked.
+func BrowserAccess(next http.Handler, c config.Console, guard func(http.Handler) http.Handler) http.Handler {
+	var preflight http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	if guard != nil {
+		next, preflight = guard(next), guard(preflight)
+	}
 	policies := []corsPolicy{
 		{"/console/api/", authenticatedHeaders, methods, origins(c.ConsoleOrigins), true},
 		{"/api/", authenticatedHeaders, methods, origins(c.WebOrigins), true},
@@ -72,7 +79,7 @@ func BrowserAccess(next http.Handler, c config.Console) http.Handler {
 				if p.prefix == "/openapi/v1/" {
 					h.Set("Access-Control-Max-Age", "600")
 				}
-				w.WriteHeader(http.StatusNoContent)
+				preflight.ServeHTTP(w, r)
 				return
 			}
 			break

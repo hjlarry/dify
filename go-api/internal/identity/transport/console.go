@@ -293,9 +293,8 @@ func (c Console) login(w http.ResponseWriter, r *http.Request) {
 
 func (c Console) logout(w http.ResponseWriter, r *http.Request) {
 	err := c.Auth.Sessions.Revoke(r.Context(), c.cookie(r, "refresh_token"))
-	for _, name := range []string{"access_token", "refresh_token", "csrf_token", "webapp_access_token"} {
-		c.setCookie(w, name, "", 0)
-	}
+	c.clearAuthCookies(w)
+	c.setCookie(w, "webapp_access_token", "", 0)
 	if err != nil {
 		WriteError(w, err)
 		return
