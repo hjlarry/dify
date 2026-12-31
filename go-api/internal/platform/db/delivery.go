@@ -20,6 +20,9 @@ var ErrDelivery = errors.New("invalid or unavailable delivery")
 type DeliveryQueue struct {
 	Cache  *redis.Client
 	Prefix string
+	// ScheduleTTL limits the life of scheduled payloads. Zero keeps them
+	// until settlement, including while a worker is offline.
+	ScheduleTTL time.Duration
 }
 
 func (q DeliveryQueue) due() string          { return q.Prefix + ":due" }
@@ -52,21 +55,25 @@ func (q DeliveryQueue) Enqueue(ctx context.Context, id string, body any, ttl tim
 
 var scheduleDelivery = redis.NewScript(`
 if redis.call("EXISTS",KEYS[2])==1 then return 0 end
-redis.call("SET",KEYS[2],ARGV[3])
+if ARGV[4]=="0" then
+ redis.call("SET",KEYS[2],ARGV[3])
+else
+ redis.call("SET",KEYS[2],ARGV[3],"PX",ARGV[4])
+end
 redis.call("ZADD",KEYS[1],ARGV[2],ARGV[1])
 return 1`)
 
 // Schedule persists a delivery until settlement. Repeating a publication ID
 // cannot overwrite the active receipt, retry count or earliest delivery time.
 func (q DeliveryQueue) Schedule(ctx context.Context, id string, body any, at time.Time) error {
-	if q.Cache == nil || q.Prefix == "" || uuid.Validate(id) != nil || at.IsZero() {
+	if q.Cache == nil || q.Prefix == "" || uuid.Validate(id) != nil || at.IsZero() || q.ScheduleTTL < 0 || q.ScheduleTTL > 0 && q.ScheduleTTL < time.Millisecond {
 		return ErrDelivery
 	}
 	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	return scheduleDelivery.Run(ctx, q.Cache, []string{q.due(), q.key(id)}, id, at.UnixMilli(), data).Err()
+	return scheduleDelivery.Run(ctx, q.Cache, []string{q.due(), q.key(id)}, id, at.UnixMilli(), data, q.ScheduleTTL.Milliseconds()).Err()
 }
 
 const DeliveryLease = time.Minute

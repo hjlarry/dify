@@ -114,3 +114,31 @@ func TestScheduledDeliveries(t *testing.T) {
 		t.Fatal("renewed expired body")
 	}
 }
+
+func TestScheduledExpiry(t *testing.T) {
+	ctx := t.Context()
+	server := miniredis.RunT(t)
+	cache := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	defer cache.Close()
+	q := db.DeliveryQueue{Cache: cache, Prefix: "trace", ScheduleTTL: time.Hour}
+	id := uuid.NewString()
+	at := time.Now()
+	if err := q.Schedule(ctx, id, "old", at); err != nil {
+		t.Fatal(err)
+	}
+	server.FastForward(50 * time.Minute)
+	if err := q.Schedule(ctx, id, "new", at); err != nil {
+		t.Fatal(err)
+	}
+	server.FastForward(11 * time.Minute)
+	var v string
+	if token, err := q.Claim(ctx, &v, func(string) bool { return true }); err != nil || token != "" || v != "" || len(server.Keys()) > 0 {
+		t.Fatal(token, err, v, server.Keys())
+	}
+	for _, ttl := range []time.Duration{-time.Second, time.Nanosecond} {
+		q.ScheduleTTL = ttl
+		if !errors.Is(q.Schedule(ctx, id, "bad", at), db.ErrDelivery) {
+			t.Fatal("accepted ttl", ttl)
+		}
+	}
+}
