@@ -1,0 +1,337 @@
+package adapter
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+)
+
+// The 1.21.1 legacy driver stores the original Dify node ID as _id. Its
+// mappings are independent of the external KnowledgeFS index contract.
+type elasticIndex struct {
+	elasticClient
+	name, dataset string
+}
+
+func (c Elasticsearch) legacy(k domain.Index) (elasticIndex, error) {
+	if k.Backend != "elasticsearch" && k.Backend != "elasticsearch-ja" || !collectionName.MatchString(k.Collection) || k.Collection[0] == '_' || k.Dataset == "" || k.Tenant == "" {
+		return elasticIndex{}, domain.ErrVectorRoute
+	}
+	h, err := c.client()
+	return elasticIndex{h, strings.ToLower(k.Collection), k.Dataset}, err
+}
+
+func legacyElasticMapping(backend string, dim int) fields {
+	content := fields{"type": "text"}
+	props := fields{
+		"page_content": content,
+		"vector":       fields{"type": "dense_vector", "index": true, "dims": dim, "similarity": "cosine"},
+		"metadata":     fields{"type": "object", "properties": fields{"doc_id": fields{"type": "keyword"}, "document_id": fields{"type": "keyword"}}},
+	}
+	doc := fields{"mappings": fields{"properties": props}}
+	if backend == "elasticsearch-ja" {
+		content["analyzer"], content["search_analyzer"] = "ja_analyzer", "ja_analyzer"
+		doc["settings"] = fields{"analysis": fields{"analyzer": fields{"ja_analyzer": fields{
+			"type": "custom", "tokenizer": "kuromoji_tokenizer", "char_filter": []string{"icu_normalizer", "kuromoji_iteration_mark"},
+			"filter": []string{"kuromoji_baseform", "kuromoji_part_of_speech", "ja_stop", "kuromoji_number", "kuromoji_stemmer"},
+		}}}}
+	}
+	return doc
+}
+
+func (c elasticIndex) ensure(ctx context.Context, backend string, dim int) error {
+	var all map[string]elasticMapping
+	path := "/" + c.name
+	err := c.request(ctx, "GET", path+"/_mapping", nil, &all)
+	if errors.Is(err, errNoCollection) {
+		// Creation may race another ingester. Re-read the actual mapping before writing.
+		var result struct{ Acknowledged bool }
+		err = c.request(ctx, "PUT", path, legacyElasticMapping(backend, dim), &result)
+		if err == nil && result.Acknowledged {
+			return nil
+		}
+		err = c.request(ctx, "GET", path+"/_mapping", nil, &all)
+	}
+	if err != nil {
+		return domain.ErrVectorStore
+	}
+	m := all[c.name].Mappings
+	props := m.Properties
+	v := props["vector"]
+	if len(all) != 1 || m.Source.Enabled != nil && !*m.Source.Enabled || props["page_content"].Type != "text" || v.Type != "dense_vector" || !v.Index || v.Similarity != "cosine" || v.Element != "" && v.Element != "float" {
+		return domain.ErrVectorRoute
+	}
+	if v.Dims != dim {
+		return domain.ErrEmbedding
+	}
+	return nil
+}
+
+type elasticHits struct {
+	TimedOut bool                 `json:"timed_out"`
+	Shards   struct{ Failed int } `json:"_shards"`
+	Hits     struct{ Hits []elasticHit }
+}
+
+func (c elasticIndex) hits(ctx context.Context, req fields) ([]elasticHit, error) {
+	var r elasticHits
+	err := c.request(ctx, "POST", "/"+c.name+"/_search", req, &r)
+	if errors.Is(err, errNoCollection) {
+		return nil, nil
+	}
+	if err != nil || r.TimedOut || r.Shards.Failed != 0 || r.Hits.Hits == nil {
+		return nil, domain.ErrVectorStore
+	}
+	return r.Hits.Hits, nil
+}
+
+type elasticHit struct {
+	ID     string  `json:"_id"`
+	Score  float64 `json:"_score"`
+	Source struct {
+		Metadata domain.VectorMetadata `json:"metadata"`
+		Content  string                `json:"page_content"`
+		Vector   []float64             `json:"vector"`
+	} `json:"_source"`
+}
+
+// Dify 1.21.1 left dataset_id dynamically mapped, normally as text with
+// a keyword subfield. Also support deployments with an explicit keyword.
+func (c elasticIndex) filter(documents []string) []fields {
+	owner := fields{"bool": fields{"minimum_should_match": 1, "should": []fields{
+		{"term": fields{"metadata.dataset_id.keyword": c.dataset}}, {"term": fields{"metadata.dataset_id": c.dataset}},
+	}}}
+	filter := []fields{owner}
+	if len(documents) > 0 {
+		filter = append(filter, fields{"terms": fields{"metadata.document_id": documents}})
+	}
+	return filter
+}
+
+func (v Elasticsearch) Search(ctx context.Context, k domain.Index, q domain.VectorQuery) ([]domain.Point, error) {
+	c, err := v.legacy(k)
+	if err != nil {
+		return nil, err
+	}
+	req := fields{"size": q.Limit}
+	filters := c.filter(q.Documents)
+	if len(q.Vector) > 0 {
+		req["knn"] = fields{"field": "vector", "query_vector": q.Vector, "k": q.Limit, "num_candidates": (3*q.Limit + 1) / 2, "filter": filters}
+	} else {
+		req["query"] = fields{"bool": fields{"must": fields{"match": fields{"page_content": q.Text}}, "filter": filters}}
+	}
+	hits, err := c.hits(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Point
+	for _, hit := range hits {
+		p := hit.Source
+		if p.Metadata.Dataset != c.dataset || p.Metadata.Node == "" || p.Metadata.Node != hit.ID || p.Metadata.Document == "" || len(q.Documents) > 0 && !slices.Contains(q.Documents, p.Metadata.Document) {
+			continue
+		}
+		score := 0.0
+		if len(q.Vector) > 0 {
+			score = hit.Score
+			if score < q.Threshold {
+				continue
+			}
+		}
+		out = append(out, domain.Point{VectorMetadata: p.Metadata, Score: score, Vector: p.Vector, Content: p.Content})
+	}
+	return out, nil
+}
+
+type elasticState struct {
+	elasticHit
+	Index string                 `json:"_index"`
+	Found *bool                  `json:"found"`
+	Seq   *int64                 `json:"_seq_no"`
+	Term  int64                  `json:"_primary_term"`
+	Error *struct{ Type string } `json:"error"`
+}
+
+func (c elasticIndex) states(ctx context.Context, ids []string) ([]elasticState, error) {
+	var reply struct{ Docs []elasticState }
+	err := c.request(ctx, "POST", "/"+c.name+"/_mget?_source_includes=metadata", fields{"ids": ids}, &reply)
+	if err != nil {
+		return nil, err
+	}
+	if len(reply.Docs) != len(ids) {
+		return nil, domain.ErrVectorStore
+	}
+	missing := 0
+	for i, s := range reply.Docs {
+		if s.Index != c.name || s.ID != ids[i] {
+			return nil, domain.ErrVectorStore
+		}
+		if s.Error != nil && s.Error.Type == "index_not_found_exception" && s.Found == nil {
+			missing++
+			continue
+		}
+		if s.Found == nil || s.Error != nil {
+			return nil, domain.ErrVectorStore
+		}
+		if *s.Found && (s.Seq == nil || *s.Seq < 0 || s.Term <= 0) {
+			return nil, domain.ErrVectorStore
+		}
+	}
+	if missing == len(ids) {
+		return nil, errNoCollection
+	}
+	if missing != 0 {
+		return nil, domain.ErrVectorStore
+	}
+	return reply.Docs, nil
+}
+
+// A concurrent writer can change ownership after _mget. Never overwrite or
+// delete an unrelated point, even when an old collection name is reused.
+func (c elasticIndex) write(ctx context.Context, ids []string, points []domain.Point) error {
+	current, err := c.states(ctx, ids)
+	if err != nil {
+		return err
+	}
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
+	expected := make([]elasticOp, 0, len(ids))
+	for i, state := range current {
+		meta := fields{"_index": c.name, "_id": state.ID}
+		op := "create"
+		if *state.Found {
+			m := state.Source.Metadata
+			if m.Dataset != c.dataset || m.Node != state.ID {
+				if points == nil {
+					continue
+				}
+				return domain.ErrVectorRoute
+			}
+			meta["if_seq_no"], meta["if_primary_term"] = *state.Seq, state.Term
+			op = "index"
+			if points == nil {
+				op = "delete"
+			}
+		} else if points == nil {
+			continue
+		}
+		if enc.Encode(fields{op: meta}) != nil {
+			return domain.ErrVectorStore
+		}
+		if points != nil {
+			p := points[i]
+			if enc.Encode(fields{"page_content": p.Content, "vector": p.Vector, "metadata": p.VectorMetadata}) != nil {
+				return domain.ErrEmbedding
+			}
+		}
+		expected = append(expected, elasticOp{op, state.ID})
+	}
+	if len(expected) == 0 {
+		return nil
+	}
+	return c.writeBatch(ctx, expected, body.Bytes())
+}
+
+func (v Elasticsearch) Upsert(ctx context.Context, k domain.Index, points []domain.Point) error {
+	if len(points) == 0 {
+		return nil
+	}
+	c, err := v.legacy(k)
+	if err != nil {
+		return err
+	}
+	dim := len(points[0].Vector)
+	ids := make([]string, len(points))
+	seen := map[string]bool{}
+	for i, p := range points {
+		if dim == 0 || len(p.Vector) != dim || p.Document == "" || p.Dataset != k.Dataset || p.Node == "" || seen[p.Node] {
+			return domain.ErrEmbedding
+		}
+		seen[p.Node] = true
+		ids[i] = p.Node
+	}
+	if err = c.ensure(ctx, k.Backend, dim); err != nil {
+		return err
+	}
+	for start := 0; start < len(points); start += 128 {
+		end := min(len(points), start+128)
+		if err = c.write(ctx, ids[start:end], points[start:end]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v Elasticsearch) Delete(ctx context.Context, k domain.Index, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	c, err := v.legacy(k)
+	if err != nil {
+		return err
+	}
+	for batch := range slices.Chunk(ids, 256) {
+		err = c.write(ctx, batch, nil)
+		if errors.Is(err, errNoCollection) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v Elasticsearch) StageMigrationPoints(ctx context.Context, k domain.Index, points []domain.Point) error {
+	return v.Upsert(ctx, k, points)
+}
+
+// The release keys points by doc_id. Page in that order, and defer deletion
+// until every expected ID has been observed in the correct dataset.
+func (v Elasticsearch) VerifyAndPrune(ctx context.Context, k domain.Index, nodes []string) error {
+	c, err := v.legacy(k)
+	if err != nil {
+		return err
+	}
+	expected := make(map[string]bool, len(nodes))
+	for _, id := range nodes {
+		if id == "" || expected[id] {
+			return domain.ErrVectorStore
+		}
+		expected[id] = true
+	}
+	const size = 256
+	req := fields{"size": size, "_source": []string{"metadata"}, "sort": []string{"metadata.doc_id"}, "query": fields{"bool": fields{"filter": c.filter(nil)}}}
+	var stale []string
+	after := ""
+	for {
+		hits, err := c.hits(ctx, req)
+		if err != nil {
+			return err
+		}
+		for _, hit := range hits {
+			m := hit.Source.Metadata
+			if hit.ID <= after || m.Dataset != k.Dataset || m.Node != hit.ID {
+				return domain.ErrVectorStore
+			}
+			after = hit.ID
+			if expected[hit.ID] {
+				delete(expected, hit.ID)
+			} else {
+				stale = append(stale, hit.ID)
+			}
+		}
+		if len(hits) < size {
+			break
+		}
+		req["search_after"] = []string{after}
+	}
+	if len(expected) != 0 {
+		return domain.ErrVectorStore
+	}
+	return v.Delete(ctx, k, stale)
+}

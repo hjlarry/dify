@@ -19,7 +19,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
-type SpaceElastic struct {
+type Elasticsearch struct {
 	Host, User, Password     string
 	Cloud                    bool
 	CloudURL, APIKey, CA     string
@@ -27,10 +27,10 @@ type SpaceElastic struct {
 	RetryTimeout             bool
 }
 
-type spaceElasticClient struct{ vectorHTTP }
+type elasticClient struct{ vectorHTTP }
 
-func (c SpaceElastic) client() (spaceElasticClient, error) {
-	var bad spaceElasticClient
+func (c Elasticsearch) client() (elasticClient, error) {
+	var bad elasticClient
 	var ep domain.VectorEndpoint
 	if c.Cloud {
 		if c.CloudURL == "" || c.APIKey == "" {
@@ -75,10 +75,10 @@ func (c SpaceElastic) client() (spaceElasticClient, error) {
 		tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 		h.client.Transport = tr
 	}
-	return spaceElasticClient{h}, nil
+	return elasticClient{h}, nil
 }
 
-func (c SpaceElastic) Open() domain.OpenSpaceIndex {
+func (c Elasticsearch) Open() domain.OpenSpaceIndex {
 	client, err := c.client()
 	return func(context.Context, domain.SpaceIndex, bool) (domain.SpaceIndexClient, error) {
 		if err != nil {
@@ -87,7 +87,7 @@ func (c SpaceElastic) Open() domain.OpenSpaceIndex {
 		return client, nil
 	}
 }
-func (spaceElasticClient) Close() error { return nil }
+func (elasticClient) Close() error { return nil }
 
 func esSpaceMapping(s domain.SpaceIndex) fields {
 	props := fields{"generation_id": fields{"type": "keyword"}, "content_hash": fields{"type": "keyword"}}
@@ -129,7 +129,7 @@ func (m elasticMapping) valid(s domain.SpaceIndex) bool {
 	return (src == nil || *src) && v.Type == "dense_vector" && v.Index && v.Similarity == "cosine" && v.Dims == s.Dimension && (v.Element == "" || v.Element == "float") && p["generation_id"].Type == "keyword" && p["content_hash"].Type == "keyword"
 }
 
-func (c spaceElasticClient) Execute(ctx context.Context, index string, r domain.SpaceRequest) (*domain.SpaceIndexResult, error) {
+func (c elasticClient) Execute(ctx context.Context, index string, r domain.SpaceRequest) (*domain.SpaceIndexResult, error) {
 	if r.Scope.Dimension > 4096 || !collectionName.MatchString(index) {
 		return nil, domain.ErrVectorRoute
 	}
@@ -167,15 +167,13 @@ func (c spaceElasticClient) Execute(ctx context.Context, index string, r domain.
 	return out, err
 }
 
-func (c spaceElasticClient) bulk(ctx context.Context, index string, r domain.SpaceRequest) error {
+func (c elasticClient) bulk(ctx context.Context, index string, r domain.SpaceRequest) error {
 	var data bytes.Buffer
 	enc := json.NewEncoder(&data)
-	action := "index"
-	ids := r.IDs
+	var ops []elasticOp
 	if r.Operation == "upsert" {
-		ids = make([]string, len(r.Points))
-		for i, p := range r.Points {
-			ids[i] = p.ID
+		for _, p := range r.Points {
+			ops = append(ops, elasticOp{"index", p.ID})
 			_ = enc.Encode(fields{"index": fields{"_index": index, "_id": p.ID}})
 			doc := fields{"generation_id": p.Generation, "content_hash": p.Hash}
 			if r.Scope.Text() {
@@ -188,11 +186,17 @@ func (c spaceElasticClient) bulk(ctx context.Context, index string, r domain.Spa
 			}
 		}
 	} else {
-		action = "delete"
-		for _, id := range ids {
+		for _, id := range r.IDs {
+			ops = append(ops, elasticOp{"delete", id})
 			_ = enc.Encode(fields{"delete": fields{"_index": index, "_id": id}})
 		}
 	}
+	return c.writeBatch(ctx, ops, data.Bytes())
+}
+
+type elasticOp struct{ action, id string }
+
+func (c elasticClient) writeBatch(ctx context.Context, ops []elasticOp, data []byte) error {
 	var batch struct {
 		Items []map[string]struct {
 			Status int
@@ -200,23 +204,24 @@ func (c spaceElasticClient) bulk(ctx context.Context, index string, r domain.Spa
 			Error  any
 		}
 	}
-	err := c.send(ctx, "POST", "/_bulk?refresh=wait_for", "application/x-ndjson", data.Bytes(), &batch)
-	if err != nil || len(batch.Items) != len(ids) {
+	err := c.send(ctx, "POST", "/_bulk?refresh=wait_for", "application/x-ndjson", data, &batch)
+	if err != nil || len(batch.Items) != len(ops) {
 		return domain.ErrVectorStore
 	}
 	for i, ack := range batch.Items {
-		item := ack[action]
-		if item.ID != ids[i] || item.Error != nil {
+		action := ops[i].action
+		item, ok := ack[action]
+		if !ok || len(ack) != 1 || item.ID != ops[i].id || item.Error != nil {
 			return domain.ErrVectorStore
 		}
-		if item.Status != 200 && !(action == "index" && item.Status == 201 || action == "delete" && (item.Status == 202 || item.Status == 404)) {
+		if item.Status != 200 && !((action == "create" || action == "index") && item.Status == 201 || action == "delete" && (item.Status == 202 || item.Status == 404)) {
 			return domain.ErrVectorStore
 		}
 	}
 	return nil
 }
 
-func (c spaceElasticClient) get(ctx context.Context, index string, ids []string) ([]domain.SpacePoint, error) {
+func (c elasticClient) get(ctx context.Context, index string, ids []string) ([]domain.SpacePoint, error) {
 	var resp struct {
 		Docs []struct {
 			ID    string `json:"_id"`
@@ -243,7 +248,7 @@ func (c spaceElasticClient) get(ctx context.Context, index string, ids []string)
 	return points, nil
 }
 
-func (c spaceElasticClient) search(ctx context.Context, index string, r domain.SpaceRequest) ([]domain.SpaceMatch, error) {
+func (c elasticClient) search(ctx context.Context, index string, r domain.SpaceRequest) ([]domain.SpaceMatch, error) {
 	req := fields{"size": r.Limit, "_source": false}
 	filter := fields{"ids": fields{"values": r.IDs}}
 	if r.Scope.Text() {

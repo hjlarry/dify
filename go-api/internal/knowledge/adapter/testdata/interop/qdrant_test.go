@@ -41,6 +41,10 @@ func exerciseStore(t *testing.T, store domain.MigrationIndex, k domain.Index) {
 		t.Fatal("filtered", found, err)
 	}
 	query.Threshold = .8
+	if k.Backend == "elasticsearch" {
+		// Elasticsearch returns (1 + cosine) / 2 for dense vectors.
+		query.Threshold = .81
+	}
 	if got, e := store.Search(ctx, k, query); e != nil || len(got) != 0 {
 		t.Fatal("threshold", got, e)
 	}

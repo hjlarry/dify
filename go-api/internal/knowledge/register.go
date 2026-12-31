@@ -133,16 +133,11 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		s.Transfers = usecase.NewTransfers(store, deps.Objects, transferLimits())
 	}
 	s.SpaceBackend = store.VectorStore
-	if store.VectorStore == "elasticsearch" {
-		s.OpenIndex = adapter.SpaceElastic{
-			Host: cmp.Or(os.Getenv("ELASTICSEARCH_HOST"), "127.0.0.1"), Port: setting("ELASTICSEARCH_PORT", 9200),
-			User: cmp.Or(os.Getenv("ELASTICSEARCH_USERNAME"), "elastic"), Password: cmp.Or(os.Getenv("ELASTICSEARCH_PASSWORD"), "elastic"),
-			Cloud: strings.EqualFold(os.Getenv("ELASTICSEARCH_USE_CLOUD"), "true"), CloudURL: os.Getenv("ELASTICSEARCH_CLOUD_URL"), APIKey: os.Getenv("ELASTICSEARCH_API_KEY"),
-			CA: os.Getenv("ELASTICSEARCH_CA_CERTS"), TimeoutMS: setting("ELASTICSEARCH_REQUEST_TIMEOUT", 100000),
-			Retries: setting("ELASTICSEARCH_MAX_RETRIES", 2), RetryTimeout: !strings.EqualFold(os.Getenv("ELASTICSEARCH_RETRY_ON_TIMEOUT"), "false"),
-		}.Open()
-	}
 	switch q := s.Vectors[store.VectorStore].(type) {
+	case adapter.Elasticsearch:
+		if store.VectorStore == "elasticsearch" {
+			s.OpenIndex = q.Open()
+		}
 	case adapter.Weaviate:
 		s.OpenIndex = func(context.Context, domain.SpaceIndex, bool) (domain.SpaceIndexClient, error) {
 			return q.SpaceClient()
@@ -180,7 +175,15 @@ func vectorStores(store *repo.Store) map[string]domain.VectorStore {
 	tidb := os.Getenv("TIDB_ON_QDRANT_URL")
 	store.TiDBFallback = tidb
 	qdrant := QdrantStore()
+	elastic := adapter.Elasticsearch{
+		Host: cmp.Or(os.Getenv("ELASTICSEARCH_HOST"), "127.0.0.1"), Port: setting("ELASTICSEARCH_PORT", 9200),
+		User: cmp.Or(os.Getenv("ELASTICSEARCH_USERNAME"), "elastic"), Password: cmp.Or(os.Getenv("ELASTICSEARCH_PASSWORD"), "elastic"),
+		Cloud: strings.EqualFold(os.Getenv("ELASTICSEARCH_USE_CLOUD"), "true"), CloudURL: os.Getenv("ELASTICSEARCH_CLOUD_URL"), APIKey: os.Getenv("ELASTICSEARCH_API_KEY"),
+		CA: os.Getenv("ELASTICSEARCH_CA_CERTS"), TimeoutMS: setting("ELASTICSEARCH_REQUEST_TIMEOUT", 100000),
+		Retries: setting("ELASTICSEARCH_MAX_RETRIES", 2), RetryTimeout: !strings.EqualFold(os.Getenv("ELASTICSEARCH_RETRY_ON_TIMEOUT"), "false"),
+	}
 	return map[string]domain.VectorStore{
+		"elasticsearch": elastic, "elasticsearch-ja": elastic,
 		"pgvector":       &adapter.PGVector{Host: os.Getenv("PGVECTOR_HOST"), Port: setting("PGVECTOR_PORT", 5433), User: os.Getenv("PGVECTOR_USER"), Password: os.Getenv("PGVECTOR_PASSWORD"), Database: os.Getenv("PGVECTOR_DATABASE"), Min: setting("PGVECTOR_MIN_CONNECTION", 1), Max: setting("PGVECTOR_MAX_CONNECTION", 5), Bigm: strings.EqualFold(os.Getenv("PGVECTOR_PG_BIGM"), "true")},
 		"weaviate":       adapter.Weaviate{Endpoint: domain.VectorEndpoint{URL: os.Getenv("WEAVIATE_ENDPOINT"), Key: os.Getenv("WEAVIATE_API_KEY")}, BatchSize: setting("WEAVIATE_BATCH_SIZE", 100), Tokenization: os.Getenv("WEAVIATE_TOKENIZATION")},
 		"qdrant":         qdrant,

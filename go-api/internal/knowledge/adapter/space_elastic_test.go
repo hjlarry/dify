@@ -43,7 +43,7 @@ func TestSpaceElasticCloud(t *testing.T) {
 	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cfg := SpaceElastic{Cloud: true, CloudURL: server.URL + "/root/", APIKey: "private", CA: path, Retries: 50, TimeoutMS: 100000}
+	cfg := Elasticsearch{Cloud: true, CloudURL: server.URL + "/root/", APIKey: "private", CA: path, Retries: 50, TimeoutMS: 100000}
 	c, err := cfg.client()
 	if err != nil || c.client.Timeout != 60*time.Second || c.retries != 2 {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestSpaceElasticQuery(t *testing.T) {
 		w.Write([]byte(responses[i.Add(1)-1]))
 	}))
 	defer server.Close()
-	c, err := (SpaceElastic{Host: strings.TrimPrefix(server.URL, "http://"), Port: 9200, User: "user", Password: "password"}).client()
+	c, err := (Elasticsearch{Host: strings.TrimPrefix(server.URL, "http://"), Port: 9200, User: "user", Password: "password"}).client()
 	if err != nil || c.endpoint != server.URL {
 		t.Fatal(err)
 	}

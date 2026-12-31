@@ -11,7 +11,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/cmd/internal/backend"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
-
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
 	"github.com/langgenius/dify/go-api/internal/knowledge/repo"
 	"github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
@@ -97,9 +97,7 @@ func runVectorMigration(ctx context.Context, cfg config.Config, logger *slog.Log
 	}
 	defer b.Close()
 	target := b.Knowledge.SpaceBackend
-	switch target {
-	case "qdrant", "pgvector", "weaviate":
-	default:
+	if _, ok := b.Knowledge.Vectors[target].(domain.MigrationIndex); !ok || target == "tidb_on_qdrant" {
 		return errors.New("unsupported VECTOR_STORE for legacy knowledge migration")
 	}
 	store := &repo.Store{Pool: b.Storage.PG, VectorStore: target, VectorPrefix: os.Getenv("VECTOR_INDEX_NAME_PREFIX")}
