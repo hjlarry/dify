@@ -21,14 +21,22 @@ The migration package can contain:
 
 Only single source workspace exports are supported. The source and target workspace names do not need to match.
 
+## Prepare the worker
+
+Use the [Go worker](../../go-api/README.md) connected to the source deployment for exports and the target deployment for imports. With Compose, run the following from `docker/` in each environment. This opens a worker shell in a private directory. Run the remaining examples there.
+
+```sh
+docker compose exec worker sh -ec 'umask 077; dir=$(mktemp -d); cd "$dir"; pwd; exec sh'
+```
+
+Record the directory printed by `pwd`. The worker runs as UID 10001. Copy the package securely between the two private directories and verify that the destination worker can read it. A container replacement can discard these directories. Keep the source copy until you have validated the import, then remove temporary copies from both deployments. For a source build, substitute the absolute path to the matching `go-api/bin/worker` and load the environment for the intended deployment.
+
 ## Recommended Flow: Wizard Export + Import
 
 Run the wizard from the source environment:
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask app-migration-wizard
+/app/worker app-migration-wizard
 ```
 
 The wizard asks you to select the source workspace, choose workflow/chatflow apps, discover referenced tools, set import behavior, and write the final migration package JSON.
@@ -36,9 +44,7 @@ The wizard asks you to select the source workspace, choose workflow/chatflow app
 Then copy the generated JSON package to the target environment and import it:
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask import-app-migration \
+/app/worker import-app-migration \
   --input migration-data-20260528-120000.json \
   --target-tenant "production Workspace"
 ```
@@ -48,9 +54,7 @@ This wizard + import combination is the recommended migration workflow because t
 ## Wizard Command
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask app-migration-wizard
+/app/worker app-migration-wizard
 ```
 
 The wizard has no CLI options. Its interactive inputs are:
@@ -70,9 +74,7 @@ The wizard has no CLI options. Its interactive inputs are:
 ## Import Command
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask import-app-migration --input migration-package.json --target-tenant "target Workspace"
+/app/worker import-app-migration --input migration-package.json --target-tenant "target Workspace"
 ```
 
 Options:
@@ -104,17 +106,13 @@ Scripted export is supported for automation. The recommended scripted path is:
 Generate the template:
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask app-migration-template --output export-config.json
+/app/worker app-migration-template --output export-config.json
 ```
 
 Edit `export-config.json`, then run:
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask export-app-migration \
+/app/worker export-app-migration \
   --input export-config.json \
   --output migration-package.json
 ```
@@ -122,9 +120,7 @@ uv run flask export-app-migration \
 Import it:
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask import-app-migration \
+/app/worker import-app-migration \
   --input migration-package.json \
   --target-tenant "production Workspace"
 ```
@@ -132,9 +128,7 @@ uv run flask import-app-migration \
 ### Template Command
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask app-migration-template [--output export-config.json] [--overwrite]
+/app/worker app-migration-template [--output export-config.json] [--overwrite]
 ```
 
 Options:
@@ -145,9 +139,7 @@ Options:
 ### Scripted Export Command
 
 ```bash
-cd api
-source .venv/bin/activate
-uv run flask export-app-migration --input export-config.json --output migration-package.json
+/app/worker export-app-migration --input export-config.json --output migration-package.json
 ```
 
 Options:
@@ -192,7 +184,7 @@ Fields:
 - `source_tenant.mode`: must be `single`.
 - `source_tenant.id`: optional source workspace UUID. Use this when workspace names are duplicated or when you want strict source selection.
 - `source_tenant.name`: required source workspace name. When `source_tenant.id` is set, the ID and name must match.
-- `apps.modes`: optional list of app modes for validation. Supported values are `workflow` and `advanced-chat`.
+- `apps.modes` accepts `workflow` and `advanced-chat` for validation. To limit the export, set `apps.all` to `false` and choose individual `apps.ids`.
 - `apps.ids`: app IDs to export when `apps.all` is `false`.
 - `apps.all`: when `true`, export all supported apps in the selected source workspace. When `false`, export only `apps.ids`.
 - `include_referenced_tools`: recommended `true`. Automatically discovers tools referenced by selected workflow/chatflow apps.
@@ -215,6 +207,8 @@ Built-in and plugin tools are not serialized into the package. The migration rep
 MCP providers are also dependency-only unless `include_secrets` is enabled. If MCP secrets are not exported, configure the corresponding MCP provider manually in the target workspace before running migrated workflows.
 
 ## Secret Handling
+
+On import, API providers without credentials use `auth_type=none`, including when updating an existing provider. Check authentication before enabling callers. The Go importer restores a supplied MCP catalog offline. Refresh missing catalogs from the configured MCP endpoint and reauthorize OAuth clients in the destination.
 
 The safe default is `include_secrets: false`.
 
