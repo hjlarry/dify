@@ -481,6 +481,26 @@ Preview `/app/worker remove-orphaned-files-on-storage --dry-run` before deleting
 
 Run `docker compose exec worker /app/worker cleanup-orphaned-draft-variables --dry-run` to count variables and file references for missing apps. The report shows the ten largest groups. The command leaves active apps and queued app deletions alone. Use `--max-apps` and `--batch-size` to limit each pass. Remove `--dry-run` to confirm interactively, or supply `--force` for an unattended pass. It keeps failed file references for retry and exits unsuccessfully when cleanup is incomplete.
 
+### Transfer workflows between workspaces
+
+Use the v1 JSON package for workflow and advanced-chat drafts, custom API tools, workflow tools and MCP connections. Keep both the selection and the package on a private mounted volume. Run the export commands against the source database and the import command against the destination.
+
+```sh
+/app/worker app-migration-wizard
+/app/worker app-migration-template --output /private/selection.json
+# Edit selection.json before running the next command.
+/app/worker export-app-migration --input /private/selection.json --output /private/workflows.json
+/app/worker import-app-migration --input /private/workflows.json --target-tenant "$DESTINATION_ID" --id-strategy generate-new-id --conflict-strategy fail
+```
+
+The wizard and the scripted export are independent. The template selects every supported app in the named workspace. For a subset, set `apps.all` to false and fill in `apps.ids`. As in 1.21.1, `apps.modes` validates the accepted names but does not narrow that selection. Specify `source_tenant.id` as well as its name to disambiguate duplicate names. Files are written with mode 0600. Use `--overwrite` to replace an existing output.
+
+By default the export omits API credentials, clears secret environment variable values in the exported DSL and lists MCP references as dependencies. On import, an API declaration without credentials uses `auth_type=none`, including on update. Check these settings before running a migrated app. With `include_secrets` enabled, the file can contain readable secrets, addresses and headers. Transfer it privately and remove the copy after validation. MCP import restores a supplied tool catalog without contacting the server. Refresh missing catalogs, reauthorize OAuth clients and verify uploaded icons in the destination. Built-ins, plugins, datasets and file objects must already be available there.
+
+The earliest owner runs the import unless `--operator-email` selects another target member. The package defaults to `preserve-id` and `fail`. The wizard proposes `update`. Use `generate-new-id` to copy apps within a shared database. API and MCP providers receive destination IDs on creation. Workflow tools and their backing apps support preserved IDs. The command publishes a backing workflow if needed and leaves ordinary callers as drafts. Review the mapping and unresolved references before publishing callers. `--create-app-api-token-on-import` creates an app key only when none exists. `--no-create-app-api-token-on-import` leaves keys untouched.
+
+Each resource commits separately. On failure, inspect the partial report before retrying. `skip` retains matched resources and `update` overwrites them. A retry with generated IDs can create more apps. A split match between different destination tools stops the command. Test a restored copy of the destination before moving live workspaces.
+
 ### Export live app logs as an operator
 
 Use the Worker in a trusted administrative session. This command resolves the owner from the supplied ID and reads live logs without a Console session.
