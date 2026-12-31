@@ -122,38 +122,6 @@ func (o logExportOptions) configure(t *domain.ExportTask) error {
 
 // The temporary file must be on the destination filesystem for an
 // atomic rename. Storage consumes a rewound file after successful flush.
-func publishLogExport(ctx context.Context, o logExportOptions, storage blob.Store, write func(io.Writer) error) error {
-	var dir string
-	if !o.storage {
-		dir = filepath.Dir(o.filename)
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			return err
-		}
-	}
-	file, err := os.CreateTemp(dir, ".dify-logs-*.csv")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	defer file.Close()
-	if err = write(file); err != nil {
-		return err
-	}
-	if err = ctx.Err(); err != nil {
-		return err
-	}
-	if o.storage {
-		if _, err = file.Seek(0, io.SeekStart); err != nil {
-			return err
-		}
-		return storage.CreateFrom(ctx, o.filename, file)
-	}
-	if err = file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), o.filename)
-}
-
 func runLogExport(ctx context.Context, cfg config.Config, logger *slog.Logger, _ string, args []string, help io.Writer) error {
 	o, err := parseLogExport(args, help)
 	if err != nil {
@@ -197,7 +165,7 @@ func runLogExport(ctx context.Context, cfg config.Config, logger *slog.Logger, _
 			}
 		}
 	}()
-	err = publishLogExport(ctx, o, storage, func(w io.Writer) error {
+	err = publishOperatorFile(ctx, o.filename, storage, func(w io.Writer) error {
 		return svc.WriteLogCSV(ctx, task, w, &written)
 	})
 	if err == nil {

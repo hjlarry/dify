@@ -175,6 +175,10 @@ Local Compose leaves `MARKETPLACE_ENABLED=false`. To provision new workspaces fr
 
 The Worker pins resolved versions, follows the Daemon task ID and polls every five seconds with up to 60 retries. If a response is lost before the task ID is stored, the Worker looks for an outstanding Marketplace task with the exact pinned set. The Daemon accepts requests separately from PostgreSQL, so duplicate requests after a crash remain possible. Successful jobs leave the queue. Inspect `go_plugin_defaults.failed_at` and `failure` for terminal failures. As in 1.21.1, valid model preferences can be applied even if one of the plugins fails.
 
+### Extract a plugin migration inventory
+
+With the upgraded database and a private writable directory mounted at `/exports`, run `/app/worker extract-plugins --output_file /exports/plugins.jsonl --workers 10`. The release's scan begins on 2023-04-03 at 08:59:24 UTC. Each workspace read uses one consistent database snapshot. The JSONL contains a tenant ID and sorted plugin IDs from model providers, built-in tools, workflow tool nodes and classic Agent tools. This scan never converts apps or installs plugins. Start with a new filename for a fresh inventory. An existing valid inventory is appended to, with local mode 0600 and atomic publication after the entire scan succeeds.
+
 ### Configure system OAuth clients
 
 On the operator terminal run `docker compose exec worker /app/worker setup-system-tool-oauth-client --provider org/plugin/provider`. Use `setup-system-trigger-oauth-client` or `setup-datasource-oauth-client` for the other registries. Supply a single JSON object at the hidden prompt. The compatible `--client-params` flag can expose the value through shell history and process listings. The command does not log the input or the installation key.

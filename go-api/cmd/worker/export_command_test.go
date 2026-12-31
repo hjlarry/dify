@@ -62,7 +62,11 @@ func TestLogExportPublish(t *testing.T) {
 		if remote {
 			o.filename = "saved.csv"
 		}
-		err := publishLogExport(ctx, o, storage, func(dst io.Writer) error {
+		var target blob.Store
+		if remote {
+			target = storage
+		}
+		err := publishOperatorFile(ctx, o.filename, target, func(dst io.Writer) error {
 			if _, err := io.WriteString(dst, "partial"); err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +79,7 @@ func TestLogExportPublish(t *testing.T) {
 			t.Fatal(string(body), err)
 		}
 	}
-	if err := publishLogExport(ctx, logExportOptions{filename: file}, nil, func(w io.Writer) error {
+	if err := publishOperatorFile(ctx, file, nil, func(w io.Writer) error {
 		_, err := io.WriteString(w, "complete")
 		return err
 	}); err != nil {

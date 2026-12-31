@@ -37,6 +37,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	"finalize-builder-origin-backfill":    runBuilderOrigin,
 	"backfill-plugin-auto-upgrade":        runPluginUpgradeBackfill,
 	setupToolClient:                       runSystemOAuth, setupTriggerClient: runSystemOAuth, setupSourceClient: runSystemOAuth,
+	"extract-plugins":    runPluginInventory,
 	"create-tenant":      runCreateTenant,
 	freeLogCommand:       runFreeLogs,
 	orphanDraftCommand:   runDraftCleanup,
