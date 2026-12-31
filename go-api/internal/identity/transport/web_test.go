@@ -114,20 +114,30 @@ func TestAnonymousPassportAdmission(t *testing.T) {
 	call("site", "hello", token, "invalid", 401)
 	call("site", "hello", "", "", 401)
 	call("site", "another", token, "", 401)
-	policy := &webPolicy{mode: "private_all"}
+	policy := &webPolicy{}
 	cfg.Edition = "ENTERPRISE"
 	f.auth.Enterprise = policy
-	if d, _ = call("site", "hello", token, "", 401); d["code"] != "web_sso_auth_required" {
-		t.Fatal(d)
+	for _, mode := range []string{"private", "private_all", "sso_verified"} {
+		policy.mode = mode
+		for _, path := range []string{"site", "passport"} {
+			denied, _ := call(path, "hello", token, "", 401)
+			if denied["code"] != "web_sso_auth_required" || denied["access_token"] != nil {
+				t.Fatal(mode, path, denied)
+			}
+		}
+		call("passport", "hello", "", "", 401)
+		status("", token, "", false, false)
 	}
-	call("passport", "hello", "", "", 401)
-	status("", token, "", false, false)
-	policy.mode = ""
-	if d, _ = call("site", "hello", token, "", 503); d["code"] != "web_app_access_unavailable" {
-		t.Fatal(d)
+	for _, mode := range []string{"", "unknown-private-policy"} {
+		policy.mode = mode
+		for _, path := range []string{"site", "passport", "passport/status"} {
+			blocked, _ := call(path, "hello", token, "", 503)
+			if blocked["code"] != "web_app_access_unavailable" || blocked["message"] != "Web app access service is unavailable." || len(blocked) != 3 {
+				t.Fatal(mode, path, blocked)
+			}
+		}
+		call("passport", "hello", "", "", 503)
 	}
-	call("passport", "hello", "", "", 503)
-	call("passport/status", "hello", token, "", 503)
 	policy.mode = "public"
 	call("site", "hello", token, "", 200)
 	pgtest.Exec(t, db, "UPDATE end_users SET account_id=$1 WHERE app_id=$2", account, appA)
