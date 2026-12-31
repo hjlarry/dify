@@ -131,6 +131,7 @@ func TestNativeAgentHTTP(t *testing.T) {
 	}
 }
 
+// spec: agent-v2-conversation-runtime/explain-stopped-executions-in-history
 func TestNativeAgentStop(t *testing.T) {
 	for _, tc := range []struct{ kind, status string }{{"run_cancelled", "cancelled"}, {"run_failed", "failed"}, {"run_succeeded", "failed"}, {"unavailable", "running"}} {
 		t.Run(tc.kind, func(t *testing.T) {

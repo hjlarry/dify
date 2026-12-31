@@ -133,3 +133,21 @@ func TestCallLogUsage(t *testing.T) {
 		t.Fatal(total)
 	}
 }
+
+// spec: agent-v2-conversation-runtime/distinguish-a-wait-ending-from-execution-failure
+// spec: agent-v2-conversation-runtime/explain-stopped-executions-in-history
+func TestCallLogWaitAndStopMessages(t *testing.T) {
+	deadline, ended, reason := "deadline_exceeded", "2026-02-01T01:00:00Z", "native_model_provider_timeout"
+	for _, tc := range []struct{ lifecycle, want string }{
+		{"running", ""},
+		{"stopped", "Stopped because the execution deadline was reached."},
+		{"stop_unconfirmed", "A stop was requested, but no confirmation was received."},
+		{"outcome_unknown", "The execution outcome could not be confirmed."},
+	} {
+		s := CallLogStatus{Lifecycle: tc.lifecycle, WaitReason: &deadline, WaitEnded: &ended, StopReason: &deadline, StopRequested: &ended, Reason: &reason}
+		status, failure := s.Messages()
+		if failure != "" || status != tc.want {
+			t.Errorf("%s: status=%q failure=%q", tc.lifecycle, status, failure)
+		}
+	}
+}

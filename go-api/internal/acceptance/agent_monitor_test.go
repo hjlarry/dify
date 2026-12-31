@@ -293,6 +293,7 @@ func TestAgentMonitorLogs(t *testing.T) {
 	}
 }
 
+// spec: agent-v2-conversation-runtime/explain-stopped-executions-in-history
 func TestAgentMonitorMessages(t *testing.T) {
 	m := monitorSetup(t)
 	direct, run := m.addMonitorHistory()
@@ -323,10 +324,15 @@ func TestAgentMonitorMessages(t *testing.T) {
 	if rows := messages(direct, "source=dev", 1); rows[0].(object)["query"] != "debug" || read(direct) != "" {
 		t.Fatal(rows)
 	}
-	m.exec(`UPDATE messages SET message_metadata='{"agent_stop_confirmed":true}' WHERE conversation_id=$1 AND invoke_from='web-app'`, direct)
+	m.exec(`UPDATE messages SET answer='partial',message_metadata='{"agent_stop_requested":true}' WHERE conversation_id=$1 AND invoke_from='web-app'`, direct)
+	pending := messages(direct, "source=web", 1)[0].(object)
+	if pending["answer"] != "partial" || pending["status"] == "stopped" || pending["error"] != "A stop was requested for this Agent run." {
+		t.Fatal(pending)
+	}
+	m.exec(`UPDATE messages SET message_metadata='{"agent_stop_requested":true,"agent_stop_confirmed":true}' WHERE conversation_id=$1 AND invoke_from='web-app'`, direct)
 	row := messages(direct, "sources=web&sources=dev&limit=1&sort_order=asc", 2)[0].(object)
 	first := read(direct)
-	if !strings.HasPrefix(first, m.Account+"/") || row["status"] != "stopped" || row["error"] != "The Agent execution was stopped." || row["feedback_enabled"] != true || row["query"] != "browser" {
+	if !strings.HasPrefix(first, m.Account+"/") || row["status"] != "stopped" || row["error"] != "The Agent execution was stopped." || row["feedback_enabled"] != true || row["answer"] != "partial" || row["query"] != "browser" {
 		t.Fatal(row, first)
 	}
 	messages(direct, "", 1)
