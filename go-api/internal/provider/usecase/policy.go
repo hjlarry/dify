@@ -7,7 +7,17 @@ import (
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
-func (s *Service) checkCredential(ctx context.Context, id, provider string, kind commercial.CredentialType) error {
+type policyStage uint8
+
+const (
+	publishPolicy policyStage = iota
+	runtimePolicy
+)
+
+func (s *Service) checkCredential(ctx context.Context, id, provider string, kind commercial.CredentialType, stage policyStage) error {
+	if stage == runtimePolicy && s.Auth.Config.DisableRuntimeCredentialCheck {
+		return nil
+	}
 	if s.Auth.Config.Edition != "ENTERPRISE" || id == "" {
 		return nil
 	}
@@ -31,7 +41,7 @@ func (s *Service) CheckModel(ctx context.Context, scope domain.Scope, target dom
 	if !w.hasModel(p, target) {
 		return domain.ErrMissing
 	}
-	_, err = s.resolve(ctx, w, target)
+	_, err = s.resolve(ctx, w, target, publishPolicy)
 	return err
 }
 
@@ -62,5 +72,5 @@ func (s *Service) CheckToolPolicy(ctx context.Context, scope domain.Scope, provi
 	if credential != "" && rows[0].ID != credential {
 		return domain.ErrCredentialMissing
 	}
-	return s.checkCredential(ctx, rows[0].ID, provider, commercial.ToolCredential)
+	return s.checkCredential(ctx, rows[0].ID, provider, commercial.ToolCredential, publishPolicy)
 }

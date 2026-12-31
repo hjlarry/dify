@@ -57,7 +57,7 @@ func (s *Service) parameterTool(ctx context.Context, sc domain.Scope, d *domain.
 	if err != nil {
 		return err
 	}
-	if err = s.checkCredential(ctx, record.ID, d.ID.String(), commercial.ToolCredential); err != nil {
+	if err = s.checkCredential(ctx, record.ID, d.ID.String(), commercial.ToolCredential, runtimePolicy); err != nil {
 		return err
 	}
 	fields, err := p.Fields(record.Kind)

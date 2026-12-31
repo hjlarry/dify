@@ -243,3 +243,18 @@ func TestWorkspacePluginSettings(t *testing.T) {
 		t.Fatal(c.DefaultPluginIDs)
 	}
 }
+
+func TestEnterpriseCredentialPolicyMode(t *testing.T) {
+	const k = "ENTERPRISE_DISABLE_RUNTIME_CREDENTIAL_CHECK"
+	t.Setenv("DEPLOYMENT_EDITION", "ENTERPRISE")
+	for _, s := range []string{"", "false", "malformed", "true"} {
+		t.Setenv(k, s)
+		if LoadFromEnv().DisableRuntimeCredentialCheck != (s == "true") {
+			t.Fatal(s)
+		}
+	}
+	t.Setenv("DEPLOYMENT_EDITION", "COMMUNITY")
+	if LoadFromEnv().DisableRuntimeCredentialCheck {
+		t.Fatal("enterprise setting leaked to community")
+	}
+}

@@ -19,7 +19,7 @@ func TestEnterprisePublishPolicy(t *testing.T) {
 	stop := d.start("api")
 	d.Login()
 	d.openModel()
-	app, _ := d.publish(graphLLM)
+	app, key := d.publish(graphLLM)
 	token := d.settingsToken()
 	stop()
 	var mode atomic.Int32
@@ -54,7 +54,7 @@ func TestEnterprisePublishPolicy(t *testing.T) {
 	}))
 	t.Cleanup(ee.Close)
 	d.env = append(d.env, "DEPLOYMENT_EDITION=ENTERPRISE", "ENTERPRISE_API_URL="+ee.URL, "ENTERPRISE_API_SECRET_KEY=ee", "ENTERPRISE_PLUGIN_MANAGER_API_URL="+ee.URL, "ENTERPRISE_PLUGIN_MANAGER_API_SECRET_KEY=pm")
-	d.start("api")
+	stop = d.start("api")
 	path := openPrefix + "/apps/" + app + ":publish"
 	d.json(token, "POST", path, object{}, 400)
 	mode.Store(1)
@@ -67,5 +67,17 @@ func TestEnterprisePublishPolicy(t *testing.T) {
 	err := db.QueryRow(t.Context(), `SELECT count(*) FROM workflows WHERE app_id=$1 AND version<>'draft'`, app).Scan(&versions)
 	if err != nil || versions != 2 || checks.Load() != 3 {
 		t.Fatal("unexpected policy checks or releases", versions, checks.Load(), err)
+	}
+	stop()
+	d.env = append(d.env, "ENTERPRISE_DISABLE_RUNTIME_CREDENTIAL_CHECK=true")
+	d.start("api")
+	mode.Store(0)
+	d.runApp(key)
+	if checks.Load() != 3 {
+		t.Fatal("unexpected runtime check", checks.Load())
+	}
+	d.json(token, "POST", path, object{}, 400)
+	if checks.Load() != 4 {
+		t.Fatal("release policy was skipped", checks.Load())
 	}
 }

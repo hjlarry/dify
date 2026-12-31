@@ -80,7 +80,7 @@ func (s *Service) PluginModels(ctx context.Context, scope domain.Scope, q ModelQ
 		}
 		var limits Object
 		if q.Model != nil && *q.Model != "" && q.Type == "llm" {
-			bound, err := s.resolve(ctx, w, r.target)
+			bound, err := s.resolve(ctx, w, r.target, runtimePolicy)
 			if err != nil {
 				return nil, err
 			}

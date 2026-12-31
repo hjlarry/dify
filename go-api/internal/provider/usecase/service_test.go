@@ -148,6 +148,14 @@ func TestProviderConfiguration(t *testing.T) {
 	if out, err := denied.Resolve(ctx, sc, chat); !errors.Is(err, commercial.ErrCredentialDenied) || out.Credentials != nil || checks != 2 {
 		t.Fatal("policy not enforced on repeat", err, checks)
 	}
+	denied.Auth.Config.DisableRuntimeCredentialCheck = true
+	denied.Vault = svc.Vault
+	if m, err := denied.Resolve(ctx, sc, chat); err != nil || m.Name != "test-chat" || checks != 2 {
+		t.Fatal("runtime-only selection", err, checks)
+	}
+	if err := denied.CheckModel(ctx, sc, chat); !errors.Is(err, commercial.ErrCredentialDenied) || checks != 3 {
+		t.Fatal("publish policy must still apply", err, checks)
+	}
 	resolved, err := svc.Resolve(ctx, sc, domain.Target{Type: "llm"})
 	if err != nil || resolved.Name != "test-chat" || resolved.Credentials["api_key"] != secret || resolved.Credentials["endpoint"] != "updated" {
 		t.Fatal("did not reuse hidden secret", err)

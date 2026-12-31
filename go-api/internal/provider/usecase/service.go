@@ -229,7 +229,7 @@ func (s *Service) Credential(ctx context.Context, w Workspace, e domain.Edit, fo
 	return s.Store.Edit(ctx, w.Scope, e)
 }
 
-func (s *Service) resolve(ctx context.Context, w Workspace, t domain.Target) (domain.Model, error) {
+func (s *Service) resolve(ctx context.Context, w Workspace, t domain.Target, stage policyStage) (domain.Model, error) {
 	p, err := w.Provider(t)
 	if err != nil {
 		return domain.Model{}, err
@@ -246,7 +246,7 @@ func (s *Service) resolve(ctx context.Context, w Workspace, t domain.Target) (do
 	if selected.plain != nil {
 		return resolved(selected.plain), nil
 	}
-	if err = s.checkCredential(ctx, selected.credential.ID, p.ID.String(), commercial.ModelCredential); err != nil {
+	if err = s.checkCredential(ctx, selected.credential.ID, p.ID.String(), commercial.ModelCredential, stage); err != nil {
 		return domain.Model{}, err
 	}
 	fields, err := p.Fields(selected.modelKey)
@@ -274,7 +274,7 @@ func (s *Service) Resolve(ctx context.Context, scope domain.Scope, t domain.Targ
 			return domain.Model{}, domain.ErrMissing
 		}
 	}
-	return s.resolve(ctx, w, t)
+	return s.resolve(ctx, w, t, runtimePolicy)
 }
 
 func (w Workspace) checkDefault(t domain.Target) error {
@@ -322,7 +322,7 @@ func (s *Service) Moderate(ctx context.Context, tenant, user, app, text string) 
 	config.System = nil
 	id, _ := domain.ParseID("openai")
 	target := domain.Target{Provider: id, Type: "moderation", Model: "omni-moderation-latest"}
-	model, err := s.resolve(ctx, Workspace{Providers: providers, Config: config, Scope: scope}, target)
+	model, err := s.resolve(ctx, Workspace{Providers: providers, Config: config, Scope: scope}, target, runtimePolicy)
 	if err != nil {
 		return false, err
 	}

@@ -174,6 +174,17 @@ func TestToolCredentialRuntime(t *testing.T) {
 	if len(checks) != 3 || checks[0] != second || checks[1] != second || checks[2] != first {
 		t.Fatal("wrong credential policy order", checks)
 	}
+	denied.Auth.Config.DisableRuntimeCredentialCheck = true
+	denied.Vault = svc.Vault
+	if req, err := denied.ResolveTool(ctx, scope, id, "lookup", first); err != nil || req.Dispatch.CredentialID != first || len(checks) != 3 {
+		t.Fatal("runtime policy", err)
+	}
+	if err := denied.CheckToolPolicy(ctx, scope, mock.Provider, first); !errors.Is(err, commercial.ErrCredentialDenied) || len(checks) != 4 {
+		t.Fatal("release policy", err)
+	}
+	if _, err := denied.ResolveTool(ctx, domain.Scope{Tenant: uuid.NewString(), Account: scope.Account}, id, "lookup", first); err == nil {
+		t.Fatal("foreign credential")
+	}
 	tested, check, err := svc.ResolveTestTool(ctx, scope, id, "lookup", first, allowed)
 	if err != nil || check == nil || check.Status != "valid" || tested.Dispatch.CredentialID != first || tested.Dispatch.Credentials[key] != secret {
 		t.Fatal("explicit test selection", err)

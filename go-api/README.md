@@ -182,7 +182,10 @@ Chat, legacy Agent Chat and Chatflow messages emit token counts, durations,
 recorded time to first token and structured logs. Enterprise inference requires
 the credential policy service (`ENTERPRISE_PLUGIN_MANAGER_API_URL` and
 `ENTERPRISE_PLUGIN_MANAGER_API_SECRET_KEY`) by default. A rejected policy
-prevents generation and emits no completed-message event.
+prevents generation and emits no completed-message event. The release setting
+`ENTERPRISE_DISABLE_RUNTIME_CREDENTIAL_CHECK=true` opts out of repeated policy
+checks during runtime. Published workflows may then use credentials after a policy
+change until revalidated. Publish checks and tenant ownership checks still apply.
 
 Finished workflows and single-node drafts emit correlated spans and structured
 detail logs. Approval pauses emit no terminal event. The Worker reopens each

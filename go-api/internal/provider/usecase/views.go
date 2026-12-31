@@ -288,7 +288,7 @@ func (s *Service) customSchema(ctx context.Context, w Workspace, t domain.Target
 	if _, ok := w.Config.Active(t); !ok || !w.Config.IsEnabled(t) {
 		return nil, nil
 	}
-	model, err := s.resolve(ctx, w, t)
+	model, err := s.resolve(ctx, w, t, runtimePolicy)
 	if err != nil {
 		return nil, err
 	}

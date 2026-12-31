@@ -106,7 +106,7 @@ func (s *Service) prepareTool(ctx context.Context, sc domain.Scope, p domain.Too
 	id := p.ID
 	d := domain.Dispatch{ID: id, Identifier: p.Identifier, Tenant: sc.Tenant, User: sc.Account, CredentialType: "unauthorized", Credentials: domain.Credentials{}}
 	if record.ID != "" {
-		if err = s.checkCredential(ctx, record.ID, id.String(), commercial.ToolCredential); err != nil {
+		if err = s.checkCredential(ctx, record.ID, id.String(), commercial.ToolCredential, runtimePolicy); err != nil {
 			return req, err
 		}
 		if record.NeedsRefresh() {

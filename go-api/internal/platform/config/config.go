@@ -74,6 +74,7 @@ type Config struct {
 	EnterpriseAPISecret                   string
 	PluginManagerURL                      string
 	PluginManagerSecret                   string
+	DisableRuntimeCredentialCheck         bool
 	SaaSGRPCAddr                          string // Phase 2 optional unified gRPC transport
 	EnterpriseGRPCAddr                    string // Phase 2 optional unified gRPC transport
 	Edition                               string // "COMMUNITY" | "CLOUD" | "ENTERPRISE"
@@ -157,6 +158,8 @@ func LoadFromEnv() Config {
 		ScheduleBatch:        envIntOr("WORKFLOW_SCHEDULE_POLLER_BATCH_SIZE", 100),
 		ScheduleMaxDispatch:  envIntOr("WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK", 0),
 		ShutdownTimeout:      time.Duration(envIntOr("SHUTDOWN_TIMEOUT_SECONDS", 15)) * time.Second,
+
+		DisableRuntimeCredentialCheck: edition == "ENTERPRISE" && envBool("ENTERPRISE_DISABLE_RUNTIME_CREDENTIAL_CHECK", false),
 
 		AgentPackageBytes:      int64(envIntOr("AGENT_PACKAGE_MAX_BYTES", 512<<20)),
 		AgentManifestBytes:     int64(envIntOr("AGENT_PACKAGE_MAX_MANIFEST_BYTES", 5<<20)),
