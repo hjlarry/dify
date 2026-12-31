@@ -37,6 +37,12 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 	defer conn.Close()
 	store := repo.Store{Pool: conn.PG}
 	switch spaceAction(command) {
+	case "shadow-report":
+		items, err := readControlInputs[control.ShadowAuthorizationObservationInput](*input, false)
+		if err != nil {
+			return err
+		}
+		return outputEvidence(store.ReportShadow(ctx, items, *apply))
 	case "quarantine-resolve":
 		items, err := readControlInputs[control.QuarantineResolutionInput](*input, false)
 		if err != nil {

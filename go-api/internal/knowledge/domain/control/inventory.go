@@ -140,3 +140,22 @@ func (e *LegacyExpiry) UnmarshalJSON(data []byte) error {
 	*e = LegacyExpiry(stamp.Format(layout + zone))
 	return nil
 }
+
+// Also validate persisted watermarks on the read path. An incomplete
+// ledger must not silently lower the required authorization epochs.
+func (w *Watermark) UnmarshalJSON(raw []byte) error {
+	var v map[string]*int64
+	if json.Unmarshal(raw, &v) != nil || len(v) != 4 {
+		return invalidInput
+	}
+	for key, dest := range map[string]*int64{
+		"membership_epoch": &w.Membership, "space_acl_epoch": &w.SpaceACL,
+		"external_access_epoch": &w.External, "content_policy_revision": &w.Policy,
+	} {
+		if v[key] == nil || *v[key] < 0 {
+			return invalidInput
+		}
+		*dest = *v[key]
+	}
+	return nil
+}

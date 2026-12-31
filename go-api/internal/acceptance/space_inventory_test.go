@@ -11,7 +11,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
-func controlFile(t *testing.T, items ...object) string {
+func controlFile(t testing.TB, items ...object) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "records.jsonl")
 	var buf strings.Builder

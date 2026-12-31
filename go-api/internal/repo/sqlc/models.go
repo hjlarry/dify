@@ -247,6 +247,69 @@ type EndUserConnection struct {
 	UpdatedAt                   pgtype.Timestamp `json:"updated_at"`
 }
 
+type KnowledgeFsWorkspaceCutoverLedger struct {
+	ID                             pgtype.UUID      `json:"id"`
+	TenantID                       pgtype.UUID      `json:"tenant_id"`
+	Phase                          string           `json:"phase"`
+	SourceRevisionWatermark        []byte           `json:"source_revision_watermark"`
+	FinalRevisionWatermark         []byte           `json:"final_revision_watermark"`
+	AppliedRevisionWatermark       []byte           `json:"applied_revision_watermark"`
+	SourceTaskWatermark            int64            `json:"source_task_watermark"`
+	FinalTaskWatermark             *int64           `json:"final_task_watermark"`
+	AppliedTaskWatermark           int64            `json:"applied_task_watermark"`
+	FreezeAt                       pgtype.Timestamp `json:"freeze_at"`
+	CutoverAt                      pgtype.Timestamp `json:"cutover_at"`
+	RolledBackAt                   pgtype.Timestamp `json:"rolled_back_at"`
+	RollbackCutoffAt               pgtype.Timestamp `json:"rollback_cutoff_at"`
+	ObservationStartedAt           pgtype.Timestamp `json:"observation_started_at"`
+	ObservationWindowEndsAt        pgtype.Timestamp `json:"observation_window_ends_at"`
+	ObservationCompletedAt         pgtype.Timestamp `json:"observation_completed_at"`
+	MaximumTaskExpiresAt           pgtype.Timestamp `json:"maximum_task_expires_at"`
+	IrreversibleCleanupAt          pgtype.Timestamp `json:"irreversible_cleanup_at"`
+	ProductRoutesEnabled           bool             `json:"product_routes_enabled"`
+	CapabilityV2Enabled            bool             `json:"capability_v2_enabled"`
+	IntegratedModeEnabled          bool             `json:"integrated_mode_enabled"`
+	LegacyAclReadOnly              bool             `json:"legacy_acl_read_only"`
+	SmokeResults                   []byte           `json:"smoke_results"`
+	LegacyDependencyReport         []byte           `json:"legacy_dependency_report"`
+	LegacyDependencyCheckedAt      pgtype.Timestamp `json:"legacy_dependency_checked_at"`
+	LegacyDependencyReady          bool             `json:"legacy_dependency_ready"`
+	CasVersion                     int64            `json:"cas_version"`
+	CreatedAt                      pgtype.Timestamp `json:"created_at"`
+	UpdatedAt                      pgtype.Timestamp `json:"updated_at"`
+	ShadowStartedAt                pgtype.Timestamp `json:"shadow_started_at"`
+	ShadowCompletedAt              pgtype.Timestamp `json:"shadow_completed_at"`
+	ShadowEvidenceDigest           *string          `json:"shadow_evidence_digest"`
+	ShadowObservationCount         int64            `json:"shadow_observation_count"`
+	ShadowWindowStartedAt          pgtype.Timestamp `json:"shadow_window_started_at"`
+	ShadowWindowEndedAt            pgtype.Timestamp `json:"shadow_window_ended_at"`
+	ShadowTrafficZero              bool             `json:"shadow_traffic_zero"`
+	ShadowTrafficZeroEvidence      []byte           `json:"shadow_traffic_zero_evidence"`
+	ShadowLatestObservedRevision   []byte           `json:"shadow_latest_observed_revision"`
+	ShadowProducer                 *string          `json:"shadow_producer"`
+	ShadowCompletedByOperator      *string          `json:"shadow_completed_by_operator"`
+	ShadowCompletedByAccountID     pgtype.UUID      `json:"shadow_completed_by_account_id"`
+	RemoteActivationID             *string          `json:"remote_activation_id"`
+	RemoteActivationRevision       *int64           `json:"remote_activation_revision"`
+	RemoteActivationDigest         *string          `json:"remote_activation_digest"`
+	RemoteActivationControlSpaceID pgtype.UUID      `json:"remote_activation_control_space_id"`
+	RemoteActivationActivatedAt    pgtype.Timestamp `json:"remote_activation_activated_at"`
+	RemoteActivationUpdatedAt      pgtype.Timestamp `json:"remote_activation_updated_at"`
+	RemoteActivationAcknowledgedAt pgtype.Timestamp `json:"remote_activation_acknowledged_at"`
+	RemoteActivationApplied        *bool            `json:"remote_activation_applied"`
+	RemoteActivationReplayed       *bool            `json:"remote_activation_replayed"`
+	RemoteFreezeID                 *string          `json:"remote_freeze_id"`
+	RemoteFreezeRevision           *int64           `json:"remote_freeze_revision"`
+	RemoteFreezeDigest             *string          `json:"remote_freeze_digest"`
+	RemoteFreezeTaskWatermark      *int64           `json:"remote_freeze_task_watermark"`
+	RemoteFreezeControlSpaceID     pgtype.UUID      `json:"remote_freeze_control_space_id"`
+	RemoteFreezeFrozenAt           pgtype.Timestamp `json:"remote_freeze_frozen_at"`
+	RemoteFreezeUpdatedAt          pgtype.Timestamp `json:"remote_freeze_updated_at"`
+	RemoteFreezeAcknowledgedAt     pgtype.Timestamp `json:"remote_freeze_acknowledged_at"`
+	RemoteFreezeApplied            *bool            `json:"remote_freeze_applied"`
+	RemoteFreezeReplayed           *bool            `json:"remote_freeze_replayed"`
+}
+
 type Workflow struct {
 	ID                    pgtype.UUID      `json:"id"`
 	TenantID              pgtype.UUID      `json:"tenant_id"`

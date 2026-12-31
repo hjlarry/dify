@@ -198,6 +198,7 @@ type Querier interface {
 	AppTriggerList(ctx context.Context, arg AppTriggerListParams) ([]AppTrigger, error)
 	AppUploadCandidates(ctx context.Context, arg AppUploadCandidatesParams) ([]string, error)
 	AppendAgentCallMessage(ctx context.Context, arg AppendAgentCallMessageParams) (AgentCallMessage, error)
+	AppendShadowObservation(ctx context.Context, arg AppendShadowObservationParams) (int64, error)
 	ApplyFreeDebit(ctx context.Context, arg ApplyFreeDebitParams) (int64, error)
 	// A binding to any exact historical or draft version retains an inline Agent.
 	// A roster Agent is archived with its own app; external bindings stay pinned.
@@ -430,6 +431,7 @@ type Querier interface {
 	CountOpenControlIssues(ctx context.Context, arg CountOpenControlIssuesParams) (int64, error)
 	CountOtherMCPConnections(ctx context.Context, arg CountOtherMCPConnectionsParams) (int64, error)
 	CountPluginMigrationTargets(ctx context.Context, tenants []string) (int64, error)
+	CountShadowDifferences(ctx context.Context, arg CountShadowDifferencesParams) (int64, error)
 	CountTriggerSubscriptions(ctx context.Context, arg CountTriggerSubscriptionsParams) (int64, error)
 	CreateAgentSessionBinding(ctx context.Context, arg CreateAgentSessionBindingParams) (int64, error)
 	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)
@@ -920,6 +922,7 @@ type Querier interface {
 	// feedback continue to use the actor-scoped LockFeedbackTarget.
 	LockConsoleFeedbackTarget(ctx context.Context, arg LockConsoleFeedbackTargetParams) (string, error)
 	LockControlInventory(ctx context.Context, tenant string) (LockControlInventoryRow, error)
+	LockControlLedger(ctx context.Context, tenant string) (KnowledgeFsWorkspaceCutoverLedger, error)
 	LockConversationAgent(ctx context.Context, arg LockConversationAgentParams) (string, error)
 	LockConversationDeletion(ctx context.Context, arg LockConversationDeletionParams) (LockConversationDeletionRow, error)
 	LockConversationForms(ctx context.Context, arg LockConversationFormsParams) ([]string, error)
@@ -1012,6 +1015,7 @@ type Querier interface {
 	LockSandboxUsageEvent(ctx context.Context, arg LockSandboxUsageEventParams) (LockSandboxUsageEventRow, error)
 	LockSegmentChildren(ctx context.Context, arg LockSegmentChildrenParams) ([]LockSegmentChildrenRow, error)
 	LockSetup(ctx context.Context) error
+	LockShadowDifference(ctx context.Context, arg LockShadowDifferenceParams) (LockShadowDifferenceRow, error)
 	LockSiteSettings(ctx context.Context, arg LockSiteSettingsParams) (LockSiteSettingsRow, error)
 	LockSkill(ctx context.Context, arg LockSkillParams) (string, error)
 	LockSourceCredential(ctx context.Context, arg LockSourceCredentialParams) (string, error)
@@ -1595,6 +1599,7 @@ type Querier interface {
 	SettleInitialSource(ctx context.Context, arg SettleInitialSourceParams) (int64, error)
 	SettleTriggerRefund(ctx context.Context, arg SettleTriggerRefundParams) error
 	SetupState(ctx context.Context) (SetupStateRow, error)
+	ShadowObservationExists(ctx context.Context, arg ShadowObservationExistsParams) (bool, error)
 	// Both publication and grant issuance acquire the app before space epochs.
 	ShareGrantApp(ctx context.Context, arg ShareGrantAppParams) (string, error)
 	// Membership changes hold the workspace row first. Issuance takes this
