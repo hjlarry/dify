@@ -346,6 +346,12 @@ As in 1.21.1, a reset rotates each tenant key and removes custom `providers`, `p
 
 Local and S3 storage stage replacements before committing the new public keys. If interrupted, keep writers stopped. Run the same command with `--recover-only` to finish committed local key publication and verify matching files without another purge. A failure before the database commit leaves the existing keys in place. Azure rotates by creating versions in the vault. Previous versions remain available and a SQL rollback cannot undo an external version creation.
 
+### Repair app sites
+
+Run `docker compose exec worker /app/worker fix-app-site-missing` to recreate missing sites for retained apps. It leaves existing sites and internal Agent execution apps alone. The app keeps its original audit fields. Site language comes from the workspace owner or the earliest remaining member, with an English fallback.
+
+The command scans by app ID. A deleted workspace, a missing member or another repair winning the lock counts as skipped. Each repair commits independently. A failed insert is reported with a nonzero exit and can be retried after correcting the data.
+
 ### Maintain console accounts
 
 Run these commands from a trusted operator terminal with the same database, Redis and password settings as the API.

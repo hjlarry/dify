@@ -163,3 +163,24 @@ func TestAtomicStarterDraft(t *testing.T) {
 		t.Fatal(apps, sites, drafts, err)
 	}
 }
+
+func TestSiteRepairRollsBackOneApp(t *testing.T) {
+	s, sc := fixture(t)
+	pgtest.Exec(t, s.Pool, `INSERT INTO apps(id,tenant_id,name,mode,enable_site,enable_api)
+ VALUES('10000000-0000-4000-8000-000000000001',$1,'First','chat',true,true),
+ ('20000000-0000-4000-8000-000000000002',$1,'Second','workflow',true,true)`, sc.Tenant)
+	pgtest.Exec(t, s.Pool, "ALTER TABLE sites ADD CONSTRAINT fail_first CHECK(title<>'First')")
+	stats, err := s.RepairSites(t.Context())
+	if err == nil || stats.Failed != 1 || stats.Created != 1 {
+		t.Fatal(stats, err)
+	}
+	var name string
+	if err = s.Pool.QueryRow(t.Context(), "SELECT title FROM sites").Scan(&name); err != nil || name != "Second" {
+		t.Fatal(name, err)
+	}
+	pgtest.Exec(t, s.Pool, "ALTER TABLE sites DROP CONSTRAINT fail_first")
+	stats, err = s.RepairSites(t.Context())
+	if err != nil || stats.Failed != 0 || stats.Created != 1 {
+		t.Fatal(stats, err)
+	}
+}

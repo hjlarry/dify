@@ -22,10 +22,12 @@ RETURNING id::text;
 
 -- name: CreateAppSite :execrows
 INSERT INTO sites(app_id,title,icon_type,icon,icon_background,default_language,customize_token_strategy,code,custom_disclaimer,created_by,updated_by)
-SELECT a.id,a.name,a.icon_type,a.icon,a.icon_background,coalesce(nullif(u.interface_language,''),'en-US'),
-       'not_allow',sqlc.arg(code),'',a.created_by,a.updated_by
-FROM apps a JOIN accounts u ON u.id=a.created_by
-WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid;
+SELECT a.id,a.name,a.icon_type,a.icon,a.icon_background,CASE WHEN u.interface_language=ANY(sqlc.arg(languages)::text[]) THEN u.interface_language ELSE 'en-US' END,
+       'not_allow',sqlc.arg(code)::text,'',a.created_by,a.updated_by
+FROM apps a JOIN accounts u ON u.id=sqlc.arg(account)::text::uuid
+WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.id=sqlc.arg(app)::text::uuid
+ AND NOT EXISTS(SELECT 1 FROM sites s WHERE s.app_id=a.id)
+ AND NOT EXISTS(SELECT 1 FROM sites s WHERE s.code=sqlc.arg(code)::text);
 
 -- name: UpdateApp :exec
 UPDATE apps SET

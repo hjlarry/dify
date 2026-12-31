@@ -1037,6 +1037,7 @@ type Querier interface {
 	MessageUpload(ctx context.Context, arg MessageUploadParams) (MessageUploadRow, error)
 	MetadataEnabled(ctx context.Context, arg MetadataEnabledParams) (bool, error)
 	MismatchedHistoryShards(ctx context.Context, arg MismatchedHistoryShardsParams) (bool, error)
+	MissingAppSites(ctx context.Context, afterID string) ([]MissingAppSitesRow, error)
 	MoveMetadataValues(ctx context.Context, arg MoveMetadataValuesParams) error
 	NativeCallLogTarget(ctx context.Context, arg NativeCallLogTargetParams) (NativeCallLogTargetRow, error)
 	NativeLogUsage(ctx context.Context, arg NativeLogUsageParams) (NativeLogUsageRow, error)
@@ -1490,6 +1491,7 @@ type Querier interface {
 	SignalExecutionStop(ctx context.Context, arg SignalExecutionStopParams) (int64, error)
 	SignedToolTenant(ctx context.Context, fileID string) (string, error)
 	SignedUploadTenant(ctx context.Context, fileID string) (string, error)
+	SiteRepairMember(ctx context.Context, arg SiteRepairMemberParams) (string, error)
 	SkillBlob(ctx context.Context, arg SkillBlobParams) (SkillBlobRow, error)
 	SkillFiles(ctx context.Context, arg SkillFilesParams) ([]byte, error)
 	SkillNames(ctx context.Context, arg SkillNamesParams) ([]string, error)

@@ -32,6 +32,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	resetPasswordCommand:                  runAccountReset,
 	"reset-encrypt-key-pair":              runKeyReset,
 	"provision-deployment-credential-key": runDeploymentKey,
+	"fix-app-site-missing":                runSiteRepair,
 	"create-tenant":                       runCreateTenant,
 	freeLogCommand:                        runFreeLogs,
 	orphanDraftCommand:                    runDraftCleanup,

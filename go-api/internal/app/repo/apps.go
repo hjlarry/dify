@@ -127,16 +127,8 @@ func create(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m domain.M
 		return "", err
 	}
 	scope.App = id
-	token, err := code(16)
-	if err != nil {
+	if err = createSite(ctx, q, scope); err != nil {
 		return "", err
-	}
-	n, err := q.CreateAppSite(ctx, sqlc.CreateAppSiteParams{Tenant: scope.Tenant, App: id, Code: &token})
-	if err != nil {
-		return "", err
-	}
-	if n != 1 {
-		return "", domain.ErrForbidden
 	}
 	if m.Mode == "chat" || m.Mode == "agent-chat" {
 		if model == nil {

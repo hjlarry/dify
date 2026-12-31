@@ -124,20 +124,30 @@ func (q *Queries) CreateAppKey(ctx context.Context, arg CreateAppKeyParams) (Cre
 
 const createAppSite = `-- name: CreateAppSite :execrows
 INSERT INTO sites(app_id,title,icon_type,icon,icon_background,default_language,customize_token_strategy,code,custom_disclaimer,created_by,updated_by)
-SELECT a.id,a.name,a.icon_type,a.icon,a.icon_background,coalesce(nullif(u.interface_language,''),'en-US'),
-       'not_allow',$1,'',a.created_by,a.updated_by
-FROM apps a JOIN accounts u ON u.id=a.created_by
-WHERE a.tenant_id=$2::text::uuid AND a.id=$3::text::uuid
+SELECT a.id,a.name,a.icon_type,a.icon,a.icon_background,CASE WHEN u.interface_language=ANY($1::text[]) THEN u.interface_language ELSE 'en-US' END,
+       'not_allow',$2::text,'',a.created_by,a.updated_by
+FROM apps a JOIN accounts u ON u.id=$3::text::uuid
+WHERE a.tenant_id=$4::text::uuid AND a.id=$5::text::uuid
+ AND NOT EXISTS(SELECT 1 FROM sites s WHERE s.app_id=a.id)
+ AND NOT EXISTS(SELECT 1 FROM sites s WHERE s.code=$2::text)
 `
 
 type CreateAppSiteParams struct {
-	Code   *string `json:"code"`
-	Tenant string  `json:"tenant"`
-	App    string  `json:"app"`
+	Languages []string `json:"languages"`
+	Code      string   `json:"code"`
+	Account   string   `json:"account"`
+	Tenant    string   `json:"tenant"`
+	App       string   `json:"app"`
 }
 
 func (q *Queries) CreateAppSite(ctx context.Context, arg CreateAppSiteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, createAppSite, arg.Code, arg.Tenant, arg.App)
+	result, err := q.db.Exec(ctx, createAppSite,
+		arg.Languages,
+		arg.Code,
+		arg.Account,
+		arg.Tenant,
+		arg.App,
+	)
 	if err != nil {
 		return 0, err
 	}
