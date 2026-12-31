@@ -204,6 +204,9 @@ func TestLegacyAndPrivateProviderBindings(t *testing.T) {
 	}
 }
 
+// spec: credential-management/ee-activate-the-first-assigned-custom-model-credential
+// spec: credential-management/ee-activate-the-first-assigned-provider-credential
+// spec: credential-management/ee-reject-activation-using-a-credential-from-another-workspace
 func TestEnterpriseActivation(t *testing.T) {
 	ctx := t.Context()
 	s := &repo.Store{Pool: pgtest.Open(t)}
