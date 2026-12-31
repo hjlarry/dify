@@ -341,6 +341,10 @@ Like 1.21.1, the job targets ended runs, independently of Sandbox retention. It 
 
 Plan these cutoffs together. When midnight retention deletes a run first, the 02:00 job can no longer find it to remove the messages. The independent 04:00 job uses message creation time and its own subscription checks.
 
+### Add Qdrant payload indexes
+
+Run `/app/worker add-qdrant-index` to create a keyword index for `metadata.doc_id` on each collection in `dataset_collection_bindings`. Override the field with `--field metadata.document_id`. The worker uses the configured HTTP(S) `QDRANT_URL`, `QDRANT_API_KEY` and `QDRANT_CLIENT_TIMEOUT`. Embedded local paths and gRPC-only deployments are unsupported. It waits for completion, skips missing collections without provisioning them and reports other failures with a nonzero exit after processing the remaining bindings.
+
 ### Recover legacy metadata definitions
 
 Run `/app/worker old-metadata-migration` on the upgraded database if historical documents have JSON metadata without field definitions or bindings. This scans all workspaces. It adds missing custom fields as strings and links each to the source documents. Existing types and document JSON stay unchanged. The newest document containing a key supplies the field creator, with the document ID breaking timestamp ties. Each binding retains the document creator.

@@ -314,3 +314,21 @@ func (c qdrantCollection) fullText(ctx context.Context, q domain.VectorQuery, mu
 		}
 	}
 }
+
+// AddKeywordIndex operates on a bound collection without provisioning it.
+// A removed collection is a normal outcome for historical bindings.
+func (v Qdrant) AddKeywordIndex(ctx context.Context, collection, field string) (bool, error) {
+	if !collectionName.MatchString(collection) || strings.TrimSpace(field) == "" {
+		return false, domain.ErrVectorRoute
+	}
+	h, err := newVectorHTTP(v.Endpoint, "api-key", v.Timeout)
+	if err != nil {
+		return false, err
+	}
+	c := qdrantCollection{vectorHTTP: h, base: "/collections/" + collection}
+	err = c.call(ctx, "PUT", "/index?wait=true", fields{"field_name": field, "field_schema": "keyword"}, nil)
+	if errors.Is(err, errNoCollection) {
+		return false, nil
+	}
+	return err == nil, err
+}

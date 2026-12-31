@@ -1244,6 +1244,7 @@ type Querier interface {
 	PurgeTraceInvocations(ctx context.Context, ids []string) error
 	PurgeTraceRuns(ctx context.Context, ids []string) error
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
+	QdrantIndexCollections(ctx context.Context) ([]string, error)
 	QueueAgentInvestigation(ctx context.Context, arg QueueAgentInvestigationParams) (int64, error)
 	// Hand expired/released protections to the normal file cleanup job in the
 	// same transaction. It rechecks all live references before detaching keys.
