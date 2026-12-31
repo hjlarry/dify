@@ -30,7 +30,7 @@
     }
   },
   "scripts": {
-    "gen-api-openapi": "uv run --frozen --project ../../api ../../api/dev/generate_swagger_specs.py --output-dir openapi && uv run --frozen --project ../../api ../../api/dev/generate_fastopenapi_specs.py --output-dir openapi",
+    "gen-api-openapi": "node scripts/export-api-specs.mjs",
     "gen-api-contract-from-openapi": "node -e \"if (process.env.CI) fs.rmSync('generated/api', { recursive: true, force: true })\" && openapi-ts -f openapi-ts.api.config.ts && node scripts/patch-api-streaming-contracts.mjs && node scripts/add-orpc-error-maps.ts && vp fmt generated/api && pnpm run gen-console-routes",
     "gen-api-contract": "pnpm run gen-api-openapi && pnpm run gen-api-contract-from-openapi",
     "gen-enterprise-contract": "openapi-ts -f openapi-ts.enterprise.config.ts && pnpm run gen-console-routes",
