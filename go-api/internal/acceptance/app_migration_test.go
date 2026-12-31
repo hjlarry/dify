@@ -25,7 +25,7 @@ func (d *deployment) migrationSource() (sel migration.Selection, child, parent, 
 		"parameters": []object{{"name": "left", "description": "First", "form": "llm"}, {"name": "right", "description": "Second", "form": "llm"}}, "labels": []string{"search"}}, 200)
 	tool = d.JSON("GET", base+"get?workflow_app_id="+child, nil, 200)["workflow_tool_id"].(string)
 	parent, _ = d.publish(fmt.Sprintf(`{"nodes":[{"id":"s","data":{"type":"start"}},
-        {"id":"w","data":{"type":"tool","provider_type":"workflow","provider_id":%q,"tool_name":"pick","tool_parameters":{"left":"blue","right":"amber"}}},
+        {"id":"w","data":{"type":"tool","provider_type":"workflow","provider_id":%q,"provider_name":"pick","tool_name":"pick","tool_label":"Pick","tool_configurations":{},"tool_parameters":{"left":"blue","right":"amber"}}},
         {"id":"end","data":{"type":"end","outputs":[{"variable":"choice","value_type":"string","value_selector":["w","choice"]}]}}],
         "edges":[{"source":"s","target":"w"},{"source":"w","target":"end"}]}`, tool))
 	sel = migration.Template()
