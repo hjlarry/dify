@@ -50,6 +50,51 @@ func (q *Queries) MigrationApps(ctx context.Context, arg MigrationAppsParams) ([
 	return items, nil
 }
 
+const migrationToolOptions = `-- name: MigrationToolOptions :many
+SELECT 'api_tool'::text AS kind, p.id::text AS id,p.name,''::text AS alias
+FROM tool_api_providers p WHERE p.tenant_id=$1::text::uuid
+UNION ALL
+SELECT 'workflow_tool'::text,p.id::text,p.name,''::text
+FROM tool_workflow_providers p WHERE p.tenant_id=$1::text::uuid
+UNION ALL
+SELECT 'mcp_tool'::text,p.id::text,p.name,p.server_identifier::text
+FROM tool_mcp_providers p WHERE p.tenant_id=$1::text::uuid
+ORDER BY name,id
+`
+
+type MigrationToolOptionsRow struct {
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Alias string `json:"alias"`
+}
+
+// The interactive preview must never read provider credentials or schemas.
+func (q *Queries) MigrationToolOptions(ctx context.Context, tenant string) ([]MigrationToolOptionsRow, error) {
+	rows, err := q.db.Query(ctx, migrationToolOptions, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MigrationToolOptionsRow{}
+	for rows.Next() {
+		var i MigrationToolOptionsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.Name,
+			&i.Alias,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const migrationWorkspaces = `-- name: MigrationWorkspaces :many
 SELECT t.id::text AS id,t.name,coalesce((
     SELECT a.id::text FROM tenant_account_joins j JOIN accounts a ON a.id=j.account_id

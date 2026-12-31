@@ -1087,6 +1087,8 @@ type Querier interface {
 	MigrateTenantPreferredModelProvidersIDs(ctx context.Context, changes []byte) (int64, error)
 	MigrateToolBuiltinProvidersIDs(ctx context.Context, changes []byte) (int64, error)
 	MigrationApps(ctx context.Context, arg MigrationAppsParams) ([]MigrationAppsRow, error)
+	// The interactive preview must never read provider credentials or schemas.
+	MigrationToolOptions(ctx context.Context, tenant string) ([]MigrationToolOptionsRow, error)
 	MigrationWorkspaces(ctx context.Context, arg MigrationWorkspacesParams) ([]MigrationWorkspacesRow, error)
 	MismatchedHistoryShards(ctx context.Context, arg MismatchedHistoryShardsParams) (bool, error)
 	MissingAppSites(ctx context.Context, afterID string) ([]MissingAppSitesRow, error)

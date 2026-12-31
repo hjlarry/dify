@@ -53,3 +53,15 @@ func (s *Store) MigrationApps(ctx context.Context, tenant string, selection migr
 	}
 	return apps, nil
 }
+
+func (s *Store) MigrationToolOptions(ctx context.Context, tenant string) ([]migration.ToolOption, error) {
+	rows, err := sqlc.New(s.Pool).MigrationToolOptions(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	options := make([]migration.ToolOption, len(rows))
+	for i, r := range rows {
+		options[i] = migration.ToolOption(r)
+	}
+	return options, nil
+}

@@ -15,3 +15,15 @@ WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid
   AND a.mode IN ('workflow','advanced-chat') AND NOT a.is_universal
   AND (sqlc.arg(all_apps)::boolean OR a.id=ANY(sqlc.arg(app_ids)::text[]::uuid[]))
 ORDER BY a.name,a.id;
+
+-- name: MigrationToolOptions :many
+-- The interactive preview must never read provider credentials or schemas.
+SELECT 'api_tool'::text AS kind, p.id::text AS id,p.name,''::text AS alias
+FROM tool_api_providers p WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid
+UNION ALL
+SELECT 'workflow_tool'::text,p.id::text,p.name,''::text
+FROM tool_workflow_providers p WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid
+UNION ALL
+SELECT 'mcp_tool'::text,p.id::text,p.name,p.server_identifier::text
+FROM tool_mcp_providers p WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid
+ORDER BY name,id;

@@ -92,3 +92,52 @@ func TestAppMigrationExport(t *testing.T) {
 		t.Fatal("manual only")
 	}
 }
+
+func TestAppMigrationWizard(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	stop := d.start("api")
+	d.Login()
+	_, _, _, tool := d.migrationSource()
+	stop()
+	path := filepath.Join(d.dir, "wizard.json")
+	run := func(ok bool, answers ...string) string {
+		t.Helper()
+		out := d.operatorCommand(ok, strings.Join(answers, "\n")+"\n", "app-migration-wizard")
+		if strings.Contains(out, migrationKey) {
+			t.Fatal("printed credentials")
+		}
+		return out
+	}
+	run(false, "1", "0")
+	run(false, "", "", "", "", "", "", "", "", path, "n")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("written before confirmation")
+	}
+	out := run(true, "", "all", "y", "yes", "1,1", "", "n", "y", "", "", path, "")
+	if !strings.Contains(out, "[auto]") || !strings.Contains(out, "[manual]") || !strings.Contains(out, "Migration export summary") {
+		t.Fatal(out)
+	}
+	read := func() migration.Package {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := migration.ReadPackage(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := read()
+	if len(p.Workflows) != 2 || len(p.WorkflowTools) != 1 || len(p.API) != 1 || p.WorkflowTools[0]["id"] != tool || p.Metadata.Secrets || !p.Metadata.Import.CreateToken ||
+		p.Workflows[0]["create_app_api_token_on_import"] != true || p.Metadata.Import.Conflict != "update" || p.Metadata.Import.IDStrategy != "preserve-id" {
+		t.Fatal("wizard defaults")
+	}
+	run(false, "", "", "", "", "", "", "", "", path, "")
+	run(true, "", "1", "n", "y", "all", "", "y", "n", "generate-new-id", "skip", path, "y", "y")
+	p = read()
+	if len(p.Workflows) != 1 || len(p.WorkflowTools) != 0 || !p.Metadata.Secrets || p.Metadata.Import.Conflict != "skip" || p.Metadata.Import.IDStrategy != "generate-new-id" || len(p.API) != 1 || p.API[0]["credentials"] == nil {
+		t.Fatal("explicit wizard choices")
+	}
+}
