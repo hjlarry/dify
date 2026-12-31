@@ -51,6 +51,7 @@ type ImportOptions struct {
 }
 
 type PendingImport struct {
+	CreateID    string                `json:"-"`
 	ToolTargets map[string]ToolTarget `json:"-"`
 	Files       []PackageFile         `json:"-"`
 	Warnings    []View                `json:"warnings,omitempty"`

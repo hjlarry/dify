@@ -215,6 +215,9 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 		}
 		return s.importAgent(ctx, scope, *agent, doc.Dependencies, result)
 	}
+	if created {
+		doc.App.ImportID = pending.CreateID
+	}
 	doc.App.HoldAccess = created && s.Auth.Config.Edition == "ENTERPRISE"
 	id, mode, warnings, err := s.Apps.Import(ctx, scope, doc, pending.DraftHash)
 	if err != nil {

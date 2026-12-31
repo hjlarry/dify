@@ -6,12 +6,15 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/domain/migration"
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
+	"github.com/langgenius/dify/go-api/internal/commercial"
 	identity "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/redis/go-redis/v9"
 )
 
 func TestMigrationWorkspaceSelection(t *testing.T) {
@@ -124,5 +127,66 @@ func TestMigrationTargetAndToken(t *testing.T) {
 	keys, err := s.Keys(ctx, sc)
 	if err != nil || created.Load() != 1 || len(keys) != 1 || !strings.HasPrefix(keys[0].Token, "app-") {
 		t.Fatal(created.Load(), len(keys), err)
+	}
+}
+
+func TestMigrationWorkflowConflicts(t *testing.T) {
+	s, sc := fixture(t)
+	ctx := t.Context()
+	cache := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	t.Cleanup(func() { cache.Close() })
+	s.Cache = cache
+	svc := usecase.Service{Apps: s, Auth: &identity.Console{Enterprise: commercial.CommunityPorts{}, SaaS: commercial.CommunityPorts{}}}
+	target, err := svc.ResolveMigrationTarget(ctx, migration.Metadata{}, sc.Tenant, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.NewString()
+	const raw = `version: 0.7.0
+kind: app
+app:
+  name: Migrated
+  mode: workflow
+  import_id: 55555555-5555-4555-a555-555555555555
+workflow:
+  graph:
+    nodes:
+    - id: start
+      data: {type: start}
+    edges: []
+`
+	opts := migration.Options{CreateToken: true}
+	result, err := svc.MigrateWorkflow(ctx, target, opts, id, raw)
+	if err != nil || result.ID != id || result.Status != "created" || !result.TokenCreated {
+		t.Fatal(result, err)
+	}
+	if _, err := svc.MigrateWorkflow(ctx, target, opts, id, raw); err == nil {
+		t.Fatal("overwrite on conflict")
+	}
+	changed := strings.Replace(raw, "Migrated", "Updated", 1)
+	sc.App = id
+	for _, tc := range []struct{ strategy, status, name string }{{"skip", "skipped", "Migrated"}, {"update", "updated", "Updated"}} {
+		opts.Conflict = tc.strategy
+		result, err = svc.MigrateWorkflow(ctx, target, opts, id, changed)
+		if err != nil || result.ID != id || result.Status != tc.status || result.TokenCreated {
+			t.Fatal(result, err)
+		}
+		doc, err := s.Export(ctx, sc, "", false)
+		if err != nil || doc.App.Name != tc.name {
+			t.Fatal(doc.App, err)
+		}
+	}
+	if keys, err := s.Keys(ctx, sc); err != nil || len(keys) != 1 {
+		t.Fatal(len(keys), err)
+	}
+	opts.IDStrategy = "generate-new-id"
+	result, err = svc.MigrateWorkflow(ctx, target, opts, id, raw)
+	if err != nil || result.ID == id || result.ID == "55555555-5555-4555-a555-555555555555" || result.Status != "created" || !result.TokenCreated {
+		t.Fatal(result, err)
+	}
+	for _, invalid := range []string{strings.Replace(raw, "0.7.0", "1.0.0", 1), strings.Replace(raw, "mode: workflow", "mode: chat", 1)} {
+		if _, err := svc.MigrateWorkflow(ctx, target, opts, id, invalid); err == nil {
+			t.Fatal("accepted incompatible workflow")
+		}
 	}
 }

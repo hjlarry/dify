@@ -47,17 +47,19 @@ func (q *Queries) ConsoleAppMode(ctx context.Context, arg ConsoleAppModeParams) 
 }
 
 const createApp = `-- name: CreateApp :one
-INSERT INTO apps(tenant_id,name,description,mode,icon_type,icon,icon_background,enable_site,enable_api,
+INSERT INTO apps(id,tenant_id,name,description,mode,icon_type,icon,icon_background,enable_site,enable_api,
                  created_by,updated_by,maintainer,use_icon_as_answer_icon,max_active_requests)
-VALUES($1::text::uuid,$2,$3,$4::text,$5,$6,$7,
-       $4::text<>'agent' AND NOT $8::boolean,
-       $4::text<>'agent' AND NOT $8::boolean,
-       $9::text::uuid,$9::text::uuid,$9::text::uuid,
-       $10,$11::integer)
+VALUES(coalesce(nullif($1::text,'')::uuid,gen_random_uuid()),
+       $2::text::uuid,$3,$4,$5::text,$6,$7,$8,
+       $5::text<>'agent' AND NOT $9::boolean,
+       $5::text<>'agent' AND NOT $9::boolean,
+       $10::text::uuid,$10::text::uuid,$10::text::uuid,
+       $11,$12::integer)
 RETURNING id::text
 `
 
 type CreateAppParams struct {
+	ImportID            string  `json:"import_id"`
 	Tenant              string  `json:"tenant"`
 	Name                string  `json:"name"`
 	Description         string  `json:"description"`
@@ -73,6 +75,7 @@ type CreateAppParams struct {
 
 func (q *Queries) CreateApp(ctx context.Context, arg CreateAppParams) (string, error) {
 	row := q.db.QueryRow(ctx, createApp,
+		arg.ImportID,
 		arg.Tenant,
 		arg.Name,
 		arg.Description,

@@ -32,6 +32,7 @@ var (
 
 type Scope struct{ Tenant, Account, App, Agent string }
 type Metadata struct {
+	ImportID       string  `json:"-" yaml:"-"` // Allocated only by trusted import paths, never from a DSL.
 	HoldAccess     bool    `json:"-" yaml:"-"` // Create offline until Enterprise confirms the WebApp access mode.
 	Name           string  `json:"name"`
 	Mode           string  `json:"mode"`

@@ -118,7 +118,7 @@ func createAppRecord(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m
 	if err := checkIcon(ctx, q, scope.Tenant, m.IconType, m.Icon); err != nil {
 		return "", err
 	}
-	return q.CreateApp(ctx, sqlc.CreateAppParams{HoldAccess: m.HoldAccess, Tenant: scope.Tenant, Account: scope.Account, Name: m.Name, Mode: m.Mode, Description: m.Description, Icon: m.Icon, IconType: m.IconType, IconBackground: m.IconBackground, UseIconAsAnswerIcon: m.AnswerIcon, MaxActiveRequests: m.MaxActive})
+	return q.CreateApp(ctx, sqlc.CreateAppParams{ImportID: m.ImportID, HoldAccess: m.HoldAccess, Tenant: scope.Tenant, Account: scope.Account, Name: m.Name, Mode: m.Mode, Description: m.Description, Icon: m.Icon, IconType: m.IconType, IconBackground: m.IconBackground, UseIconAsAnswerIcon: m.AnswerIcon, MaxActiveRequests: m.MaxActive})
 }
 
 func create(ctx context.Context, q *sqlc.Queries, scope domain.Scope, m domain.Metadata, model map[string]any) (string, error) {
