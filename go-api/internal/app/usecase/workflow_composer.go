@@ -15,7 +15,7 @@ func (s *Service) SaveWorkflowComposer(ctx context.Context, sc domain.Scope, nod
 		return nil, err
 	}
 	if c.Input["variant"] != "workflow" {
-		return nil, domain.ComposerError("Workflow composer endpoint only accepts workflow variant")
+		return nil, domain.ComposerParameterError("Workflow composer endpoint only accepts workflow variant")
 	}
 	strategy := c.Input["save_strategy"]
 	publishing := strategy == "save_as_new_version" || strategy == "save_as_new_agent" || strategy == "save_to_roster"

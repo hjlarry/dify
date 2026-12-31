@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 
-	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
@@ -45,7 +44,7 @@ func (c AgentComposer) Operation() (*CandidateOperation, error) {
 
 func (c AgentComposer) ValidateAppSave() error {
 	if c.Input["variant"] != "agent_app" {
-		return identity.Reject(400, "invalid_param", "Agent composer endpoint only accepts agent_app variant")
+		return ComposerParameterError("Agent composer endpoint only accepts agent_app variant")
 	}
 	if c.Input["save_strategy"] == "add_call_agent" {
 		_, err := c.Operation()
@@ -55,7 +54,7 @@ func (c AgentComposer) ValidateAppSave() error {
 		return ComposerError("Agent composer only saves the normal draft. Use the publish endpoint to create a version.")
 	}
 	if c.Soul == nil {
-		return identity.Reject(400, "invalid_param", "agent_soul is required")
+		return ComposerParameterError("agent_soul is required")
 	}
 	return nil
 }

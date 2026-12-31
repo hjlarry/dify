@@ -51,7 +51,7 @@ func (s *Store) PrepareAgentDebug(ctx context.Context, sc domain.Scope, build bo
 		if build {
 			draft, err := e.draft(ctx, e.sc.Account)
 			if err != nil {
-				return missing(err, domain.ComposerError("Agent build draft not found"))
+				return missing(err, domain.ComposerParameterError("Agent build draft not found"))
 			}
 			var b domain.AgentBuild
 			if err := ensureBuildThread(ctx, e.q, e.sc, &b); err != nil {

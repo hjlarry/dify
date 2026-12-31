@@ -61,7 +61,7 @@ func (s *Store) editNode(ctx context.Context, sc domain.Scope, node string, fn f
 			return err
 		}
 		if !w.ID.Valid {
-			return domain.ComposerError("Draft workflow not found")
+			return domain.ComposerParameterError("Draft workflow not found")
 		}
 		b, err := q.LockComposerBinding(ctx, sqlc.LockComposerBindingParams{Tenant: sc.Tenant, App: sc.App, Workflow: w.ID.String(), Node: node})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {

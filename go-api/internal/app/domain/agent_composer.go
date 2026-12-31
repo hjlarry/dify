@@ -25,12 +25,19 @@ var composerSchema []byte
 var composerValidator = sync.OnceValue(func() *jsonschema.Schema { return compileNodeValidator(composerSchema).schema })
 
 var (
-	ErrSoulLocked       = identity.Reject(400, "bad_request", "Agent Soul is locked for this workflow node.")
-	ErrUnavailableSpace = identity.Reject(400, "bad_request", "knowledge_fs_space_unavailable: one or more selected Agent Knowledge Bases are unavailable or unauthorized")
-	ErrToolApplication  = identity.Reject(400, "bad_request", "Selected tool app is unavailable in this workspace.")
+	ErrSoulLocked       = identity.Reject(400, "agent_soul_locked_error", "Agent Soul is locked for this workflow node.")
+	ErrUnavailableSpace = ComposerError("knowledge_fs_space_unavailable: one or more selected Agent Knowledge Bases are unavailable or unauthorized")
+	ErrToolApplication  = ComposerError("Selected tool app is unavailable in this workspace.")
 )
 
-func ComposerError(reason string) error { return identity.Reject(400, "bad_request", reason) }
+// Dify clients distinguish rejected configurations from request parameter errors.
+func ComposerError(reason string) error {
+	return identity.Reject(400, "invalid_composer_config_error", reason)
+}
+
+func ComposerParameterError(reason string) error {
+	return identity.Reject(400, "invalid_param", reason)
+}
 
 // Use defaults only after validation. No request can mutate the compiled
 // schema. Records with unspecified extra handling ignore unknown fields,

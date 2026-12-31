@@ -191,7 +191,7 @@ func (n *nodeEditor) stageNodeJob(ctx context.Context, c domain.AgentComposer, o
 		return n.saveJob(ctx, c, ref)
 	}
 	if b.BindingType == "roster_agent" && (requested.Agent != "" || requested.Snapshot != "") {
-		return domain.ComposerError("Start from Scratch must not provide an existing inline agent binding.")
+		return domain.ComposerParameterError("Start from Scratch must not provide an existing inline agent binding.")
 	}
 	var e agentEditor
 	var previous sqlc.NodeEditorVersionRow

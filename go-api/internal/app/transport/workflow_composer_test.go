@@ -21,6 +21,19 @@ func nodeEditor(t *testing.T, f *fixture) (string, string, string) {
 func TestWorkflowComposerImpact(t *testing.T) {
 	f := setup(t)
 	app, workflow, path := nodeEditor(t, f)
+	const appVariant = `{"variant":"agent_app","save_strategy":"save_to_current_version","agent_soul":{}}`
+	f.call("POST", path+"/validate", appVariant, 200)
+	if got := f.call("PUT", path, appVariant, 400); got["code"] != "invalid_param" {
+		t.Fatal(got)
+	}
+	for _, tc := range []struct{ payload, code string }{
+		{`{"variant":"workflow","save_strategy":"save_to_current_version","soul_lock":{"locked":true},"agent_soul":{}}`, "agent_soul_locked_error"},
+		{`{"variant":"workflow","save_strategy":"node_job_only","agent_soul":{"config_files":[{"name":"absent","file_kind":"upload_file","is_missing":true}]}}`, "invalid_composer_config_error"},
+	} {
+		if got := f.call("POST", path+"/validate", tc.payload, 400); got["code"] != tc.code || got["status"] != float64(400) {
+			t.Fatal(tc.code, got)
+		}
+	}
 	empty := `{"variant":"workflow","save_strategy":"node_job_only","node_job":{}}`
 	if got := f.call("POST", path+"/validate", empty, 200); got["result"] != "success" {
 		t.Fatal(got)
@@ -44,7 +57,6 @@ func TestWorkflowComposerImpact(t *testing.T) {
 	if len(refs) != 2 || refs[0].(map[string]any)["node_id"] != "frozen" || refs[1].(map[string]any)["node_id"] != "roster" {
 		t.Fatal(got)
 	}
-	f.call("POST", path+"/validate", `{"variant":"workflow","save_strategy":"node_job_only","agent_soul":{"config_files":[{"name":"absent","file_kind":"upload_file","is_missing":true}]}}`, 400)
 	pgtest.Exec(t, f.db, "UPDATE apps SET mode='chat' WHERE id=$1", app)
 	f.call("POST", path+"/validate", empty, 404)
 	f.call("POST", path+"/impact", empty, 404)

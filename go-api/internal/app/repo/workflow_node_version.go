@@ -64,17 +64,17 @@ func (s *Store) SaveNodeVersion(ctx context.Context, sc domain.Scope, node strin
 	err := s.editNode(ctx, sc, node, func(n nodeEditor) error {
 		b := n.binding
 		if b.ID == "" {
-			return domain.ComposerError("Workflow agent binding not found")
+			return domain.ComposerParameterError("Workflow agent binding not found")
 		}
 		op := "save_current_version"
 		if c.Input["save_strategy"] == "save_as_new_version" {
 			if b.Agent == "" || c.Soul == nil {
-				return domain.ComposerError("agent_id and agent_soul are required")
+				return domain.ComposerParameterError("agent_id and agent_soul are required")
 			}
 			op = "save_new_version"
 		}
 		if c.Soul == nil {
-			return domain.ComposerError("agent_soul is required")
+			return domain.ComposerParameterError("agent_soul is required")
 		}
 		e, err := n.boundAgent(ctx)
 		if err != nil {

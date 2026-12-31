@@ -22,7 +22,7 @@ func (s *Store) AgentCallSource(ctx context.Context, sc domain.Scope, node strin
 		return out, missing(err, domain.ErrMissing)
 	}
 	if row.Workflow == "" {
-		return out, domain.ComposerError("Draft workflow not found")
+		return out, domain.ComposerParameterError("Draft workflow not found")
 	}
 	if row.Binding == "" {
 		return out, nil

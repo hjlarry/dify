@@ -17,6 +17,7 @@ func agentEditorSave(soul any) object {
 	return object{"variant": "agent_app", "save_strategy": "save_to_current_version", "agent_soul": soul}
 }
 
+// spec: agent-v2-composer/repair-a-draft-with-a-missing-operation
 func TestAgentComposerValidation(t *testing.T) {
 	db := pgtest.Open(t)
 	var lookups atomic.Int32
@@ -44,7 +45,7 @@ func TestAgentComposerValidation(t *testing.T) {
 		t.Fatal(got)
 	}
 	missing := json.RawMessage(`{"knowledge":{"sets":[{"id":"local","name":"docs","datasets":[{"id":"8d796332-d7a7-41b0-a221-b8282b684385"}],"query":{"mode":"generated_query"},"retrieval":{"mode":"multiple","top_k":2}}]}}`)
-	if v := validate(missing, 400); !strings.Contains(v["message"].(string), "knowledge_dataset_not_found") {
+	if v := validate(missing, 400); v["code"] != "invalid_composer_config_error" || !strings.Contains(v["message"].(string), "knowledge_dataset_not_found") {
 		t.Fatal(v)
 	}
 	target := uuid.NewString()
@@ -74,6 +75,10 @@ func TestAgentComposerValidation(t *testing.T) {
 		}
 		return problems[0].(object)
 	}
+	private := object{"tools": object{"dify_tools": []object{tool("find", object{"api_key": "private-marker"})}}}
+	if denied := d.JSON("PUT", path, agentEditorSave(private), 400); denied["code"] != "plaintext_secret_not_allowed_error" || strings.Contains(denied["message"].(string), "private-marker") {
+		t.Fatal(denied)
+	}
 	v := check(tool("find", nil))
 	if problem := issue(v, "agent_tool_runtime_parameter_missing"); problem["parameter"] != "q" || v["result"] != "invalid" || problem["retryable"] != false {
 		t.Fatal(v)
@@ -98,6 +103,29 @@ func TestAgentComposerValidation(t *testing.T) {
 	}
 	if after := d.JSON("GET", path, nil, 200); after["draft"] != nil || after["config_revision"] != "0" {
 		t.Fatal(after)
+	}
+	soul := object{"model": object{"model_provider": "provider", "model": "chat", "plugin_id": "plugin"}}
+	d.JSON("PUT", path, agentEditorSave(soul), 200)
+	publication := d.JSON("POST", "agent/"+agent+"/publish", object{}, 200)["active_config_snapshot_id"]
+	soul["tools"] = object{"dify_tools": []object{tool("gone", object{"setting": "private-marker"})}}
+	saved := d.JSON("PUT", path, agentEditorSave(soul), 200)["draft"].(object)
+	problem := issue(validate(soul, 200), "agent_tool_action_not_found")
+	if problem["tool_name"] != "gone" || problem["provider_id"] != target || problem["retryable"] != false {
+		t.Fatal(problem)
+	}
+	reply := d.JSON("POST", "agent/"+agent+"/publish", object{}, 400)
+	raw, _ := json.Marshal(reply)
+	if reply["code"] != "invalid_composer_config_error" || !strings.Contains(string(raw), "agent_tool_action_not_found") || strings.Contains(string(raw), "private-marker") {
+		t.Fatal(reply)
+	}
+	var kept bool
+	if err := db.QueryRow(t.Context(), `SELECT EXISTS(SELECT FROM agents a JOIN agent_config_drafts d ON d.agent_id=a.id WHERE a.id=$1 AND a.active_config_snapshot_id=$2 AND d.id=$3 AND d.config_snapshot::jsonb#>>'{tools,dify_tools,0,tool_name}'='gone')`, agent, publication, saved["id"]).Scan(&kept); err != nil || !kept {
+		t.Fatal("draft or published version lost", err)
+	}
+	soul["tools"] = object{"dify_tools": []object{good}}
+	d.JSON("PUT", path, agentEditorSave(soul), 200)
+	if repaired := validate(soul, 200); repaired["result"] != "success" {
+		t.Fatal(repaired)
 	}
 }
 

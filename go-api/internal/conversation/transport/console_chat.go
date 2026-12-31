@@ -9,6 +9,7 @@ import (
 
 	app "github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/conversation/domain"
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	"github.com/langgenius/dify/go-api/internal/platform/httpserver"
 	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
@@ -63,7 +64,7 @@ func (a API) debugRequest(r *http.Request, b debugPayload) (domain.Request, bool
 	}
 	trace, _, err := httpserver.TraceIDs(r, b.Trace, nil)
 	if err != nil {
-		return req, false, app.ComposerError(err.Error())
+		return req, false, identity.Reject(400, "bad_request", err.Error())
 	}
 	req.Query, req.Inputs, req.Files, req.Trace = *b.Query, b.Inputs, b.Files, trace
 	req.Parent, req.Conversation = b.Parent, strings.TrimSpace(b.Conversation)

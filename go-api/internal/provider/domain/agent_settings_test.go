@@ -35,3 +35,21 @@ func TestAgentSettings(t *testing.T) {
 		}
 	}
 }
+
+// spec: agent-v2-composer/check-a-required-selection
+func TestAgentRequiredSelection(t *testing.T) {
+	var action AgentAction
+	if err := json.Unmarshal([]byte(`{"parameters":[{"name":"model","type":"select","form":"form","required":true,"options":[{"value":"available"}]}]}`), &action); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value, fallback any
+		want            string
+	}{{nil, "retired", "agent_tool_default_invalid"}, {"retired", "available", "agent_tool_option_invalid"}, {"available", "retired", ""}, {nil, nil, ""}, {"  ", "available", "agent_tool_runtime_parameter_missing"}} {
+		action.Parameters[0].Default = tc.fallback
+		got := action.CheckSettings(Object{"model": tc.value})
+		if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || got[0] != (SettingProblem{tc.want, "model"})) {
+			t.Fatal(tc, got)
+		}
+	}
+}

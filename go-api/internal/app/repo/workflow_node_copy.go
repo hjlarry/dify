@@ -28,7 +28,7 @@ func (s *Store) CopyRosterToNode(ctx context.Context, sc domain.Scope, node stri
 	var out domain.View
 	err := s.editNode(ctx, sc, node, func(n nodeEditor) error {
 		if n.binding.ID == "" {
-			return domain.ComposerError("Workflow agent binding not found")
+			return domain.ComposerParameterError("Workflow agent binding not found")
 		}
 		if n.binding.BindingType != "inline_agent" || copy.Key == "" {
 			if err := n.copyRoster(ctx, copy); err != nil {

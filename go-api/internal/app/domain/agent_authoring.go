@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	knowledge "github.com/langgenius/dify/go-api/internal/knowledge/domain"
 )
 
@@ -48,7 +49,7 @@ func rejectSecret(value any, path string) error {
 			switch strings.ReplaceAll(strings.ToLower(k), "-", "_") {
 			case "api_key", "apikey", "authorization", "password", "secret", "secret_key":
 				if text(child) != "" {
-					return ComposerError("Plaintext secret is not allowed at " + next)
+					return identity.Reject(400, "plaintext_secret_not_allowed_error", "Plaintext secret is not allowed at "+next)
 				}
 			}
 			if err := rejectSecret(child, next); err != nil {

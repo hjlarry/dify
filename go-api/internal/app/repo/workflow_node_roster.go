@@ -25,10 +25,10 @@ func (n nodeEditor) rosterSource(ctx context.Context, c domain.AgentComposer, vi
 	out := domain.RosterSource{Workflow: n.workflow.ID.String(), Binding: b.ID, Kind: b.BindingType, Agent: b.Agent, Version: b.Snapshot}
 	create := c.Input["save_strategy"] == "save_as_new_agent"
 	if create && c.Soul == nil {
-		return out, false, domain.ComposerError("agent_soul is required")
+		return out, false, domain.ComposerParameterError("agent_soul is required")
 	}
 	if !create && b.ID == "" {
-		return out, false, domain.ComposerError("Workflow agent binding not found")
+		return out, false, domain.ComposerParameterError("Workflow agent binding not found")
 	}
 	current, err := domain.StoredComposer("{}")
 	if err != nil {

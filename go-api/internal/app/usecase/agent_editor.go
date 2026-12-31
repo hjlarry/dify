@@ -33,7 +33,7 @@ func (s *Service) SaveBuild(ctx context.Context, sc domain.Scope, input map[stri
 		return domain.AgentDraft{}, err
 	}
 	if c.Soul == nil {
-		return domain.AgentDraft{}, domain.ComposerError("agent_soul is required")
+		return domain.AgentDraft{}, domain.ComposerParameterError("agent_soul is required")
 	}
 	if err = s.authorizeComposer(ctx, sc, c); err != nil {
 		return domain.AgentDraft{}, err
