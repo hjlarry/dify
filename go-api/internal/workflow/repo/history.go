@@ -242,6 +242,9 @@ func endExecution(ctx context.Context, q *sqlc.Queries, j domain.Job, end domain
 		if err := closeWorkflowCalls(ctx, q, o.Tenant, o.App, o.Run); err != nil {
 			return err
 		}
+		if err := q.RetireRunAgentWorkspaces(ctx, sqlc.RetireRunAgentWorkspacesParams{Tenant: o.Tenant, App: o.App, OwnerID: o.Run}); err != nil {
+			return err
+		}
 	}
 	if j.Message != "" && o.Mode == "advanced-chat" {
 		if err := finishChatflow(ctx, q, j, end); err != nil {

@@ -1495,6 +1495,9 @@ type Querier interface {
 	RetireFileTransfers(ctx context.Context, arg RetireFileTransfersParams) ([]string, error)
 	RetireOldPause(ctx context.Context, arg RetireOldPauseParams) (int64, error)
 	RetirePauseReasons(ctx context.Context, pauseID string) error
+	// A standalone step owns its execution ID. A nested workflow tool can own a
+	// different app's workspace only through its recorded participant in this run.
+	RetireRunAgentWorkspaces(ctx context.Context, arg RetireRunAgentWorkspacesParams) error
 	RetireWorkspaceResources(ctx context.Context, tenant string) error
 	RetiredAgentHome(ctx context.Context, arg RetiredAgentHomeParams) (string, error)
 	// Terminal children cannot publish new artifacts. Exclude every delivered

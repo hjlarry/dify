@@ -203,6 +203,45 @@ func (q *Queries) LeaseAgentResource(ctx context.Context, token string) (LeaseAg
 	return i, err
 }
 
+const retireRunAgentWorkspaces = `-- name: RetireRunAgentWorkspaces :exec
+WITH owned AS (
+ SELECT w.tenant_id,w.app_id,w.id FROM agent_workspaces w
+ WHERE w.tenant_id=$1::text::uuid AND w.owner_type='workflow_run'
+   AND w.owner_id=$2::text::uuid AND w.status='active'
+   AND (w.app_id=$3::text::uuid OR EXISTS (
+    SELECT 1 FROM workflow_runs r JOIN workflow_node_executions x
+     ON x.tenant_id=r.tenant_id AND x.workflow_run_id=r.id
+    JOIN agent_workspace_bindings b ON b.id=x.agent_workspace_binding_id
+     AND b.tenant_id=x.tenant_id AND b.app_id=x.app_id
+    WHERE r.tenant_id=w.tenant_id AND r.app_id=$3::text::uuid AND r.id=w.owner_id
+     AND x.triggered_from='workflow-tool' AND x.app_id=w.app_id AND b.workspace_id=w.id))
+ ORDER BY w.id FOR UPDATE OF w
+), retired AS (
+ UPDATE agent_workspaces w SET status='retired',retired_at=now(),active_guard=NULL,updated_at=now()
+ FROM owned o WHERE w.tenant_id=o.tenant_id AND w.id=o.id
+ RETURNING w.tenant_id,w.app_id,w.id
+), released AS (
+ UPDATE agent_workspace_bindings b SET status='retired',retired_at=now(),updated_at=now()
+ FROM retired w WHERE b.tenant_id=w.tenant_id AND b.app_id=w.app_id AND b.workspace_id=w.id AND b.status='active'
+)
+INSERT INTO go_agent_collection(tenant_id,kind,resource_id)
+SELECT tenant_id,'workspace',id FROM retired ORDER BY id
+ON CONFLICT DO NOTHING
+`
+
+type RetireRunAgentWorkspacesParams struct {
+	Tenant  string `json:"tenant"`
+	OwnerID string `json:"owner_id"`
+	App     string `json:"app"`
+}
+
+// A standalone step owns its execution ID. A nested workflow tool can own a
+// different app's workspace only through its recorded participant in this run.
+func (q *Queries) RetireRunAgentWorkspaces(ctx context.Context, arg RetireRunAgentWorkspacesParams) error {
+	_, err := q.db.Exec(ctx, retireRunAgentWorkspaces, arg.Tenant, arg.OwnerID, arg.App)
+	return err
+}
+
 const retiredAgentHome = `-- name: RetiredAgentHome :one
 SELECT snapshot_ref FROM agent_home_snapshots
 WHERE tenant_id=$1::text::uuid AND id=$2::text::uuid AND status='retired'

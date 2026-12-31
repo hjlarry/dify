@@ -59,6 +59,11 @@ func (d *DebugStep) end(ctx context.Context, o domain.RunOwner, n domain.NodeRec
 			Inputs: string(n.Inputs), Process: string(n.Process), Outputs: string(n.Outputs), Metadata: string(n.Metadata)})); err != nil {
 			return err
 		}
+		if n.Type == "agent" || n.Type == "agent-v2" {
+			if err := q.RetireRunAgentWorkspaces(ctx, sqlc.RetireRunAgentWorkspacesParams{Tenant: o.Tenant, App: o.App, OwnerID: n.ID}); err != nil {
+				return err
+			}
+		}
 		return saveDraftValues(ctx, q, o.Principal(), values)
 	})
 	if err == nil {
