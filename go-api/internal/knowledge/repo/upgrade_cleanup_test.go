@@ -111,3 +111,27 @@ func TestDeferredUpgradeCleanup(t *testing.T) {
 	sweep(ctx)
 	consume(0)
 }
+
+func TestDeferredCleanupBatchesDistinctUploads(t *testing.T) {
+	store, owner, _ := spaceAdmin(t)
+	ctx := t.Context()
+	file := uuid.NewString()
+	pgtest.Exec(t, store.Pool, `WITH jobs AS (
+        INSERT INTO knowledge_fs_upgrade_jobs(id,tenant_id,old_dataset_id,requested_by_account_id,owner_account_id,
+          idempotency_key,status,snapshot_at,config_snapshot,permission_snapshot,app_binding_snapshot,tag_ids_snapshot)
+        SELECT gen_random_uuid(),$1,gen_random_uuid(),$2,$2,gen_random_uuid()::text,'failed',now(),'{}','{}','[]','[]'
+        FROM generate_series(1,101) RETURNING id)
+        INSERT INTO knowledge_fs_upgrade_file_leases(id,job_id,old_upload_file_id,expires_at,cleanup_requested_at)
+        SELECT gen_random_uuid(),id,$3,now()-interval '1 hour',now() FROM jobs`, owner.Tenant, owner.Account, file)
+	for range 2 {
+		if err := store.QueueDeferredUpgradeCleanup(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var jobs, expired int
+		if err := store.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM go_knowledge_jobs
+            WHERE tenant_id=$1 AND kind='files' AND details->'files'=jsonb_build_array($2::text)),
+            (SELECT count(*) FROM knowledge_fs_upgrade_file_leases WHERE status='expired' AND cleanup_requested_at IS NULL)`, owner.Tenant, file).Scan(&jobs, &expired); err != nil || jobs != 1 || expired != 101 {
+			t.Fatal(jobs, expired, err)
+		}
+	}
+}

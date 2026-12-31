@@ -135,20 +135,31 @@ func (q *Queries) OpaqueFileOwners(ctx context.Context, tenant string) ([]string
 
 const queueDeferredUpgradeCleanup = `-- name: QueueDeferredUpgradeCleanup :execrows
 WITH due AS (
- SELECT l.id,j.tenant_id,j.old_dataset_id,l.old_upload_file_id
- FROM knowledge_fs_upgrade_file_leases l JOIN knowledge_fs_upgrade_jobs j ON j.id=l.job_id
+ SELECT l.old_upload_file_id
+ FROM knowledge_fs_upgrade_file_leases l
  WHERE l.cleanup_requested_at IS NOT NULL AND NOT EXISTS(
   SELECT 1 FROM knowledge_fs_upgrade_file_leases b WHERE b.old_upload_file_id=l.old_upload_file_id
   AND b.status='active' AND b.expires_at>now())
- ORDER BY l.cleanup_requested_at,l.id LIMIT $1::int FOR UPDATE OF l SKIP LOCKED
+ GROUP BY l.old_upload_file_id
+ ORDER BY min(l.cleanup_requested_at),l.old_upload_file_id LIMIT $1::int
+), locked AS (
+ SELECT l.id,j.tenant_id,j.old_dataset_id,l.old_upload_file_id
+ FROM knowledge_fs_upgrade_file_leases l JOIN due d ON d.old_upload_file_id=l.old_upload_file_id
+ JOIN knowledge_fs_upgrade_jobs j ON j.id=l.job_id
+ WHERE l.cleanup_requested_at IS NOT NULL
+ ORDER BY l.old_upload_file_id,l.id FOR UPDATE OF l
 ), detached AS (
  UPDATE knowledge_fs_upgrade_file_leases l SET cleanup_requested_at=NULL,updated_at=now(),
  status=CASE WHEN l.status='active' AND l.expires_at<=now() THEN 'expired' ELSE l.status END
- FROM due WHERE l.id=due.id RETURNING due.tenant_id,due.old_dataset_id,due.old_upload_file_id
+ FROM locked k WHERE l.id=k.id AND l.cleanup_requested_at IS NOT NULL
+ RETURNING k.tenant_id,k.old_dataset_id,k.old_upload_file_id
+), files AS (
+ SELECT DISTINCT ON (tenant_id,old_upload_file_id) tenant_id,old_dataset_id,old_upload_file_id
+ FROM detached ORDER BY tenant_id,old_upload_file_id,old_dataset_id
 )
 INSERT INTO go_knowledge_jobs(tenant_id,dataset_id,kind,details)
-SELECT tenant_id,old_dataset_id,'files',jsonb_build_object('files',jsonb_agg(DISTINCT old_upload_file_id ORDER BY old_upload_file_id))
-FROM detached GROUP BY tenant_id,old_dataset_id
+SELECT tenant_id,old_dataset_id,'files',jsonb_build_object('files',jsonb_agg(old_upload_file_id ORDER BY old_upload_file_id))
+FROM files GROUP BY tenant_id,old_dataset_id
 `
 
 // Hand expired/released protections to the normal file cleanup job in the
