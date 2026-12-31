@@ -86,6 +86,7 @@ func TestWebPassportDefaults(t *testing.T) {
 	}
 }
 
+// spec: knowledge-agent-access/token-lifetimes
 func TestOAuthRefreshTTL(t *testing.T) {
 	for raw, days := range map[string]int{"": 30, "abc": 30, "-1": 1, "0": 1, "2": 2, "365": 365, "999": 365} {
 		t.Setenv("OAUTH_REFRESH_TOKEN_IDLE_DAYS", raw)

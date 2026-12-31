@@ -337,3 +337,63 @@ func TestMCPKnowledgeSignInLimit(t *testing.T) {
 		t.Fatal("unexpected connection count", active, err)
 	}
 }
+
+// spec: knowledge-agent-access/wrong-pkce-verifier
+// spec: knowledge-agent-access/token-lifetimes
+// spec: knowledge-agent-access/authorization-code-limits
+// spec: knowledge-agent-access/refresh-after-leaving-the-workspace
+// spec: knowledge-agent-access/refresh-token-lapsed-unused
+func TestMCPKnowledgeLifetimes(t *testing.T) {
+	f := knowledgeBrowser(t)
+	ctx := t.Context()
+	choice := knowledgeChoice(f.mcpSpace(f.owner, "only_me", false))
+	code := f.authorize(choice)
+	f.redis.FastForward(60 * time.Second)
+	f.tokenResult(f.tokenForm(tokenPath, f.exchange(code)), 400, "invalid_grant")
+	code = f.authorize(choice)
+	wrong := f.exchange(code)
+	wrong.Set("code_verifier", strings.Repeat("q", 64))
+	f.tokenResult(f.tokenForm(tokenPath, wrong), 400, "invalid_grant")
+	f.tokenResult(f.tokenForm(tokenPath, f.exchange(code)), 400, "invalid_grant")
+
+	for _, days := range []int{30, 1, 365} {
+		if days != 30 {
+			f.auth.Config.OAuthRefreshTTL = time.Duration(days) * 24 * time.Hour
+		}
+		code = f.authorize(choice)
+		f.redis.FastForward(59 * time.Second)
+		before := time.Now().UTC().Add(-time.Millisecond)
+		pair := f.tokenResult(f.tokenForm(tokenPath, f.exchange(code)), 200, "knowledge:read")
+		after := time.Now().UTC().Add(time.Millisecond)
+		token := pair["access_token"].(string)
+		conn, err := f.auth.KnowledgeBearer(ctx, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var access, refresh, grant time.Time
+		err = f.db.QueryRow(ctx, `SELECT a.expires_at,r.expires_at,g.expires_at FROM oauth_grants g
+ JOIN oauth_access_tokens a ON a.grant_id=g.id JOIN oauth_refresh_tokens r ON r.grant_id=g.id WHERE g.id=$1`, conn.Grant).Scan(&access, &refresh, &grant)
+		if err != nil || access.Before(before.Add(time.Hour)) || access.After(after.Add(time.Hour)) ||
+			!refresh.Equal(grant) || refresh.Before(before.AddDate(0, 0, days)) || refresh.After(after.AddDate(0, 0, days)) {
+			t.Fatal("unexpected token lifetime", days, access, refresh, grant, err)
+		}
+		pgtest.Exec(t, f.db, `UPDATE oauth_access_tokens SET expires_at=expires_at-interval '61 minutes' WHERE grant_id=$1`, conn.Grant)
+		if _, err := f.auth.KnowledgeBearer(ctx, token); !errors.Is(err, domain.ErrKnowledgeToken) {
+			t.Fatal("expired access", err)
+		}
+		form := url.Values{"grant_type": {"refresh_token"}, "client_id": {f.client}, "refresh_token": {pair["refresh_token"].(string)}}
+		renewed := f.tokenResult(f.tokenForm(tokenPath, form), 200, "knowledge:read")
+		form.Set("refresh_token", renewed["refresh_token"].(string))
+		if days == 365 {
+			pgtest.Exec(t, f.db, `DELETE FROM tenant_account_joins WHERE account_id=$1 AND tenant_id=$2`, f.owner, f.tenant)
+			f.tokenResult(f.tokenForm(tokenPath, form), 400, "invalid_grant")
+			continue
+		}
+		pgtest.Exec(t, f.db, `UPDATE oauth_refresh_tokens SET expires_at=now() WHERE grant_id=$1`, conn.Grant)
+		pgtest.Exec(t, f.db, `UPDATE oauth_grants SET expires_at=now() WHERE id=$1`, conn.Grant)
+		f.tokenResult(f.tokenForm(tokenPath, form), 400, "invalid_grant")
+		if grants := payload(f.expect("GET", knowledgeAgent, "", f.jar, 200))["grants"].([]any); len(grants) != 0 {
+			t.Fatal("lapsed grant still listed")
+		}
+	}
+}
