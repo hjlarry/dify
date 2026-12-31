@@ -18,14 +18,15 @@ import (
 )
 
 type Enterprise struct {
-	cfg      enterpriseSettings
-	queue    db.DeliveryQueue
-	prefix   string
-	objects  blob.Store
-	logger   *slog.Logger
-	meter    *sdk.MeterProvider
-	traces   *trace.TracerProvider
-	counters map[string]metric.Int64Counter
+	cfg       enterpriseSettings
+	queue     db.DeliveryQueue
+	prefix    string
+	objects   blob.Store
+	logger    *slog.Logger
+	meter     *sdk.MeterProvider
+	traces    *trace.TracerProvider
+	counters  map[string]metric.Int64Counter
+	durations map[string]metric.Float64Histogram
 }
 
 const (
@@ -78,19 +79,10 @@ func NewEnterprise(ctx context.Context, edition, prefix string, cache *redis.Cli
 			logger.Warn("enterprise spans unavailable")
 			return nil
 		}
-		e.counters = map[string]metric.Int64Counter{}
-		meter := e.meter.Meter("dify.enterprise")
-		for name, unit := range map[string]string{AppCreated: "{app}", AppUpdated: "{app}", AppDeleted: "{app}", feedbackCreated: "{feedback}"} {
-			metricName := name + ".total"
-			if name == feedbackCreated {
-				metricName = "dify.feedback.total"
-			}
-			counter, err := meter.Int64Counter(metricName, metric.WithUnit(unit))
-			if err != nil {
-				e.Close()
-				return nil
-			}
-			e.counters[name] = counter
+		if err = e.instruments(); err != nil {
+			e.Close()
+			logger.Warn("enterprise metric instruments unavailable")
+			return nil
 		}
 	}
 	return e
@@ -218,7 +210,11 @@ func (e *Enterprise) record(ctx context.Context, v enterpriseEvent) {
 		labels = append(labels, attribute.String("rating", v.Rating))
 	}
 	log.InfoContext(ctx, "telemetry.metric_only", "attributes", attrs)
-	e.counters[v.Name].Add(ctx, 1, metric.WithAttributes(labels...))
+	name := v.Name + ".total"
+	if v.Name == feedbackCreated {
+		name = "dify.feedback.total"
+	}
+	e.counters[name].Add(ctx, 1, metric.WithAttributes(labels...))
 }
 
 func (e *Enterprise) restore(ctx context.Context, v *enterpriseEvent) bool {
