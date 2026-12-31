@@ -5,11 +5,9 @@ package provider
 import (
 	"errors"
 	"net/http"
-	"time"
 
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
-	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	"github.com/langgenius/dify/go-api/internal/provider/adapter"
 	"github.com/langgenius/dify/go-api/internal/provider/repo"
 	"github.com/langgenius/dify/go-api/internal/provider/transport"
@@ -30,7 +28,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		Auth: auth, Daemon: client,
 		MCPOAuth:       adapter.NewMCPOAuth(),
 		FetchAPISchema: adapter.FetchAPISchema,
-		Packages:       adapter.Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: cfg.MarketplaceAPIURL},
+		Packages:       adapter.NewPackages(cfg.MarketplaceAPIURL),
 		Store:          store,
 		Vault:          repo.Vault{Pool: storage.PG, Keys: storage.CredentialKeys(cfg)},
 	}

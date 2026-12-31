@@ -8,10 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
-	"time"
 
 	"github.com/langgenius/dify/go-api/internal/platform/config"
-	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	"github.com/langgenius/dify/go-api/internal/provider/adapter"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 	"golang.org/x/sync/errgroup"
@@ -26,7 +24,7 @@ func migrationMarketplace(cfg config.Config) *adapter.Packages {
 	if !cfg.Marketplace {
 		return nil
 	}
-	return &adapter.Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: cfg.MarketplaceAPIURL}
+	return adapter.NewPackages(cfg.MarketplaceAPIURL)
 }
 
 func pluginFilePaths(input, output string) error {

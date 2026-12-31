@@ -4,10 +4,27 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 )
+
+// PackageDownloadError reports an upstream rejection without exposing the
+// signed redirect URL, the downloaded body or the operator's credentials.
+type PackageDownloadError struct{ Status int }
+
+func (e *PackageDownloadError) Error() string {
+	if e.Status == 0 {
+		return "Reached maximum retries for plugin package download"
+	}
+	if e.Status == 404 {
+		return "file not found"
+	}
+	return fmt.Sprintf("Failed to download file: HTTP %d", e.Status)
+}
+
+func (e *PackageDownloadError) Unwrap() error { return ErrDaemon }
 
 type PluginPermissions struct {
 	Install string `json:"install_permission"`

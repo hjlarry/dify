@@ -1,14 +1,19 @@
 package adapter_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	"github.com/langgenius/dify/go-api/internal/provider/adapter"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
@@ -77,5 +82,61 @@ func TestMarketplaceInvalidPages(t *testing.T) {
 			}
 		}
 		server.Close()
+	}
+}
+
+type packageRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f packageRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestPackageDownloadBoundaries(t *testing.T) {
+	const disconnected, denied = 0, -1
+	t.Setenv("SSRF_DEFAULT_MAX_RETRIES", "")
+	release := &domain.Release{Repo: "org/repo", Version: "v1", File: "demo.difypkg"}
+	for _, tc := range []struct {
+		name    string
+		results []int
+		want    error
+		elapsed time.Duration
+	}{
+		{"backoff", []int{disconnected, 500, 503, 504}, &domain.PackageDownloadError{Status: 504}, 3500 * time.Millisecond},
+		{"transport", []int{disconnected, disconnected, disconnected, disconnected}, &domain.PackageDownloadError{}, 3500 * time.Millisecond},
+		{"last status", []int{500, 503, disconnected, disconnected}, &domain.PackageDownloadError{Status: 503}, 3500 * time.Millisecond},
+		{"destination denied", []int{denied}, domain.ErrDaemon, 0},
+		{"too large", []int{200}, domain.ErrInvalid, 0},
+		{"cancelled backoff", []int{503}, context.DeadlineExceeded, time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := adapter.NewPackages("https://market.example")
+				calls := 0
+				p.HTTP.Transport = packageRoundTrip(func(r *http.Request) (*http.Response, error) {
+					if r.Method != "GET" || r.URL.Host != "github.com" || calls >= len(tc.results) {
+						t.Fatal("unexpected request", r.Method, r.URL, calls)
+					}
+					status := tc.results[calls]
+					calls++
+					switch status {
+					case disconnected:
+						return nil, io.ErrUnexpectedEOF
+					case denied:
+						return nil, outbound.ErrDestination
+					default:
+						return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("too large"))}, nil
+					}
+				})
+				timeout := time.Minute
+				if tc.want == context.DeadlineExceeded {
+					timeout = tc.elapsed
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), timeout)
+				defer cancel()
+				start := time.Now()
+				_, err := p.Download(ctx, "", release, 8)
+				if !reflect.DeepEqual(err, tc.want) || calls != len(tc.results) || time.Since(start) != tc.elapsed {
+					t.Fatal(calls, time.Since(start), err)
+				}
+			})
+		})
 	}
 }

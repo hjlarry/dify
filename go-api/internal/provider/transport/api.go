@@ -26,7 +26,10 @@ type action func(http.ResponseWriter, *http.Request, domain.Scope) error
 func failure(w http.ResponseWriter, err error) {
 	var rejection *identity.Rejection
 	var pe *domain.PluginError
+	var download *domain.PackageDownloadError
 	switch {
+	case errors.As(err, &download):
+		httpserver.WriteError(w, 400, "plugin_error", download.Error())
 	case errors.As(err, &rejection):
 		httpserver.WriteError(w, rejection.Status, rejection.Code, rejection.Message)
 	case errors.Is(err, domain.ErrValidation):

@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/outbound"
 	"github.com/langgenius/dify/go-api/internal/provider/domain"
 )
 
@@ -18,6 +21,11 @@ import (
 type Packages struct {
 	HTTP           *http.Client
 	MarketplaceURL string
+	Retries        int
+}
+
+func NewPackages(marketplaceURL string) *Packages {
+	return &Packages{HTTP: outbound.NewClient(120 * time.Second), MarketplaceURL: marketplaceURL, Retries: config.SSRFMaxRetries()}
 }
 
 func (p Packages) Download(ctx context.Context, id string, release *domain.Release, limit int) ([]byte, error) {
@@ -37,25 +45,59 @@ func (p Packages) Download(ctx context.Context, id string, release *domain.Relea
 	if err != nil {
 		return nil, domain.ErrInvalid
 	}
+	// Only replay the package GET. Uploads, signature checks and installation
+	// happen once, after a complete download.
+	var lastResponse *domain.PackageDownloadError
+	for attempt := 0; ; attempt++ {
+		body, retry, err := p.download(req, limit)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !retry {
+			return body, err
+		}
+		if failure, ok := err.(*domain.PackageDownloadError); ok {
+			lastResponse = failure
+		}
+		if attempt >= p.Retries {
+			// A later connection failure must not hide the last upstream status.
+			if lastResponse != nil {
+				return nil, lastResponse
+			}
+			return nil, &domain.PackageDownloadError{}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(500 * time.Millisecond << min(attempt, 6)):
+		}
+	}
+}
+
+func (p Packages) download(req *http.Request, limit int) ([]byte, bool, error) {
 	res, err := p.HTTP.Do(req)
 	if err != nil {
-		return nil, domain.ErrDaemon
+		return nil, !errors.Is(err, outbound.ErrDestination), domain.ErrDaemon
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return nil, domain.ErrDaemon
+	switch res.StatusCode {
+	case http.StatusOK:
+	case 429, 500, 502, 503, 504:
+		return nil, true, &domain.PackageDownloadError{Status: res.StatusCode}
+	default:
+		return nil, false, &domain.PackageDownloadError{Status: res.StatusCode}
 	}
 	if res.ContentLength > int64(limit) {
-		return nil, domain.ErrInvalid
+		return nil, false, domain.ErrInvalid
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, int64(limit)+1))
 	if err != nil {
-		return nil, domain.ErrDaemon
+		return nil, true, domain.ErrDaemon
 	}
 	if len(b) == 0 || len(b) > limit {
-		return nil, domain.ErrInvalid
+		return nil, false, domain.ErrInvalid
 	}
-	return b, nil
+	return b, false, nil
 }
 
 func (p Packages) packageURL(id string) string {

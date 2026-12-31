@@ -2,6 +2,7 @@ package provider_test
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -137,5 +138,70 @@ func TestOpenMarketplace(t *testing.T) {
 	offline.Store(true)
 	if got = search(503); got["code"] != "marketplace_unavailable" {
 		t.Fatal(got)
+	}
+}
+
+func TestMarketplacePackageRetry(t *testing.T) {
+	const path = ws + "plugin/install/marketplace"
+	const id = "langgenius/demo:1.1.0@0123456789abcdef0123456789abcdef"
+	const task = "f7210a8c-c4ee-4583-a73f-2e36af74ff00"
+	t.Setenv("SSRF_DEFAULT_MAX_RETRIES", "1")
+	var downloads, uploads, installs atomic.Int32
+	market := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Query().Get("unique_identifier") != id || r.Header.Get("X-Api-Key") != "" {
+			t.Error("unexpected package request")
+		}
+		switch downloads.Add(1) {
+		case 1:
+			http.Error(w, "private upstream detail", 403)
+		case 2, 3:
+			http.Error(w, "not a package", 429)
+		case 4:
+			http.Error(w, "transient", 502)
+		default:
+			_, _ = w.Write([]byte("fixture"))
+		}
+	}))
+	defer market.Close()
+	d := mock.New(t, func(w http.ResponseWriter, r *http.Request, call mock.Call) {
+		switch call.Path {
+		case "management/fetch/manifest":
+			_ = json.NewEncoder(w).Encode(obj{"code": -500, "message": `{"error_type":"PluginNotFoundError","message":"absent"}`})
+		case "management/install/upload/package":
+			uploads.Add(1)
+			file, _, err := r.FormFile("dify_pkg")
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer file.Close()
+			if body, err := io.ReadAll(file); err != nil || string(body) != "fixture" {
+				t.Error("invalid package", err)
+			}
+			mock.Reply(w, obj{"unique_identifier": id, "manifest": obj{"name": "demo"}})
+		case "management/install/identifiers":
+			installs.Add(1)
+			mock.Reply(w, obj{"task_id": task, "all_installed": false})
+		default:
+			t.Error(call.Path)
+		}
+	})
+	c := serveConfigured(t, d, func(s *usecase.Service) {
+		s.Auth.Config.Marketplace = true
+		p := s.Packages.(*adapter.Packages)
+		p.HTTP, p.MarketplaceURL = market.Client(), market.URL
+	})
+	c.Login()
+	body := obj{"plugin_unique_identifiers": []string{id}}
+	for i, status := range []string{"403", "429"} {
+		got := c.JSON("POST", path, body, 400)
+		if got["code"] != "plugin_error" || got["message"] != "Failed to download file: HTTP "+status ||
+			downloads.Load() != int32(1+2*i) || uploads.Load()+installs.Load() != 0 {
+			t.Fatal(got, downloads.Load(), uploads.Load(), installs.Load())
+		}
+	}
+	if got := c.JSON("POST", path, body, 200); got["task_id"] != task ||
+		downloads.Load() != 5 || uploads.Load() != 1 || installs.Load() != 1 {
+		t.Fatal(got, downloads.Load(), uploads.Load(), installs.Load())
 	}
 }
