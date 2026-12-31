@@ -247,6 +247,35 @@ type EndUserConnection struct {
 	UpdatedAt                   pgtype.Timestamp `json:"updated_at"`
 }
 
+type KnowledgeFsCleanupAuthorization struct {
+	ID                        pgtype.UUID      `json:"id"`
+	TenantID                  pgtype.UUID      `json:"tenant_id"`
+	LedgerID                  pgtype.UUID      `json:"ledger_id"`
+	RequestID                 pgtype.UUID      `json:"request_id"`
+	PlanSchemaVersion         string           `json:"plan_schema_version"`
+	PlanDigest                string           `json:"plan_digest"`
+	Targets                   []byte           `json:"targets"`
+	ReadinessEvidence         []byte           `json:"readiness_evidence"`
+	RequestedByAccountID      pgtype.UUID      `json:"requested_by_account_id"`
+	RequestedAt               pgtype.Timestamp `json:"requested_at"`
+	ReadinessLedgerCasVersion int64            `json:"readiness_ledger_cas_version"`
+	Status                    string           `json:"status"`
+	ApprovedByAccountID       pgtype.UUID      `json:"approved_by_account_id"`
+	ApprovedAt                pgtype.Timestamp `json:"approved_at"`
+	ApprovalExpiresAt         pgtype.Timestamp `json:"approval_expires_at"`
+	ApprovedLedgerCasVersion  *int64           `json:"approved_ledger_cas_version"`
+	StartedByAccountID        pgtype.UUID      `json:"started_by_account_id"`
+	StartedAt                 pgtype.Timestamp `json:"started_at"`
+	StartedLedgerCasVersion   *int64           `json:"started_ledger_cas_version"`
+	RowVersion                int64            `json:"row_version"`
+	CreatedAt                 pgtype.Timestamp `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamp `json:"updated_at"`
+	CompletedByAccountID      pgtype.UUID      `json:"completed_by_account_id"`
+	CompletedAt               pgtype.Timestamp `json:"completed_at"`
+	CompletionEvidence        []byte           `json:"completion_evidence"`
+	CompletedLedgerCasVersion *int64           `json:"completed_ledger_cas_version"`
+}
+
 type KnowledgeFsWorkspaceCutoverLedger struct {
 	ID                             pgtype.UUID      `json:"id"`
 	TenantID                       pgtype.UUID      `json:"tenant_id"`

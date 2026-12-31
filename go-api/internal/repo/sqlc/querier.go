@@ -99,6 +99,7 @@ type Querier interface {
 	AdvanceAgentCallContext(ctx context.Context, arg AdvanceAgentCallContextParams) (int32, error)
 	AdvanceBindingEpoch(ctx context.Context, arg AdvanceBindingEpochParams) (AdvanceBindingEpochRow, error)
 	AdvanceCallObservation(ctx context.Context, arg AdvanceCallObservationParams) (int64, error)
+	AdvanceCleanupLedger(ctx context.Context, arg AdvanceCleanupLedgerParams) (int64, error)
 	AdvanceComposerRevision(ctx context.Context, arg AdvanceComposerRevisionParams) error
 	AdvanceMemberSpaceACL(ctx context.Context, arg AdvanceMemberSpaceACLParams) (int64, error)
 	AdvanceMembershipEpochs(ctx context.Context, arg AdvanceMembershipEpochsParams) (int64, error)
@@ -879,6 +880,7 @@ type Querier interface {
 	ListWorkspaces(ctx context.Context, account string) ([]ListWorkspacesRow, error)
 	LiveChildApp(ctx context.Context, arg LiveChildAppParams) (string, error)
 	LiveFileTransfer(ctx context.Context, transferID string) (LiveFileTransferRow, error)
+	LoadCleanupCohort(ctx context.Context) ([]LoadCleanupCohortRow, error)
 	LockAccount(ctx context.Context, account string) (string, error)
 	LockAccountTour(ctx context.Context, accountID string) (AccountStepByStepTourState, error)
 	LockActivationAccount(ctx context.Context, account string) (LockActivationAccountRow, error)
@@ -917,6 +919,7 @@ type Querier interface {
 	LockChildConversation(ctx context.Context, arg LockChildConversationParams) (LockChildConversationRow, error)
 	LockClassicDatasets(ctx context.Context, arg LockClassicDatasetsParams) ([]string, error)
 	LockCleanupAgents(ctx context.Context, tenant string) error
+	LockCleanupAuthorization(ctx context.Context, arg LockCleanupAuthorizationParams) (KnowledgeFsCleanupAuthorization, error)
 	LockCleanupUploads(ctx context.Context, arg LockCleanupUploadsParams) ([]LockCleanupUploadsRow, error)
 	// The administrative request also cleans workspaces already archived.
 	LockCleanupWorkspace(ctx context.Context, tenant string) (string, error)
@@ -1439,6 +1442,7 @@ type Querier interface {
 	ReplaceWorkflowTool(ctx context.Context, arg ReplaceWorkflowToolParams) (int64, error)
 	// Serialize against monthly maintenance in the same stable ID order.
 	RequestArchiveDeletion(ctx context.Context, arg RequestArchiveDeletionParams) ([]string, error)
+	RequestControlCleanup(ctx context.Context, arg RequestControlCleanupParams) error
 	RequeueUpgrade(ctx context.Context, job string) error
 	ReserveAgentCallResults(ctx context.Context, arg ReserveAgentCallResultsParams) ([]ReserveAgentCallResultsRow, error)
 	ReserveCallLookup(ctx context.Context, arg ReserveCallLookupParams) (int64, error)

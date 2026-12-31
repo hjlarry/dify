@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advanceCleanupLedger = `-- name: AdvanceCleanupLedger :execrows
+UPDATE knowledge_fs_workspace_cutover_ledgers SET cas_version=cas_version+1,updated_at=now()
+WHERE tenant_id=$1::text::uuid AND phase='ready_for_cleanup' AND cas_version=$2
+`
+
+type AdvanceCleanupLedgerParams struct {
+	Tenant  string `json:"tenant"`
+	Version int64  `json:"version"`
+}
+
+func (q *Queries) AdvanceCleanupLedger(ctx context.Context, arg AdvanceCleanupLedgerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceCleanupLedger, arg.Tenant, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cleanupAuthorizationStatus = `-- name: CleanupAuthorizationStatus :one
 SELECT to_jsonb(a) AS evidence,l.irreversible_cleanup_at FROM knowledge_fs_cleanup_authorizations a
 JOIN knowledge_fs_workspace_cutover_ledgers l ON l.id=a.ledger_id AND l.tenant_id=a.tenant_id
@@ -32,4 +50,185 @@ func (q *Queries) CleanupAuthorizationStatus(ctx context.Context, arg CleanupAut
 	var i CleanupAuthorizationStatusRow
 	err := row.Scan(&i.Evidence, &i.IrreversibleCleanupAt)
 	return i, err
+}
+
+const loadCleanupCohort = `-- name: LoadCleanupCohort :many
+SELECT l.id, l.tenant_id, l.phase, l.source_revision_watermark, l.final_revision_watermark, l.applied_revision_watermark, l.source_task_watermark, l.final_task_watermark, l.applied_task_watermark, l.freeze_at, l.cutover_at, l.rolled_back_at, l.rollback_cutoff_at, l.observation_started_at, l.observation_window_ends_at, l.observation_completed_at, l.maximum_task_expires_at, l.irreversible_cleanup_at, l.product_routes_enabled, l.capability_v2_enabled, l.integrated_mode_enabled, l.legacy_acl_read_only, l.smoke_results, l.legacy_dependency_report, l.legacy_dependency_checked_at, l.legacy_dependency_ready, l.cas_version, l.created_at, l.updated_at, l.shadow_started_at, l.shadow_completed_at, l.shadow_evidence_digest, l.shadow_observation_count, l.shadow_window_started_at, l.shadow_window_ended_at, l.shadow_traffic_zero, l.shadow_traffic_zero_evidence, l.shadow_latest_observed_revision, l.shadow_producer, l.shadow_completed_by_operator, l.shadow_completed_by_account_id, l.remote_activation_id, l.remote_activation_revision, l.remote_activation_digest, l.remote_activation_control_space_id, l.remote_activation_activated_at, l.remote_activation_updated_at, l.remote_activation_acknowledged_at, l.remote_activation_applied, l.remote_activation_replayed, l.remote_freeze_id, l.remote_freeze_revision, l.remote_freeze_digest, l.remote_freeze_task_watermark, l.remote_freeze_control_space_id, l.remote_freeze_frozen_at, l.remote_freeze_updated_at, l.remote_freeze_acknowledged_at, l.remote_freeze_applied, l.remote_freeze_replayed,
+ EXISTS(SELECT 1 FROM knowledge_fs_migration_issues m
+   WHERE m.tenant_id=l.tenant_id AND m.ledger_id=l.id AND m.status='open')::boolean AS open_issues,
+ EXISTS(SELECT 1 FROM knowledge_fs_shadow_authorization_diffs d
+   WHERE d.tenant_id=l.tenant_id AND d.ledger_id=l.id AND d.status='open')::boolean AS open_diffs
+FROM knowledge_fs_workspace_cutover_ledgers l ORDER BY l.tenant_id
+`
+
+type LoadCleanupCohortRow struct {
+	KnowledgeFsWorkspaceCutoverLedger KnowledgeFsWorkspaceCutoverLedger `json:"knowledge_fs_workspace_cutover_ledger"`
+	OpenIssues                        bool                              `json:"open_issues"`
+	OpenDiffs                         bool                              `json:"open_diffs"`
+}
+
+func (q *Queries) LoadCleanupCohort(ctx context.Context) ([]LoadCleanupCohortRow, error) {
+	rows, err := q.db.Query(ctx, loadCleanupCohort)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LoadCleanupCohortRow{}
+	for rows.Next() {
+		var i LoadCleanupCohortRow
+		if err := rows.Scan(
+			&i.KnowledgeFsWorkspaceCutoverLedger.ID,
+			&i.KnowledgeFsWorkspaceCutoverLedger.TenantID,
+			&i.KnowledgeFsWorkspaceCutoverLedger.Phase,
+			&i.KnowledgeFsWorkspaceCutoverLedger.SourceRevisionWatermark,
+			&i.KnowledgeFsWorkspaceCutoverLedger.FinalRevisionWatermark,
+			&i.KnowledgeFsWorkspaceCutoverLedger.AppliedRevisionWatermark,
+			&i.KnowledgeFsWorkspaceCutoverLedger.SourceTaskWatermark,
+			&i.KnowledgeFsWorkspaceCutoverLedger.FinalTaskWatermark,
+			&i.KnowledgeFsWorkspaceCutoverLedger.AppliedTaskWatermark,
+			&i.KnowledgeFsWorkspaceCutoverLedger.FreezeAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.CutoverAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RolledBackAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RollbackCutoffAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ObservationStartedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ObservationWindowEndsAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ObservationCompletedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.MaximumTaskExpiresAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.IrreversibleCleanupAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ProductRoutesEnabled,
+			&i.KnowledgeFsWorkspaceCutoverLedger.CapabilityV2Enabled,
+			&i.KnowledgeFsWorkspaceCutoverLedger.IntegratedModeEnabled,
+			&i.KnowledgeFsWorkspaceCutoverLedger.LegacyAclReadOnly,
+			&i.KnowledgeFsWorkspaceCutoverLedger.SmokeResults,
+			&i.KnowledgeFsWorkspaceCutoverLedger.LegacyDependencyReport,
+			&i.KnowledgeFsWorkspaceCutoverLedger.LegacyDependencyCheckedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.LegacyDependencyReady,
+			&i.KnowledgeFsWorkspaceCutoverLedger.CasVersion,
+			&i.KnowledgeFsWorkspaceCutoverLedger.CreatedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.UpdatedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowStartedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowCompletedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowEvidenceDigest,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowObservationCount,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowWindowStartedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowWindowEndedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowTrafficZero,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowTrafficZeroEvidence,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowLatestObservedRevision,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowProducer,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowCompletedByOperator,
+			&i.KnowledgeFsWorkspaceCutoverLedger.ShadowCompletedByAccountID,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationID,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationRevision,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationDigest,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationControlSpaceID,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationActivatedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationUpdatedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationAcknowledgedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationApplied,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteActivationReplayed,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeID,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeRevision,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeDigest,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeTaskWatermark,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeControlSpaceID,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeFrozenAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeUpdatedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeAcknowledgedAt,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeApplied,
+			&i.KnowledgeFsWorkspaceCutoverLedger.RemoteFreezeReplayed,
+			&i.OpenIssues,
+			&i.OpenDiffs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCleanupAuthorization = `-- name: LockCleanupAuthorization :one
+SELECT id, tenant_id, ledger_id, request_id, plan_schema_version, plan_digest, targets, readiness_evidence, requested_by_account_id, requested_at, readiness_ledger_cas_version, status, approved_by_account_id, approved_at, approval_expires_at, approved_ledger_cas_version, started_by_account_id, started_at, started_ledger_cas_version, row_version, created_at, updated_at, completed_by_account_id, completed_at, completion_evidence, completed_ledger_cas_version FROM knowledge_fs_cleanup_authorizations
+WHERE tenant_id=$1::text::uuid AND ledger_id=$2::text::uuid
+ AND request_id=$3::text::uuid FOR UPDATE
+`
+
+type LockCleanupAuthorizationParams struct {
+	Tenant  string `json:"tenant"`
+	Ledger  string `json:"ledger"`
+	Request string `json:"request"`
+}
+
+func (q *Queries) LockCleanupAuthorization(ctx context.Context, arg LockCleanupAuthorizationParams) (KnowledgeFsCleanupAuthorization, error) {
+	row := q.db.QueryRow(ctx, lockCleanupAuthorization, arg.Tenant, arg.Ledger, arg.Request)
+	var i KnowledgeFsCleanupAuthorization
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.LedgerID,
+		&i.RequestID,
+		&i.PlanSchemaVersion,
+		&i.PlanDigest,
+		&i.Targets,
+		&i.ReadinessEvidence,
+		&i.RequestedByAccountID,
+		&i.RequestedAt,
+		&i.ReadinessLedgerCasVersion,
+		&i.Status,
+		&i.ApprovedByAccountID,
+		&i.ApprovedAt,
+		&i.ApprovalExpiresAt,
+		&i.ApprovedLedgerCasVersion,
+		&i.StartedByAccountID,
+		&i.StartedAt,
+		&i.StartedLedgerCasVersion,
+		&i.RowVersion,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedByAccountID,
+		&i.CompletedAt,
+		&i.CompletionEvidence,
+		&i.CompletedLedgerCasVersion,
+	)
+	return i, err
+}
+
+const requestControlCleanup = `-- name: RequestControlCleanup :exec
+INSERT INTO knowledge_fs_cleanup_authorizations
+ (tenant_id,ledger_id,request_id,plan_schema_version,plan_digest,targets,readiness_evidence,requested_by_account_id,requested_at,readiness_ledger_cas_version)
+VALUES ($1::text::uuid,$2::text::uuid,$3::text::uuid,
+ $4,$5,$6::json,$7::json,
+ $8::text::uuid,$9::timestamp,$10)
+`
+
+type RequestControlCleanupParams struct {
+	Tenant        string           `json:"tenant"`
+	Ledger        string           `json:"ledger"`
+	Request       string           `json:"request"`
+	SchemaVersion string           `json:"schema_version"`
+	Digest        string           `json:"digest"`
+	Targets       []byte           `json:"targets"`
+	Evidence      []byte           `json:"evidence"`
+	Actor         string           `json:"actor"`
+	Stamp         pgtype.Timestamp `json:"stamp"`
+	Version       int64            `json:"version"`
+}
+
+func (q *Queries) RequestControlCleanup(ctx context.Context, arg RequestControlCleanupParams) error {
+	_, err := q.db.Exec(ctx, requestControlCleanup,
+		arg.Tenant,
+		arg.Ledger,
+		arg.Request,
+		arg.SchemaVersion,
+		arg.Digest,
+		arg.Targets,
+		arg.Evidence,
+		arg.Actor,
+		arg.Stamp,
+		arg.Version,
+	)
+	return err
 }

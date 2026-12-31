@@ -61,6 +61,12 @@ func runControlEvidence(ctx context.Context, cfg config.Config, _ *slog.Logger, 
 			return err
 		}
 		return outputEvidence(store.CompleteShadow(ctx, item, apply))
+	case "cleanup-request":
+		item, err := readControlInput[control.CleanupReadinessEvidenceInput](*input)
+		if err != nil {
+			return err
+		}
+		return outputEvidence(store.RequestCleanup(ctx, item, apply))
 	case "quarantine-resolve":
 		items, err := readControlInputs[control.QuarantineResolutionInput](*input, false)
 		if err != nil {

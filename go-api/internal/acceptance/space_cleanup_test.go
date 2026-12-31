@@ -1,9 +1,16 @@
 package acceptance_test
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	"github.com/langgenius/dify/go-api/internal/knowledge/domain/control"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 )
 
@@ -23,4 +30,102 @@ func TestSpaceCleanupStatus(t *testing.T) {
 		t.Fatal(got)
 	}
 	d.operatorCommand(false, "", spaceCommand, "cleanup-status", "--tenant-id", uuid.NewString(), "--request-id", req)
+}
+
+func (d *deployment) readyForCleanup(tenant string) {
+	t := d.T
+	t.Helper()
+	actor, anchor := uuid.NewString(), uuid.NewString()
+	source := control.Watermark{Membership: 5, SpaceACL: 3, External: 1, Policy: 4}
+	final := source
+	final.Membership = 9
+	f, err := domain.WorkspaceCutover(tenant, anchor, domain.FreezeWorkspace, 5, source, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := domain.WorkspaceCutover(tenant, anchor, domain.ActivateWorkspace, 7, final, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	smoke, _ := json.Marshal(smokeEvidence(tenant, actor))
+	initial, _ := json.Marshal(shadowWatermark(5))
+	delta, _ := json.Marshal(shadowWatermark(9))
+	_, err = d.Storage.PG.Exec(t.Context(), `INSERT INTO knowledge_fs_workspace_cutover_ledgers (
+ tenant_id,phase,cas_version,source_revision_watermark,final_revision_watermark,applied_revision_watermark,
+ source_task_watermark,final_task_watermark,applied_task_watermark,
+ freeze_at,cutover_at,rollback_cutoff_at,observation_started_at,observation_window_ends_at,maximum_task_expires_at,observation_completed_at,
+ product_routes_enabled,capability_v2_enabled,integrated_mode_enabled,legacy_acl_read_only,smoke_results,legacy_dependency_ready,legacy_dependency_checked_at,
+ remote_freeze_id,remote_freeze_revision,remote_freeze_digest,remote_freeze_task_watermark,remote_freeze_control_space_id,remote_freeze_frozen_at,remote_freeze_updated_at,remote_freeze_acknowledged_at,remote_freeze_applied,remote_freeze_replayed,
+ remote_activation_id,remote_activation_revision,remote_activation_digest,remote_activation_control_space_id,remote_activation_activated_at,remote_activation_updated_at,remote_activation_acknowledged_at,remote_activation_applied,remote_activation_replayed)
+ VALUES ($1,'ready_for_cleanup',9,$2,$3,$3,4,8,8,'2026-01-02','2026-01-03','2026-01-04','2026-01-04','2026-01-05','2026-01-05','2026-01-06',
+ true,true,true,true,$4,true,'2026-01-02',
+ $5,5,$6,4,$7,'2026-01-02','2026-01-02','2026-01-02',true,false,
+ $8,7,$9,$7,'2026-01-03','2026-01-03','2026-01-03',true,false)`, tenant, initial, delta, smoke, f.Trace, f.Digest, anchor, a.Trace, a.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func cleanupRequest(tenant, request, actor string, others ...string) object {
+	ids := append([]string{tenant}, others...)
+	slices.Sort(ids)
+	raw, _ := json.Marshal(ids)
+	return object{
+		"schema_version": "knowledge-fs-p9-cleanup/v1", "tenant_id": tenant, "request_id": request, "expected_cas_version": 9, "plan_digest": "sha256:" + strings.Repeat("a", 64),
+		"targets":                  []string{"legacy_snapshot_foreign_keys", "legacy_acl_routes", "legacy_acl_schema", "legacy_api_key_schema", "legacy_v1_auth", "raw_list_create_proxy"},
+		"expected_workspace_count": len(ids), "workspace_tenant_ids": ids, "workspace_cohort_digest": fmt.Sprintf("sha256:%x", sha256.Sum256(raw)),
+		"workspace_inventory_reference": "manifest", "evidence_environment": "production", "observed_at": "2026-01-09T00:00:00Z", "requested_at": "2026-01-09T01:00:00Z",
+		"legacy_route_zero_window_started_at": "2026-01-05T00:00:00Z", "legacy_route_zero_window_ends_at": "2026-01-09T00:00:00Z", "rollback_window_seconds": 259200,
+		"legacy_route_calls": 0, "legacy_access_route_calls": 0, "legacy_member_route_calls": 0, "legacy_api_key_route_calls": 0, "legacy_route_metric_reference": "route-metrics",
+		"maximum_token_expires_at": "2026-01-08T00:00:00Z", "backup_reference": "backup", "backup_verified_at": "2026-01-07T00:00:00Z",
+		"restore_drill_reference": "restore", "restore_drill_verified_at": "2026-01-08T00:00:00Z", "change_window_approval_reference": "change", "requested_by_account_id": actor,
+	}
+}
+
+func TestSpaceCleanupRequest(t *testing.T) {
+	db := pgtest.Open(t)
+	d := isolated(t, db, modelDaemon(t))
+	tenant, other, request, actor := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	d.readyForCleanup(tenant)
+	d.readyForCleanup(other)
+	reject := func(v object) {
+		t.Helper()
+		d.operatorCommand(false, "", spaceCommand, "cleanup-request", "--input", controlFile(t, v), "--apply")
+	}
+	missing := cleanupRequest(tenant, request, actor)
+	r := d.controlCommand("cleanup-request", "--input", controlFile(t, missing))
+	if r["ready"] != false || len(r["reasons"].([]any)) != 3 {
+		t.Fatal(r)
+	}
+	reject(missing)
+	bad := cleanupRequest(tenant, request, actor, other)
+	bad["targets"].([]string)[1] = "legacy_acl_schema"
+	reject(bad)
+	data := cleanupRequest(tenant, request, actor, other)
+	args := []string{"cleanup-request", "--input", controlFile(t, data)}
+	pgtest.Exec(t, db, "UPDATE knowledge_fs_workspace_cutover_ledgers SET remote_activation_id='stale' WHERE tenant_id=$1", other)
+	r = d.controlCommand(args...)
+	reasons := r["reasons"].([]any)
+	if r["ready"] != false || len(reasons) != 1 || reasons[0] != "Workspace "+other+": remote Workspace activation evidence is incomplete or inconsistent" {
+		t.Fatal(r)
+	}
+	reject(data)
+	pgtest.Exec(t, db, "DELETE FROM knowledge_fs_workspace_cutover_ledgers WHERE tenant_id=$1", other)
+	d.readyForCleanup(other)
+	r = d.controlCommand(args...)
+	if r["ready"] != true || r["status"] != "dry_run" {
+		t.Fatal(r)
+	}
+	for _, replay := range []bool{false, true} {
+		r = d.controlCommand(append(args, "--apply")...)
+		if r["ready"] != true || r["replayed"] != replay || r["status"] != "requested" {
+			t.Fatal(r)
+		}
+	}
+	data["backup_reference"] = "changed"
+	reject(data)
+	status := d.controlCommand("cleanup-status", "--tenant-id", tenant, "--request-id", request)
+	if status["readiness_ledger_cas_version"] != float64(10) || status["readiness_evidence"].(object)["backup_reference"] != "backup" {
+		t.Fatal(status)
+	}
 }
