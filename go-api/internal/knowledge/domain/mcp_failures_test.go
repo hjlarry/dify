@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+// spec: knowledge-agent-access/unknown-document
+// spec: knowledge-agent-access/error-texts
 func TestKnowledgeMCPFailures(t *testing.T) {
 	if len(publicFailures.Codes) != 103 || len(publicFailures.Status) != 8 {
 		t.Fatal("missing failure definitions")

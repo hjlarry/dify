@@ -22,5 +22,5 @@ not listed here is referenced by at least one test (`spec: knowledge-agent-acces
 | Connection ended while being edited        | partial  | Web message for this failure not asserted                                                  |
 | What a connection shows                    | partial  | The newest-first order is not asserted                                                     |
 | Non-admin                                  | partial  | Web hiding of the section for non-admins not asserted on its own                           |
-| Reading a long document                    | partial  | Following `nextCursor` across two real pages is not tested                                 |
+| Reading a long document                    | partial  | Go API follows the cursor across two fixture pages. A live KnowledgeFS worker is not exercised here.|
 | Never used                                 | untested | "Not used yet" label not asserted                                                          |

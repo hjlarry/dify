@@ -36,6 +36,14 @@ func (d *deployment) enableSpaces(url string, key *rsa.PrivateKey) {
 	d.env = append(d.env, "KNOWLEDGE_FS_COMMUNITY_DEV_ENABLED=true", "KNOWLEDGE_FS_ENABLED=true", "KNOWLEDGE_FS_BASE_URL="+url, "KNOWLEDGE_FS_CAPABILITY_V2_ENABLED=true", "KNOWLEDGE_FS_CAPABILITY_V2_SIGNING_KID=test", "KNOWLEDGE_FS_CAPABILITY_V2_PRIVATE_KEY_PEM="+string(secret))
 }
 
+// spec: knowledge-agent-access/revoked-personal-token
+// spec: knowledge-agent-access/default-search
+// spec: knowledge-agent-access/reading-a-long-document
+// spec: knowledge-agent-access/document-still-processing
+// spec: knowledge-agent-access/links-back-to-the-web-app
+// spec: knowledge-agent-access/knowledge-service-outage
+// spec: knowledge-agent-access/unknown-document
+// spec: knowledge-agent-access/error-texts
 func TestKnowledgeMCPJourney(t *testing.T) {
 	key := spaceKey(t)
 	db := pgtest.Open(t)
@@ -43,6 +51,7 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 	control, remote := uuid.NewString(), uuid.NewString()
 	var calls atomic.Int32
 	var traces sync.Map
+	var documentState atomic.Value
 	kfs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		parts := strings.Split(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), ".")
@@ -105,10 +114,27 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 			if claims["action"] != "logical_documents.read" {
 				t.Error("document request")
 			}
+			switch documentState.Load() {
+			case "missing":
+				w.WriteHeader(404)
+				io.WriteString(w, `{"error":"private diagnostic"}`)
+				return
+			case "pending":
+				fmt.Fprintf(w, `{"knowledgeSpaceId":%q,"id":"doc","status":"pending","title":"手册","createdAt":"2026-01-01T00:00:01Z","updatedAt":"2026-01-01T00:00:02Z","rowVersion":1,"userMetadata":{},"active":null}`, remote)
+				return
+			case "unavailable":
+				w.WriteHeader(500)
+				io.WriteString(w, `{"error":"private diagnostic"}`)
+				return
+			}
 			fmt.Fprintf(w, `{"knowledgeSpaceId":%q,"id":"doc","status":"ready","title":"手册","createdAt":"2026-01-01T00:00:01Z","updatedAt":"2026-01-01T00:00:02Z","rowVersion":1,"userMetadata":{},"active":{"documentAssetId":"asset","documentId":"doc","knowledgeSpaceId":%q,"mimeType":"text/plain","revision":7,"sizeBytes":8}}`, remote, remote)
 		case "/knowledge-spaces/" + remote + "/documents/doc/revisions/7/chunks":
 			if claims["action"] != "documents.chunks.list" {
 				t.Error("chunks request")
+			}
+			if r.URL.Query().Get("cursor") == "c" {
+				fmt.Fprintf(w, `{"items":[{"id":"p2","knowledgeSpaceId":%q,"documentId":"doc","documentRevision":7,"enabled":true,"text":"second"}]}`, remote)
+				return
 			}
 			fmt.Fprintf(w, `{"items":[{"id":"p","knowledgeSpaceId":%q,"documentId":"doc","documentRevision":7,"enabled":true,"text":"passage"}],"nextCursor":"c"}`, remote)
 		default:
@@ -176,6 +202,25 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 	if doc["revision"] != float64(7) || doc["nextCursor"] != "c" || doc["passages"].([]any)[0].(object)["text"] != "passage" {
 		t.Fatal(doc)
 	}
+	document := object{"knowledgeBaseId": control, "documentId": "doc"}
+	page := call("read_document", object{"knowledgeBaseId": control, "documentId": "doc", "revision": doc["revision"], "cursor": doc["nextCursor"]}, false)
+	if page["revision"] != doc["revision"] || page["nextCursor"] != nil || page["passages"].([]any)[0].(object)["text"] != "second" {
+		t.Fatal(page)
+	}
+	documentState.Store("pending")
+	for _, tool := range []string{"read_document", "get_document_outline"} {
+		if msg := call(tool, document, true)["error"]; msg != "This document has no readable revision yet: it is still being processed. Try again later." {
+			t.Fatal(tool, msg)
+		}
+	}
+	documentState.Store("missing")
+	if msg := call("get_document", document, true)["error"]; msg != "Not found." {
+		t.Fatal(msg)
+	}
+	documentState.Store("unavailable")
+	if msg := call("get_document", document, true)["error"]; msg != "The knowledge service is temporarily unavailable; retry shortly." {
+		t.Fatal(msg)
+	}
 	pgtest.Exec(t, db, `INSERT INTO knowledge_fs_external_access_policies(id,tenant_id,control_space_id,personal_agent_enabled) VALUES(gen_random_uuid(),$1,$2,false)`, d.Tenant, control)
 	if msg := call("search", args, true)["error"].(string); !strings.Contains(msg, "not available to this connection") {
 		t.Fatal(msg)
@@ -188,10 +233,12 @@ func TestKnowledgeMCPJourney(t *testing.T) {
 	var issuedCount, uniqueTraces, reservations int
 	err := db.QueryRow(t.Context(), `SELECT count(*),count(distinct trace_id),(SELECT count(*) FROM knowledge_fs_capability_issuance_reservations WHERE control_space_id=$1)
  FROM knowledge_fs_capability_issuance_audits WHERE control_space_id=$1 AND claims_summary->>'caller_kind'='interactive'`, control).Scan(&issuedCount, &uniqueTraces, &reservations)
-	if err != nil || issuedCount != 5 || uniqueTraces != 5 || reservations != 4 {
+	// A summary batch is audited but does not reserve a per-space operation.
+	const expectedCalls = 10
+	if err != nil || issuedCount != expectedCalls || uniqueTraces != expectedCalls || reservations != expectedCalls-1 {
 		t.Fatal("knowledge authorization audit", issuedCount, uniqueTraces, reservations, err)
 	}
-	if !strings.Contains(headers.Get("WWW-Authenticate"), "invalid_token") || calls.Load() != 5 {
+	if !strings.Contains(headers.Get("WWW-Authenticate"), "invalid_token") || calls.Load() != expectedCalls {
 		t.Fatal("revocation or upstream call count", calls.Load())
 	}
 }

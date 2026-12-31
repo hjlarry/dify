@@ -173,6 +173,8 @@ func TestKnowledgeListAndErrors(t *testing.T) {
 	}
 }
 
+// spec: knowledge-agent-access/knowledge-service-outage
+// spec: knowledge-agent-access/error-texts
 func TestKnowledgeOperationFailures(t *testing.T) {
 	s, m := knowledgeCaller()
 	args := domain.Object{"knowledgeBaseId": m.conn.Controls[0]}
