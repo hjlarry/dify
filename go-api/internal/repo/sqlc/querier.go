@@ -414,6 +414,7 @@ type Querier interface {
 	CountMembers(ctx context.Context, tenant string) (int64, error)
 	CountOAuthSessions(ctx context.Context, account string) (int64, error)
 	CountOtherMCPConnections(ctx context.Context, arg CountOtherMCPConnectionsParams) (int64, error)
+	CountPluginMigrationTargets(ctx context.Context, tenants []string) (int64, error)
 	CountTriggerSubscriptions(ctx context.Context, arg CountTriggerSubscriptionsParams) (int64, error)
 	CreateAgentSessionBinding(ctx context.Context, arg CreateAgentSessionBindingParams) (int64, error)
 	CreateAgentSessionWorkspace(ctx context.Context, arg CreateAgentSessionWorkspaceParams) (int64, error)

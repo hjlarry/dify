@@ -25,3 +25,6 @@ FROM apps a JOIN app_model_configs m ON m.app_id=a.id AND m.id=a.app_model_confi
 WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND a.mode IN ('agent-chat','chat','workflow','advanced-chat')
  AND (sqlc.arg(after_id)::text='' OR a.id>nullif(sqlc.arg(after_id)::text,'')::uuid)
 ORDER BY a.id LIMIT 100;
+
+-- name: CountPluginMigrationTargets :one
+SELECT count(*)::bigint FROM tenants WHERE id=ANY(sqlc.arg(tenants)::text[]::uuid[]);

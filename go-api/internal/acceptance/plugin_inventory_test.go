@@ -78,3 +78,42 @@ func TestUniquePluginIdentifiers(t *testing.T) {
 		t.Fatal(string(got), err)
 	}
 }
+
+func TestInstallPluginsCommand(t *testing.T) {
+	db := pgtest.Open(t)
+	daemon := modelDaemon(t)
+	d := isolated(t, db, daemon)
+	input, output := filepath.Join(d.dir, "plugins.jsonl"), filepath.Join(d.dir, "installed_plugins.jsonl")
+	const id = "11111111-0000-4000-8000-000000000001"
+	const command = "install-plugins"
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(input, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const inventory = `{"tenant_id":"11111111-0000-4000-8000-000000000001","plugins":["acme/model","acme/model"]}
+{"tenant_id":"11111111-0000-4000-8000-000000000001","plugins":["acme/tool","acme/model"]}`
+	write(inventory)
+	if out := d.operatorCommand(false, "", command); !strings.Contains(out, "marketplace disabled") {
+		t.Fatal(out)
+	}
+	d.env = append(d.env, "MARKETPLACE_ENABLED=true", "MARKETPLACE_API_URL=http://127.0.0.1:1")
+	if out := d.operatorCommand(false, "", command); !strings.Contains(out, "inventory workspaces") {
+		t.Fatal(out)
+	}
+	pgtest.Exec(t, db, "INSERT INTO tenants(id,name) VALUES($1,'A')", id)
+	d.operatorCommand(false, "", command, "--workers", "0")
+	d.operatorCommand(false, "", command, "--input_file", input, "--output_file", input)
+	write(inventory + "\n" + `{"tenant_id":"foreign","plugins":[]}`)
+	d.operatorCommand(false, "", command)
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatal("published partial report", err)
+	}
+	write(inventory)
+	d.run("worker", command, "--workers", "2", "--input_file", input, "--output_file", output)
+	got, err := os.ReadFile(output)
+	if err != nil || strings.TrimSpace(string(got)) != `{"not_installed":[{"tenant_id":"11111111-0000-4000-8000-000000000001","plugin_not_exist":["acme/model","acme/tool"]}],"plugin_install_failed":[]}` || len(daemon.Calls()) != 0 {
+		t.Fatal(string(got), err, len(daemon.Calls()))
+	}
+}

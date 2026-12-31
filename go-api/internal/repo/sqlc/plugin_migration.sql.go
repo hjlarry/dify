@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPluginMigrationTargets = `-- name: CountPluginMigrationTargets :one
+SELECT count(*)::bigint FROM tenants WHERE id=ANY($1::text[]::uuid[])
+`
+
+func (q *Queries) CountPluginMigrationTargets(ctx context.Context, tenants []string) (int64, error) {
+	row := q.db.QueryRow(ctx, countPluginMigrationTargets, tenants)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const pluginMigrationAgents = `-- name: PluginMigrationAgents :many
 SELECT a.id::text AS id,a.mode,coalesce(m.agent_mode,'')::text AS settings
 FROM apps a JOIN app_model_configs m ON m.app_id=a.id AND m.id=a.app_model_config_id

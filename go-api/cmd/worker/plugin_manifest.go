@@ -65,6 +65,10 @@ func resolvePluginManifest(ctx context.Context, input string, market *adapter.Pa
 	if err != nil {
 		return pluginManifest{}, err
 	}
+	return resolveMigrationPackages(ctx, ids, market)
+}
+
+func resolveMigrationPackages(ctx context.Context, ids []string, market *adapter.Packages) (pluginManifest, error) {
 	versions := make([]string, len(ids))
 	if market != nil {
 		var g errgroup.Group

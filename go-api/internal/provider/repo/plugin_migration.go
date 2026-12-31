@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -80,4 +81,18 @@ func (s *Store) PluginInventory(ctx context.Context, tenant string) (domain.Plug
 		return domain.PluginInventory{}, err
 	}
 	return ids.Inventory(tenant), nil
+}
+
+func (s *Store) CheckPluginMigrationTargets(ctx context.Context, tenants []string) error {
+	q := sqlc.New(s.Pool)
+	for batch := range slices.Chunk(tenants, 1000) {
+		n, err := q.CountPluginMigrationTargets(ctx, batch)
+		if err != nil {
+			return err
+		}
+		if n != int64(len(batch)) {
+			return domain.ErrMissing
+		}
+	}
+	return nil
 }

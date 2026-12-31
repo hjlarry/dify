@@ -181,6 +181,10 @@ With the upgraded database and a private writable directory mounted at `/exports
 
 To resolve versions, run `/app/worker extract-unique-identifiers --input_file /exports/plugins.jsonl --output_file /exports/unique_identifiers.json`. Each distinct ID is looked up once. Inspect both `plugins` and `plugin_not_exist`. An unresolved ID can mean a missing plugin, a failed lookup or disabled marketplace access. In offline mode the result lists all IDs as unresolved without contacting the marketplace.
 
+Use `/app/worker install-plugins --input_file /exports/plugins.jsonl --output_file /exports/installed_plugins.jsonl --workers 100` only when ready to change the listed workspaces. This command requires marketplace access. It reads the inventory itself and resolves current versions again. It checks that all workspace IDs exist, requests signed uploads, prepares runtimes in a temporary daemon tenant, and skips plugins already installed in each destination. A repeated inventory is combined by workspace and plugin ID.
+
+The report is one JSON object, even with the historical `.jsonl` suffix. Check both `not_installed` for unavailable manifests and `plugin_install_failed` for daemon failures. A failed run can leave completed installations in place. If interrupted, inspect outstanding daemon tasks and any reported temporary tenant before retrying. Cleanup is attempted on normal termination and cancellation. It cannot run after a process kill or guarantee completion during daemon outages.
+
 ### Configure system OAuth clients
 
 On the operator terminal run `docker compose exec worker /app/worker setup-system-tool-oauth-client --provider org/plugin/provider`. Use `setup-system-trigger-oauth-client` or `setup-datasource-oauth-client` for the other registries. Supply a single JSON object at the hidden prompt. The compatible `--client-params` flag can expose the value through shell history and process listings. The command does not log the input or the installation key.

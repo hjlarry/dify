@@ -39,6 +39,7 @@ var maintenanceCommands = map[string]func(context.Context, config.Config, *slog.
 	setupToolClient:                       runSystemOAuth, setupTriggerClient: runSystemOAuth, setupSourceClient: runSystemOAuth,
 	"extract-plugins":            runPluginInventory,
 	"extract-unique-identifiers": runUniquePlugins,
+	"install-plugins":            runInstallPlugins,
 	"create-tenant":              runCreateTenant,
 	freeLogCommand:               runFreeLogs,
 	orphanDraftCommand:           runDraftCleanup,
