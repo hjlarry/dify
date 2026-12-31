@@ -12,5 +12,10 @@
 .github
 *.md
 !web/README.md
-!api/README.md
-!api/services/workflow_generation/guides/*.md
+!dify-agent/README.md
+api/
+**/.env*
+**/.venv/
+docker/envs/**/*.env
+docker/volumes/
+go-api/storage/

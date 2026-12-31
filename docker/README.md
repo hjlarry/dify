@@ -6,6 +6,13 @@ The client calls `/api/passport/status` to resume anonymous sessions. Build and 
 Web with the API, including during upgrades. A stock 1.21.1 Web image calls the retired
 login endpoint. Keep the Plugin Daemon, Agent backend and sandboxes.
 
+The release workflow publishes the `api` target (including `/app/migrate`) and
+the `worker` target separately. The repository variables `DIFY_API_IMAGE_NAME`
+and `DIFY_WORKER_IMAGE_NAME` default to `langgenius/dify-api` and
+`langgenius/dify-worker`. If you use published images, grant the release job
+write access to both repositories and use the same release tag for API, Worker
+and Web. The Compose build below does not require published images.
+
 - [Start Dify](#start-dify)
 - [Upgrade from 1.21.1](#upgrade-from-1211)
 - [Configure Dify](#configure-dify)

@@ -5,14 +5,21 @@ on:
     branches:
       - 'main'
     paths:
-      - api/Dockerfile
-      - api/Dockerfile.dockerignore
-      - api/pyproject.toml
-      - api/uv.lock
+      - go-api/Dockerfile
+      - go-api/.dockerignore
+      - go-api/go.mod
+      - go-api/go.sum
+      - go-api/cmd/**
+      - go-api/internal/**
+      - go-api/migrations/**
+      - .dockerignore
+      - dify-agent/Dockerfile
       - dify-agent/pyproject.toml
+      - dify-agent/uv.lock
       - dify-agent/README.md
       - dify-agent/src/**
       - web/Dockerfile
+      - web/Dockerfile.dockerignore
       - dify-agent-runtime/docker/Dockerfile
       - dify-agent-runtime/docker/Dockerfile.dockerignore
       - dify-agent-runtime/go.mod
@@ -49,18 +56,28 @@ jobs:
           filters: |
             workflow: &workflow
               - '.github/workflows/docker-build.yml'
-            api:
+            api: &backend
               - *workflow
-              - 'api/Dockerfile'
-              - 'api/Dockerfile.dockerignore'
-              - 'api/pyproject.toml'
-              - 'api/uv.lock'
+              - 'go-api/Dockerfile'
+              - 'go-api/.dockerignore'
+              - 'go-api/go.mod'
+              - 'go-api/go.sum'
+              - 'go-api/cmd/**'
+              - 'go-api/internal/**'
+              - 'go-api/migrations/**'
+            worker: *backend
+            agent:
+              - *workflow
+              - '.dockerignore'
+              - 'dify-agent/Dockerfile'
               - 'dify-agent/pyproject.toml'
+              - 'dify-agent/uv.lock'
               - 'dify-agent/README.md'
               - 'dify-agent/src/**'
             web:
               - *workflow
               - 'web/Dockerfile'
+              - 'web/Dockerfile.dockerignore'
             local-sandbox:
               - *workflow
               - 'dify-agent-runtime/docker/Dockerfile'
@@ -82,11 +99,13 @@ jobs:
           CHANGES: ${{ steps.changes.outputs.changes }}
         run: |
           images=$(jq -cn --argjson changes "$CHANGES" '
-            {
-              "api": "api/Dockerfile",
-              "web": "web/Dockerfile",
-              "local-sandbox": "dify-agent-runtime/docker/Dockerfile"
-            } | to_entries | map(select(.key | IN($changes[])) | {name: .key, file: .value})')
+            [
+              {name: "api", context: "{{defaultContext}}:go-api", file: "Dockerfile", target: "api"},
+              {name: "worker", context: "{{defaultContext}}:go-api", file: "Dockerfile", target: "worker"},
+              {name: "web", context: "{{defaultContext}}", file: "web/Dockerfile"},
+              {name: "agent", context: "{{defaultContext}}", file: "dify-agent/Dockerfile"},
+              {name: "local-sandbox", context: "{{defaultContext}}", file: "dify-agent-runtime/docker/Dockerfile"}
+            ] | map(select(.name | IN($changes[])))')
           echo "Selected images: $images"
           echo "images=$images" >> "$GITHUB_OUTPUT"
 
@@ -111,8 +130,9 @@ jobs:
         with:
           project: ${{ vars.DEPOT_PROJECT_ID }}
           push: false
-          context: '{{defaultContext}}'
+          context: ${{ matrix.image.context }}
           file: ${{ matrix.image.file }}
+          target: ${{ matrix.image.target }}
           platforms: linux/${{ matrix.arch }}
 
   build-docker-fork:
@@ -133,6 +153,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           push: false
-          context: '{{defaultContext}}'
+          context: ${{ matrix.image.context }}
           file: ${{ matrix.image.file }}
+          target: ${{ matrix.image.target }}
           platforms: linux/amd64
