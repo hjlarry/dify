@@ -1,5 +1,12 @@
 -- name: SourceCredentials :many
-SELECT c.id::text AS id, c.encrypted_credentials::text AS sealed, c.auth_type, c.expires_at,
+-- The 1.21.1 transformation command stored Jina keys as integration_secret.
+-- Project the plugin's declared field before masking, dispatch or editing.
+SELECT c.id::text AS id,
+       (CASE WHEN c.plugin_id='langgenius/jina_datasource' AND c.provider='jinareader' AND c.auth_type='api-key'
+              AND jsonb_exists(c.encrypted_credentials,'integration_secret')
+        THEN (c.encrypted_credentials-'integration_secret') ||
+             jsonb_build_object('api_key',coalesce(c.encrypted_credentials->'api_key',c.encrypted_credentials->'integration_secret'))
+        ELSE c.encrypted_credentials END)::text AS sealed, c.auth_type, c.expires_at,
        coalesce(c.user_id::text,'')::text AS owner, c.name,c.avatar_url,c.visibility,c.is_default,c.updated_at
 FROM datasource_providers c
 WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.plugin_id=sqlc.arg(plugin) AND c.provider=sqlc.arg(provider)

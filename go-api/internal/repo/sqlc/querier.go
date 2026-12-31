@@ -1538,6 +1538,8 @@ type Querier interface {
 	SnapshotUpgradeSources(ctx context.Context, arg SnapshotUpgradeSourcesParams) (int64, error)
 	SocialAccount(ctx context.Context, arg SocialAccountParams) (SocialAccountRow, error)
 	SourceClient(ctx context.Context, arg SourceClientParams) (SourceClientRow, error)
+	// The 1.21.1 transformation command stored Jina keys as integration_secret.
+	// Project the plugin's declared field before masking, dispatch or editing.
 	SourceCredentials(ctx context.Context, arg SourceCredentialsParams) ([]SourceCredentialsRow, error)
 	SourceKeyBindings(ctx context.Context, tenant string) ([]SourceKeyBindingsRow, error)
 	SpaceAppBindings(ctx context.Context, arg SpaceAppBindingsParams) ([]SpaceAppBindingsRow, error)
