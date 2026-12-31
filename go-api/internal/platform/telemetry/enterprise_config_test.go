@@ -26,6 +26,7 @@ func enableEnterprise(t *testing.T, protocol, target string) {
 	t.Setenv("ENTERPRISE_OTLP_API_KEY", "local")
 	t.Setenv("APPLICATION_NAME", "instance")
 	t.Setenv("ENTERPRISE_INCLUDE_CONTENT", "false")
+	t.Setenv("ENTERPRISE_OTEL_SAMPLING_RATE", "")
 }
 
 func TestEnterpriseMetricSettings(t *testing.T) {

@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +27,7 @@ type enterpriseSettings struct {
 	endpoint, protocol, service string
 	headers                     map[string]string
 	content                     bool
+	sampling                    float64
 }
 
 var errEnterprise = errors.New("invalid enterprise telemetry configuration")
@@ -48,6 +51,11 @@ func enterpriseConfig(edition string) (*enterpriseSettings, error) {
 		content:  enterpriseFlag("ENTERPRISE_INCLUDE_CONTENT"),
 		headers:  map[string]string{},
 	}
+	rate, err := strconv.ParseFloat(cmp.Or(strings.TrimSpace(os.Getenv("ENTERPRISE_OTEL_SAMPLING_RATE")), "1"), 64)
+	if err != nil || math.IsNaN(rate) || rate < 0 || rate > 1 {
+		return nil, errEnterprise
+	}
+	cfg.sampling = rate
 	switch cfg.protocol {
 	case "http":
 		cfg.endpoint = cmp.Or(cfg.endpoint, "http://localhost:4318")
@@ -94,6 +102,15 @@ func (m safeMetrics) Export(ctx context.Context, data *metricdata.ResourceMetric
 	return nil
 }
 
+func (c enterpriseSettings) resource() *resource.Resource {
+	host, _ := os.Hostname()
+	return resource.NewSchemaless(attribute.String("service.name", c.service), attribute.String("host.name", host))
+}
+
+func collectorHTTP(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
 func (c enterpriseSettings) meter(ctx context.Context) (*sdk.MeterProvider, error) {
 	const timeout = 5 * time.Second
 	var exporter sdk.Exporter
@@ -101,14 +118,12 @@ func (c enterpriseSettings) meter(ctx context.Context) (*sdk.MeterProvider, erro
 	if c.protocol == "grpc" {
 		exporter, err = otlpmetricgrpc.New(ctx, otlpmetricgrpc.WithEndpointURL(c.endpoint), otlpmetricgrpc.WithHeaders(c.headers), otlpmetricgrpc.WithTimeout(timeout))
 	} else {
-		client := &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		client := collectorHTTP(timeout)
 		exporter, err = otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(c.endpoint+"/v1/metrics"), otlpmetrichttp.WithHTTPClient(client), otlpmetrichttp.WithHeaders(c.headers), otlpmetrichttp.WithTimeout(timeout))
 	}
 	if err != nil {
 		return nil, errEnterprise
 	}
-	host, _ := os.Hostname()
-	r := resource.NewSchemaless(attribute.String("service.name", c.service), attribute.String("host.name", host))
 	reader := sdk.NewPeriodicReader(safeMetrics{exporter}, sdk.WithInterval(time.Minute), sdk.WithTimeout(timeout))
-	return sdk.NewMeterProvider(sdk.WithResource(r), sdk.WithReader(reader)), nil
+	return sdk.NewMeterProvider(sdk.WithResource(c.resource()), sdk.WithReader(reader)), nil
 }

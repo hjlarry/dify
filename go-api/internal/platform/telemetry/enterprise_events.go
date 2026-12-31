@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	sdk "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/db"
@@ -23,6 +24,7 @@ type Enterprise struct {
 	objects  blob.Store
 	logger   *slog.Logger
 	meter    *sdk.MeterProvider
+	traces   *trace.TracerProvider
 	counters map[string]metric.Int64Counter
 }
 
@@ -70,6 +72,12 @@ func NewEnterprise(ctx context.Context, edition, prefix string, cache *redis.Cli
 			logger.Warn("enterprise metrics unavailable")
 			return nil
 		}
+		e.traces, err = cfg.traces(ctx)
+		if err != nil {
+			e.Close()
+			logger.Warn("enterprise spans unavailable")
+			return nil
+		}
 		e.counters = map[string]metric.Int64Counter{}
 		meter := e.meter.Meter("dify.enterprise")
 		for name, unit := range map[string]string{AppCreated: "{app}", AppUpdated: "{app}", AppDeleted: "{app}", feedbackCreated: "{feedback}"} {
@@ -94,6 +102,11 @@ func (e *Enterprise) Close() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	if e.traces != nil {
+		if err := e.traces.Shutdown(ctx); err != nil {
+			e.logger.Warn("enterprise trace shutdown incomplete")
+		}
+	}
 	if err := e.meter.Shutdown(ctx); err != nil {
 		e.logger.Warn("enterprise metric shutdown incomplete")
 	}

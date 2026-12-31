@@ -171,7 +171,11 @@ deletion and end-user ratings to `ENTERPRISE_OTLP_ENDPOINT` (collector base URL,
 `ENTERPRISE_OTLP_PROTOCOL=http` or `grpc`). `ENTERPRISE_OTLP_HEADERS` accepts
 comma-separated key=value pairs. `ENTERPRISE_OTLP_API_KEY` overrides Authorization
 with a bearer token. The service name defaults to `langgenius/dify` and follows
-`APPLICATION_NAME`. `OTEL_SDK_DISABLED=true` disables this exporter.
+`APPLICATION_NAME`. `ENTERPRISE_OTEL_SAMPLING_RATE` defaults to 1 and samples
+root spans by the low 64 bits of the correlation UUID. As in 1.21.1, explicit
+remote parents are marked sampled, so setting the ratio to 0 still permits
+child spans. Metrics are independent of sampling. Set `OTEL_SDK_DISABLED=true`
+to disable this exporter.
 `DISABLE_TELEMETRY` controls Community installation telemetry separately.
 
 Events enter Redis after the database commit. Delivery is best effort with a
