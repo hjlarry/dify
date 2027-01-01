@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 )
 
@@ -21,9 +20,18 @@ func (s *Store) CleanupExternal(ctx context.Context, now time.Time, limit int) (
 		}
 		_, err = tx.Exec(ctx, `WITH exp AS (SELECT tenant_id,id FROM external_agent_invocations WHERE deleted_at IS NULL
    AND coalesce(least(test_expires_at,retention_expires_at)<=$1,false)
-   AND local_state NOT IN ('waiting','retry_pending') ORDER BY updated_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+   AND local_state NOT IN ('waiting','retry_pending') ORDER BY updated_at LIMIT $2 FOR UPDATE SKIP LOCKED),
+   receipts AS (DELETE FROM external_agent_trace_receipts t USING exp e WHERE t.tenant_id=e.tenant_id AND t.invocation_id=e.id),
+   steps AS (DELETE FROM external_agent_trace_steps t USING exp e WHERE t.tenant_id=e.tenant_id AND t.invocation_id=e.id),
+   records AS (DELETE FROM external_agent_trace_records t USING exp e WHERE t.tenant_id=e.tenant_id AND t.invocation_id=e.id),
+   usage AS (DELETE FROM external_agent_trace_usage_summaries t USING exp e WHERE t.tenant_id=e.tenant_id AND t.invocation_id=e.id),
+   targets AS (DELETE FROM external_agent_trace_targets t USING exp e WHERE t.tenant_id=e.tenant_id AND t.invocation_id=e.id),
+   deliveries AS (UPDATE external_agent_trace_deliveries d SET state='stopped',error_code='source_deleted_or_expired',
+    encrypted_config='{}',trace_payload='{}',trace_url=NULL FROM exp e WHERE d.tenant_id=e.tenant_id AND d.invocation_id=e.id),
+   leases AS (UPDATE external_agent_file_leases l SET released_at=$1,cleanup_after=$1 FROM exp e WHERE l.tenant_id=e.tenant_id AND l.invocation_id=e.id)
    UPDATE external_agent_invocations i SET deleted_at=$1,outputs=NULL,response_payload=NULL,request_payload='{}',
-   runtime_snapshot=jsonb_set(jsonb_set(jsonb_set(runtime_snapshot,'{deleted}','true'),'{parts}','[]'),'{outputs}','null')
+   job_config='{}',error_message=NULL,
+   runtime_snapshot=runtime_snapshot||'{"deleted":true,"declared_outputs":[],"outputs":null,"parts":[],"job":{},"terminal_receipt":null,"error_message":null}'::jsonb
    FROM exp WHERE i.id=exp.id AND i.tenant_id=exp.tenant_id`, now, limit)
 		if err != nil {
 			return err

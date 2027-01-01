@@ -8,9 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/sync/errgroup"
-
 	"github.com/langgenius/dify/go-api/internal/app/domain"
+	"golang.org/x/sync/errgroup"
 )
 
 func (s *Service) RunExternalAgents(ctx context.Context, parallelism int, logger *slog.Logger) error {
@@ -51,6 +50,26 @@ func (s *Service) RunExternalAgents(ctx context.Context, parallelism int, logger
 			}
 		}
 	})
+	if s.ExternalExporter != nil {
+		group.Go(func() error {
+			for {
+				sent, err := s.DeliverExternalTrace(work)
+				if work.Err() != nil {
+					return work.Err()
+				}
+				if err != nil {
+					logger.Warn("external trace delivery deferred")
+				}
+				if !sent || err != nil {
+					select {
+					case <-work.Done():
+						return work.Err()
+					case <-time.After(2 * time.Second):
+					}
+				}
+			}
+		})
+	}
 	if s.Auth.Config.EngineRouteKey == "" {
 		group.Go(func() error {
 			tick := time.NewTicker(time.Minute)
@@ -134,6 +153,7 @@ func (s *Service) exchangeExternal(ctx context.Context, c *domain.ExternalComman
 	}
 	requestCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
+	c.TraceInputs = v.TraceInputs(token)
 	return s.ExternalGateway.Exchange(requestCtx, conn, token, request)
 }
 
@@ -241,6 +261,11 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 		return
 	}
 	c.Receipt = &receipt
+	if v.Tracing {
+		for _, carrier := range receipt.Trace[:min(len(receipt.Trace), domain.ExternalTraceMaxSteps)] {
+			c.Observations = append(c.Observations, carrier.Normalize())
+		}
+	}
 	v.Submission, v.Remote, v.Task = "accepted", receipt.State, receipt.Task
 	if receipt.Context != "" {
 		v.Context = receipt.Context

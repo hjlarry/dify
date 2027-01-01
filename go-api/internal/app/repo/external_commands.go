@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 )
 
@@ -129,6 +128,9 @@ func (s *Store) ClaimExternal(ctx context.Context, now time.Time, lease time.Dur
 					v.End(now, "ended", "logical_deadline_exceeded", "Workflow execution budget was exhausted.")
 				}
 				if v.State == "waiting" {
+					if err = freezeExternalTargets(ctx, tx, v); err != nil {
+						return err
+					}
 					v.Submission, v.Dispatched = "send_started", &now
 					if v.Policy.Wait != nil {
 						wait := now.Add(time.Duration(*v.Policy.Wait) * time.Second)
@@ -223,12 +225,20 @@ func (s *Store) FinishExternal(ctx context.Context, c *domain.ExternalCommand) e
 		if err := saveExternalRun(ctx, tx, v); err != nil {
 			return err
 		}
+		if len(c.Observations) != 0 {
+			if err = recordExternalTrace(ctx, tx, v, c.Observations); err != nil {
+				return err
+			}
+		}
 		if c.Receipt != nil && c.Receipt.Tokens != nil {
 			_, err = tx.Exec(ctx, `INSERT INTO external_agent_trace_usage_summaries(invocation_id,tenant_id,total_tokens,source_path,adapter,revision,updated_at)
     VALUES($1,$2,$3,'metadata.usage.totalTokens','dify.metadata-usage-total-tokens.v1',1,now()) ON CONFLICT DO NOTHING`, v.ID, v.Owner.Tenant, *c.Receipt.Tokens)
 			if err != nil {
 				return err
 			}
+		}
+		if err = enqueueExternalTrace(ctx, tx, v, c.TraceInputs); err != nil {
+			return err
 		}
 		if c.Retry != nil {
 			if err = insertExternalRun(ctx, tx, c.Retry, c.Due); err != nil {

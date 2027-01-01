@@ -40,6 +40,7 @@ func DefaultExternalPolicy() ExternalPolicy {
 	n := 600
 	return ExternalPolicy{Wait: &n, Timeout: "end_waiting", Retries: 1, Interval: 5}
 }
+
 func (p ExternalPolicy) Validate() error {
 	if p.Wait != nil && (*p.Wait < 60 || *p.Wait > 3600) || p.Retries < 0 || p.Retries > 2 || p.Interval < 1 || p.Interval > 60 {
 		return ErrExternalInput
@@ -72,6 +73,7 @@ type ExternalOwner struct {
 	Origin string  `json:"origin"`
 	Role   string  `json:"actor_role"`
 }
+
 type ExecutionIdentity struct {
 	ID           string `json:"execution_id"`
 	Node         string `json:"node_id"`
@@ -235,6 +237,8 @@ type ExternalCommand struct {
 	Due             time.Time
 	Background      bool
 	Receipt         *ExternalReceipt
+	TraceInputs     map[string]any
+	Observations    []ExternalObservation
 	Retry           *ExternalRun
 }
 
@@ -243,10 +247,11 @@ type ExternalExchange struct {
 	Parts                             []map[string]any
 	Trace                             bool
 }
+
 type ExternalReceipt struct {
 	Task, Context, State string
 	Parts                []ExternalPart
-	Trace                []map[string]any
+	Trace                []ExternalCarrier
 	Tokens               *int64
 }
 

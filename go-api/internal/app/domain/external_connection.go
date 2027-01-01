@@ -1,20 +1,15 @@
 package domain
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
 const ExternalProfile = "a2a-1.0-http-json.v1"
@@ -121,28 +116,15 @@ func (e *ExternalVerificationError) Error() string {
 // Python uses a sorted UTF-8 object for save receipts, and JSON with ASCII
 // escapes for the Card digest. The same verification can span an engine switch.
 func ExternalFingerprint(value map[string]any, ascii bool) (string, error) {
-	var body bytes.Buffer
-	enc := json.NewEncoder(&body)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(value); err != nil {
+	encode := pyjson.CompactSorted
+	if ascii {
+		encode = pyjson.CompactASCII
+	}
+	raw, err := encode(value)
+	if err != nil {
 		return "", err
 	}
-	raw := strings.TrimSuffix(body.String(), "\n")
-	if ascii {
-		var b strings.Builder
-		for _, r := range raw {
-			if r < 127 {
-				b.WriteRune(r)
-				continue
-			}
-			for _, u := range utf16.Encode([]rune{r}) {
-				fmt.Fprintf(&b, "\\u%04x", u)
-			}
-		}
-		raw = b.String()
-	}
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:]), nil
+	return ExternalDigest(raw), nil
 }
 
 func HasTraceability(card map[string]any) bool {

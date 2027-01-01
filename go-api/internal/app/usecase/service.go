@@ -19,27 +19,28 @@ import (
 )
 
 type Service struct {
-	ExternalFiles   uploads.Files
-	ExternalGateway domain.ExternalGateway
-	Creators        domain.CreatorsPlatform
-	Auth            *accounts.Console
-	Apps            domain.Store
-	Remote          domain.Downloader
-	Plugins         domain.PluginDependencies
-	Personal        *providers.Service
-	Resources       WorkflowResources
-	AgentTools      AgentDeclarations
-	WorkflowTools   WorkflowPublisher
-	Classic         ClassicCatalog
-	Vault           provider.Vault
-	TraceVerifier   TraceVerifier
-	ExportStorage   blob.Store
-	Archives        archive.Files
-	PackageStorage  blob.Store
-	PackageUploads  files.UploadLimits
-	PackageLimits   dsl.AgentLimits
-	AgentHomes      run.AgentHomes
-	Templates       domain.Templates
+	ExternalFiles    uploads.Files
+	ExternalGateway  domain.ExternalGateway
+	ExternalExporter TraceExporter
+	Creators         domain.CreatorsPlatform
+	Auth             *accounts.Console
+	Apps             domain.Store
+	Remote           domain.Downloader
+	Plugins          domain.PluginDependencies
+	Personal         *providers.Service
+	Resources        WorkflowResources
+	AgentTools       AgentDeclarations
+	WorkflowTools    WorkflowPublisher
+	Classic          ClassicCatalog
+	Vault            provider.Vault
+	TraceVerifier    TraceVerifier
+	ExportStorage    blob.Store
+	Archives         archive.Files
+	PackageStorage   blob.Store
+	PackageUploads   files.UploadLimits
+	PackageLimits    dsl.AgentLimits
+	AgentHomes       run.AgentHomes
+	Templates        domain.Templates
 }
 
 // Authorize is called after authentication and before any request body is read.
@@ -76,6 +77,7 @@ func (s *Service) Authorize(ctx context.Context, app, scene string, admin bool) 
 func (s *Service) CheckCreation(ctx context.Context, tenant string) error {
 	return s.checkCreation(ctx, tenant, 1)
 }
+
 func (s *Service) checkCreation(ctx context.Context, tenant string, count int) error {
 	if !s.Auth.Config.BillingEnabled {
 		return nil

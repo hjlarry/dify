@@ -16,6 +16,9 @@ var (
 
 type ExternalStore interface {
 	ExternalFileStore
+	ExternalTracingStore
+	ExternalMonitoring
+	ExternalObservationStore
 	ExternalRuntime
 	ExternalControl
 	ExternalRoster(context.Context, Scope, ExternalFilter) (ExternalPage, error)
@@ -30,6 +33,7 @@ type ExternalFilter struct {
 	Enabled   *bool
 	Ascending bool
 }
+
 type ExternalPage struct {
 	Items    []View `json:"items"`
 	Page     int    `json:"page"`

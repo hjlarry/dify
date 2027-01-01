@@ -98,28 +98,36 @@ func (s *Service) SaveTraceConfig(ctx context.Context, sc domain.Scope, form dom
 	if patch && current == nil {
 		return domain.ErrTraceMissing
 	}
+	encrypted, err := s.prepareTraceConfig(ctx, sc, form.Provider, form.Config, current)
+	if err != nil {
+		return err
+	}
+	return s.Apps.SaveTraceConfig(ctx, sc, form.Provider, encrypted, current, form.Activate)
+}
+
+func (s *Service) prepareTraceConfig(ctx context.Context, sc domain.Scope, name string, values provider.Credentials, current *domain.TraceConfig) (string, error) {
 	var old provider.Credentials
 	if current != nil {
 		// A complete replacement can repair a saved configuration with unreadable
 		// ciphertext. No value from that revision may be reused in that case.
 		old, _ = s.traceCredentials(ctx, sc, current)
 	}
-	cfg, err := domain.TraceSubmission(form.Provider, form.Config, old)
+	cfg, err := domain.TraceSubmission(name, values, old)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if s.TraceVerifier == nil || s.Vault == nil {
-		return domain.ErrTraceProcessing
+		return "", domain.ErrTraceProcessing
 	}
-	verified, err := s.TraceVerifier.Verify(ctx, form.Provider, cfg)
+	verified, err := s.TraceVerifier.Verify(ctx, name, cfg)
 	if err != nil {
-		return domain.ErrTraceVerify
+		return "", domain.ErrTraceVerify
 	}
-	encrypted, err := s.Vault.Encrypt(ctx, sc.Tenant, verified, domain.TraceSecrets(form.Provider))
+	encrypted, err := s.Vault.Encrypt(ctx, sc.Tenant, verified, domain.TraceSecrets(name))
 	if err != nil {
-		return domain.ErrTraceProcessing
+		return "", domain.ErrTraceProcessing
 	}
-	return s.Apps.SaveTraceConfig(ctx, sc, form.Provider, encrypted, current, form.Activate)
+	return encrypted, nil
 }
 
 func (s *Service) SetTracePolicy(ctx context.Context, sc domain.Scope, p domain.TracePolicy) error {

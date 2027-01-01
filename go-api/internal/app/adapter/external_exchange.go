@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -141,11 +142,22 @@ func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, 
 	if _, err := scrubExternal(doc, token); err != nil {
 		return receipt, err
 	}
+	readTrace := func(m map[string]any, id string) {
+		meta, _ := m["metadata"].(map[string]any)
+		if v, ok := meta[domain.ExternalTraceMetadata]; ok {
+			if message, ok := m["messageId"].(string); ok {
+				id = message
+			}
+			receipt.Trace = append(receipt.Trace, domain.ExternalCarrier{Source: id, Payload: v})
+		}
+	}
+	readTrace(doc, "response")
 	if msg, ok := doc["message"].(map[string]any); ok {
 		receipt.Context, _ = msg["contextId"].(string)
 		if msg["role"] != "ROLE_AGENT" || receipt.Context == "" || utf8.RuneCountInString(receipt.Context) > 512 {
 			return receipt, domain.ErrExternalRequest
 		}
+		readTrace(msg, "message")
 		receipt.State = "completed"
 		if err := externalParts(&receipt, "message", "", msg["parts"]); err != nil {
 			return receipt, err
@@ -163,6 +175,9 @@ func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, 
 		return receipt, domain.ErrExternalRequest
 	}
 	status, _ := task["status"].(map[string]any)
+	readTrace(task, "task")
+	statusMessage, _ := status["message"].(map[string]any)
+	readTrace(statusMessage, "status-message")
 	state, _ := status["state"].(string)
 	receipt.State = strings.ToLower(strings.TrimPrefix(state, "TASK_STATE_"))
 	switch receipt.State {
@@ -178,11 +193,12 @@ func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, 
 			return receipt, domain.ErrExternalAmbiguous
 		}
 		seen[key] = true
+		readTrace(item, key)
 		ext, _ := item["extensions"].([]any)
 		parts := item["parts"].([]any)
 		if slices.Contains(ext, any(domain.TraceabilityURI)) && traceParts(parts) {
-			for _, p := range parts {
-				receipt.Trace = append(receipt.Trace, p.(map[string]any)["data"].(map[string]any))
+			for i, p := range parts {
+				receipt.Trace = append(receipt.Trace, domain.ExternalCarrier{Source: key + ":part:" + strconv.Itoa(i), Payload: p.(map[string]any)["data"]})
 			}
 			continue
 		}
