@@ -8,6 +8,7 @@ import { render } from 'vitest-browser-react'
 import { TracingConfiguration } from '@/app/components/app/tracing/configuration'
 import { TEST_APP_ID } from '@/test/console/ids'
 import { createQueryClientWrapper } from '@/test/console/query-client'
+import { seedFeatures } from '@/test/console/query-data'
 import { createSystemFeaturesFixture } from '@/test/console/system-features'
 import { apiError, installFakeApi } from '@/test/fake-api'
 import { createNuqsTestWrapper } from '@/test/nuqs-testing'
@@ -57,7 +58,9 @@ function captureServer(get: (input: CaptureInput) => ExternalTraceCaptureRespons
 }
 
 async function setup(appId = source.appId, showConfiguration = false) {
-  const QueryProvider = createQueryClientWrapper(createTestQueryClient())
+  const client = createTestQueryClient()
+  if (showConfiguration) seedFeatures(client)
+  const QueryProvider = createQueryClientWrapper(client)
   const { wrapper: NuqsProvider } = createNuqsTestWrapper({ hasMemory: true })
   const view = (id: string) => (
     <QueryProvider>
