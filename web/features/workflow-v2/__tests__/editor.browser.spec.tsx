@@ -63,13 +63,21 @@ async function setup(data: Data, disabled = false) {
 // spec: workspace-engine-selection/edit-a-prompt-and-reopen-in-classic
 it('selects a node on the non-draggable canvas with a real pointer', async () => {
   const select = vi.fn()
-  const view = projectToLogicView(graph({ type: 'llm' }))
+  const view = projectToLogicView(graph({ type: 'llm', model: { name: 'Test model' } }))
   const screen = await render(
     <div style={{ width: 480, height: 300 }}>
       <LogicCanvas view={view} steps={[]} onSelect={select} />
     </div>,
   )
-  await screen.getByRole('button', { name: 'First' }).click()
+  const node = screen.getByRole('button', { name: 'First', exact: true })
+  await expect.element(node).toHaveAccessibleDescription(/Test model/i)
+  const summary = screen.getByText('Test model').element().getBoundingClientRect()
+  const hit = document.elementFromPoint(
+    summary.x + summary.width / 2,
+    summary.y + summary.height / 2,
+  )
+  expect(hit?.closest('button')).toBe(node.element())
+  await node.click()
   expect(select).toHaveBeenCalledWith('n')
 })
 

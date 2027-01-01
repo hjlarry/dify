@@ -4,7 +4,7 @@ import type { Placement } from './layout'
 import type { Step } from './trace'
 import { cn } from '@langgenius/dify-ui/cn'
 import { IconButton } from '@langgenius/dify-ui/icon-button'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactFlow, {
   Background,
@@ -67,6 +67,7 @@ type Card = {
 function LogicCard({ data: { node, step, selected, select } }: NodeProps<Card>) {
   const { t } = useTranslation(['workflow'])
   const group = node.children.length > 0
+  const detailId = useId()
   return (
     <div
       className={cn(
@@ -84,21 +85,25 @@ function LogicCard({ data: { node, step, selected, select } }: NodeProps<Card>) 
       )}
     >
       <Handle type="target" position={Position.Left} isConnectable={false} className="opacity-0" />
-      <button
-        type="button"
-        aria-label={node.title}
-        aria-pressed={selected}
-        onClick={() => select(node.id)}
+      <div
         className={cn(
-          'nopan nodrag pointer-events-auto flex w-full flex-col gap-1 rounded-2xl px-3 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-state-accent-solid',
+          'nopan nodrag pointer-events-auto relative flex w-full flex-col gap-1 rounded-2xl px-3 py-2.5 text-start',
           !group && 'h-full',
         )}
       >
         <span className="flex w-full items-center gap-2">
-          <NodeIcon kind={node.kind} />
-          <span className="min-w-0 grow truncate system-sm-semibold text-text-primary">
-            {node.title}
-          </span>
+          <button
+            type="button"
+            aria-pressed={selected}
+            aria-describedby={group ? undefined : detailId}
+            onClick={() => select(node.id)}
+            className="flex min-w-0 grow items-center gap-2 text-start after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-state-accent-solid focus-visible:after:outline-solid"
+          >
+            <NodeIcon kind={node.kind} />
+            <span className="min-w-0 grow truncate system-sm-semibold text-text-primary">
+              {node.title}
+            </span>
+          </button>
           {!canEditNode(node) && (
             <span
               className="i-ri-eye-line size-4 text-text-tertiary"
@@ -108,7 +113,7 @@ function LogicCard({ data: { node, step, selected, select } }: NodeProps<Card>) 
           {group && step && <RunStatus status={step.status} />}
         </span>
         {!group && (
-          <>
+          <span id={detailId} className="flex w-full flex-col gap-1">
             <span className="min-h-4 w-full truncate system-xs-regular text-text-secondary">
               {node.summary}
             </span>
@@ -124,9 +129,9 @@ function LogicCard({ data: { node, step, selected, select } }: NodeProps<Card>) 
                 </span>
               )}
             </span>
-          </>
+          </span>
         )}
-      </button>
+      </div>
       <Handle type="source" position={Position.Right} isConnectable={false} className="opacity-0" />
     </div>
   )

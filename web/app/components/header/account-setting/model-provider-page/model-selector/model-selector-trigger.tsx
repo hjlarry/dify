@@ -234,28 +234,26 @@ function ModelSelectorTrigger({
                   !isStatusUnavailable &&
                   ((!isActive && statusI18nKey) || !isModelCompatible) && (
                     <Badge
-                      tone="warning"
                       size="md"
                       className={cn(
                         showClear &&
                           'group-focus-within/model-selector-clearable:hidden group-focus-within/model-selector-trigger:hidden group-hover/model-selector-clearable:hidden group-hover/model-selector-trigger:hidden',
                       )}
                     >
-                      <span aria-hidden className="i-ri-alert-fill size-3" />
+                      <span aria-hidden className="i-ri-alert-fill size-3 text-text-warning" />
                       {statusLabel}
                     </Badge>
                   )}
 
                 {isDeprecated && !isStatusUnavailable && showDeprecatedWarnIcon && (
                   <Badge
-                    tone="warning"
                     size="md"
                     className={cn(
                       showClear &&
                         'group-focus-within/model-selector-clearable:hidden group-focus-within/model-selector-trigger:hidden group-hover/model-selector-clearable:hidden group-hover/model-selector-trigger:hidden',
                     )}
                   >
-                    <span aria-hidden className="i-ri-alert-fill size-3" />
+                    <span aria-hidden className="i-ri-alert-fill size-3 text-text-warning" />
                     {statusLabel}
                   </Badge>
                 )}
