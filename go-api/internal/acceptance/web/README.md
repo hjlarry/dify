@@ -32,7 +32,10 @@ at the matching Web build. Start with a saved workspace preference and no
 operator override. Set `MARKETPLACE_ENABLED=false` on both services for the
 isolated run. The browser blocks external sites. The check creates a published workflow with a key, saves
 a workspace choice in the browser, and invokes the same workflow from a
-separate client on each backend. It returns to the starting version.
+separate client on each backend. A third, anonymous browser context keeps
+the same WebApp session across both switches. It checks the passport
+preflight, execution route and rendered result for each engine. The test
+returns to the starting version.
 
 ```sh
 node internal/acceptance/web/dual.mjs

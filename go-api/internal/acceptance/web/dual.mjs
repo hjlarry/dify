@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, web, withBrowser } from './client.mjs'
+import { api, localContext, web, withBrowser } from './client.mjs'
 import { preference, switchTo } from './workspace-version.mjs'
 
 // No console cookies are sent to the Service API.
@@ -24,7 +24,10 @@ async function publishEcho(call) {
   }
   await call('POST', path + '/workflows/draft', { graph, features: {} })
   await call('POST', path + '/workflows/publish', {})
-  return call('POST', path + '/api-keys', {}, 201)
+  const { token } = await call('POST', path + '/api-keys', {}, 201)
+  const { site } = await call('GET', path)
+  assert.ok(site.access_token)
+  return { token, url: web + '/workflow/' + site.access_token }
 }
 
 async function runEcho(context, token, engine) {
@@ -47,6 +50,25 @@ async function runEcho(context, token, engine) {
   }
 }
 
+async function visit(page, url, engine) {
+  const expected = 'visitor-' + Date.now()
+  const [preflight] = await Promise.all([
+    page.waitForResponse(r => r.url().startsWith(api + '/api/passport/status')),
+    page.goto(url),
+  ])
+  assert.equal(preflight.status(), 200)
+  assert.equal(preflight.headers()['x-dify-engine'], engine)
+  await page.getByRole('textbox').fill(expected)
+  const [run] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && r.url().startsWith(api + '/api/workflows/run')),
+    page.getByRole('button', { name: 'Execute', exact: true }).click(),
+  ])
+  assert.equal(run.status(), 200)
+  assert.equal(run.headers()['x-dify-engine'], engine)
+  await page.getByRole('img', { name: 'Workflow Process succeeded' }).waitFor()
+  await page.getByRole('paragraph').filter({ hasText: expected }).first().waitFor()
+}
+
 await withBrowser(async (ui) => {
   const { p, call, context } = ui
   let logins = 0
@@ -56,9 +78,19 @@ await withBrowser(async (ui) => {
   })
   const account = await call('GET', 'account/profile')
   const start = await call('GET', preference)
-  const { token } = await publishEcho(call)
+  const { token, url } = await publishEcho(call)
+  const guest = await localContext(context.browser())
+  const visitor = await guest.newPage()
+  const errors = []
+  visitor.on('pageerror', error => errors.push(error.message.slice(0, 180)))
+  visitor.on('response', res => {
+    const target = new URL(res.url())
+    if (target.origin === api && res.status() >= 400)
+      errors.push(target.pathname + ' ' + res.status())
+  })
   const other = start.engine === 'python' ? 'go' : 'python'
   try {
+    await visit(visitor, url, start.engine)
     await p.goto(web + '/apps?settings=workspace-version')
     for (const engine of [other, start.engine]) {
       await switchTo(ui, engine)
@@ -70,11 +102,14 @@ await withBrowser(async (ui) => {
       assert.equal(profile.headers()['x-dify-engine'], engine)
       assert.equal((await profile.json()).id, account.id)
       await runEcho(context, token, engine)
-      console.log('Workspace settings, authenticated profile and Service API workflow', engine)
+      await visit(visitor, url, engine)
+      console.log('Workspace settings, authenticated profile, WebApp and Service API workflow', engine)
     }
     assert.equal(logins, 0)
+    assert.deepEqual(errors, [])
   }
   finally {
+    await guest.close()
     if ((await call('GET', preference)).engine !== start.engine)
       await call('PUT', preference, { workspace_id: start.workspace_id, engine: start.engine })
   }

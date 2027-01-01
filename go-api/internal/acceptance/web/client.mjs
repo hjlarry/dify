@@ -39,18 +39,23 @@ export async function submit(page, method, suffix, act, status = 200) {
   return status === 204 ? null : res.json()
 }
 
+export async function localContext(browser) {
+  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 1000 } })
+  await context.route('**/*', (route) => {
+    const target = new URL(route.request().url())
+    if ([api, web].includes(target.origin) || ['data:', 'blob:'].includes(target.protocol))
+      return route.continue()
+    return route.abort()
+  })
+  context.setDefaultTimeout(15_000)
+  return context
+}
+
 export async function withBrowser(fn, install = false, { gateway = false } = {}) {
   const browser = await chromium.launch({ headless: true, args: ['--no-proxy-server', '--disable-background-networking'] })
   try {
-    const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 1000 } })
-    await context.route('**/*', (route) => {
-      const target = new URL(route.request().url())
-      if ([api, web].includes(target.origin) || ['data:', 'blob:'].includes(target.protocol))
-        return route.continue()
-      return route.abort()
-    })
+    const context = await localContext(browser)
     const p = await context.newPage()
-    p.setDefaultTimeout(15_000)
     const errors = []
     const missingDraft = new Set()
     const expected = []
