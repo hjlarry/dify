@@ -82,7 +82,7 @@ func (b *childBackend) turn(t *testing.T, s repo.Runs, w domain.CallWork) {
 	}
 }
 func wakeCall(t *testing.T, s repo.Runs, w domain.CallWork) {
-	pgtest.Exec(t, s.Pool, `UPDATE agent_calls SET next_poll_at=NULL WHERE id=$1`, w.ID)
+	pgtest.Exec(t, s.Pool, `UPDATE go_agent_call_jobs SET due_at=now() WHERE call_id=$1`, w.ID)
 }
 
 func TestAgentCallWorkerLostCreate(t *testing.T) {

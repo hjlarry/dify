@@ -45,6 +45,13 @@ After reopening writes, drain and reconcile work and preserve new data
 before switching versions. Restoring an old backup at that point would lose
 new writes.
 
+Migration 024 restores the original 1.21.1 External Agent tables on standalone
+Go installations. Coexistence requires these tables in the reviewed Python
+schema. Migration 025 creates `go_agent_call_jobs` for Go-owned Agent Calls.
+It preserves unfinished native dispatches on a standalone upgrade. During
+coexistence it leaves all existing calls with their original worker. Drain any
+previous Go workers without this queue before applying 025.
+
 ## Coexistence with a manually maintained test database
 
 When a test database receives SQL changes outside Alembic, leave its Python

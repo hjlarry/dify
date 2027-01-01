@@ -25,6 +25,17 @@ func (c lockedCall) work() (domain.CallWork, error) {
 		Record: record, Generation: optionalValue(c.row.ContextGeneration), Lease: c.row.DispatchLeaseUntil.Time, Inactive: !c.parentActive(time.Now())}, nil
 }
 
+func (c lockedCall) requireJob(ctx context.Context, q *sqlc.Queries) error {
+	if c.row.TerminalAt.Valid {
+		return nil
+	}
+	owned, err := q.OwnsAgentCallJob(ctx, sqlc.OwnsAgentCallJobParams{Tenant: c.parent.Tenant, CallID: c.row.ID.String()})
+	if err == nil && !owned {
+		return domain.ErrCallUnavailable
+	}
+	return err
+}
+
 // InspectCall resolves the actor from the durable queue. Expired requests
 // settle without contacting any policy or backend service.
 func (s Runs) InspectCall(ctx context.Context, id string) (domain.CallWork, error) {
@@ -41,6 +52,9 @@ func (s Runs) InspectCall(ctx context.Context, id string) (domain.CallWork, erro
 		return w, err
 	}
 	err = s.withCall(ctx, p, id, func(q *sqlc.Queries, c lockedCall) error {
+		if err := c.requireJob(ctx, q); err != nil {
+			return err
+		}
 		if c.row.Status == "queued" {
 			now := time.Now()
 			if !c.parentActive(now) || c.row.StopRequestedAt.Valid {
@@ -120,6 +134,9 @@ func (s Runs) ClaimCall(ctx context.Context, w domain.CallWork, d domain.CallDec
 		}
 		if c.row.Status != "queued" {
 			return nil
+		}
+		if err := c.requireJob(ctx, q); err != nil {
+			return err
 		}
 		if !c.ownsContext() {
 			return domain.ErrCallClaim

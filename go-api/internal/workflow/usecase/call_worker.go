@@ -148,7 +148,11 @@ func (w CallWorker) observe(ctx context.Context, d domain.CallPermit) (err error
 		return err
 	}
 	next, delay := o.Cursor, w.Retry
+	finished := false
 	defer func() {
+		if finished {
+			return
+		}
 		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if e := w.Queue.AdvanceCall(finish, o, next, delay); err == nil {
@@ -156,8 +160,12 @@ func (w CallWorker) observe(ctx context.Context, d domain.CallPermit) (err error
 		}
 	}()
 	work, err := w.Queue.ReadDispatch(ctx, d)
-	if err != nil || !work.Record.Terminal.IsZero() {
+	if err != nil {
 		return err
+	}
+	finished = !work.Record.Terminal.IsZero()
+	if finished {
+		return nil
 	}
 	r := work.Record
 	now := time.Now()
@@ -220,7 +228,9 @@ func (w CallWorker) observe(ctx context.Context, d domain.CallPermit) (err error
 			if err != nil {
 				return err
 			}
-			return w.Queue.FinishCall(ctx, d, terminal)
+			err = w.Queue.FinishCall(ctx, d, terminal)
+			finished = err == nil
+			return err
 		}
 		if event.Type == "pydantic_ai_event" && event.Delta != "" && event.ID != "" {
 			progress = append(progress, domain.CallDelta{ID: event.ID, Text: event.Delta})

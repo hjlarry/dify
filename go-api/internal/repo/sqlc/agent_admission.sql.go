@@ -94,17 +94,20 @@ func (q *Queries) AgentCallRootCount(ctx context.Context, arg AgentCallRootCount
 }
 
 const enqueueAgentCall = `-- name: EnqueueAgentCall :one
+WITH enqueued AS (
 INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,context_id,context_generation,previous_call_id,task_name,
  target_kind,target_id,snapshot_id,idempotency_digest,request_fingerprint,input_data,log_input,material_ids,
- status,output_format,created_at,deadline_at)
+ status,output_format,created_at,deadline_at,next_poll_at)
 SELECT $1::text::uuid,p.tenant_id,p.id,p.root_run_id,$2::text::uuid,$3::int,
  nullif($4::text,'')::uuid,nullif($5::text,''),$6::text,$7::text::uuid,
  nullif($8::text,''),$9::text,$10::text,$11::jsonb,
  $12::jsonb,$13::jsonb,'queued',nullif($14::text,''),timezone('UTC',clock_timestamp()),
- least(p.deadline_at,timezone('UTC',clock_timestamp())+$15::bigint*interval '1 millisecond')
+ least(p.deadline_at,timezone('UTC',clock_timestamp())+$15::bigint*interval '1 millisecond'),timestamp '9999-12-31'
 FROM agent_call_parent_runs p WHERE p.id=$16::text::uuid AND p.tenant_id=$17::text::uuid
  AND p.closed_at IS NULL AND p.output_sealed_at IS NULL AND p.deadline_at>timezone('UTC',clock_timestamp())
-RETURNING id::text
+RETURNING id,tenant_id)
+INSERT INTO go_agent_call_jobs (call_id,tenant_id) SELECT id,tenant_id FROM enqueued
+RETURNING call_id::text
 `
 
 type EnqueueAgentCallParams struct {
@@ -127,6 +130,7 @@ type EnqueueAgentCallParams struct {
 	Tenant      string `json:"tenant"`
 }
 
+// Keep classic recovery asleep for Go calls. The Go wakeup and call are committed together.
 func (q *Queries) EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error) {
 	row := q.db.QueryRow(ctx, enqueueAgentCall,
 		arg.CallID,
@@ -147,9 +151,9 @@ func (q *Queries) EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallPara
 		arg.Launch,
 		arg.Tenant,
 	)
-	var id string
-	err := row.Scan(&id)
-	return id, err
+	var call_id string
+	err := row.Scan(&call_id)
+	return call_id, err
 }
 
 const lockCallPredecessor = `-- name: LockCallPredecessor :one

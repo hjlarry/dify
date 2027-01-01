@@ -11,7 +11,6 @@ import (
 
 const bindChildExecution = `-- name: BindChildExecution :execrows
 UPDATE agent_calls SET execution_ref=$1::text,
- next_poll_at=CASE WHEN execution_ref IS NULL THEN NULL ELSE next_poll_at END,
  last_execution_state=CASE WHEN terminal_at IS NULL THEN 'running' ELSE last_execution_state END,
  status=CASE WHEN status='dispatching' OR (status='outcome_unknown' AND stop_requested_at IS NULL)
  THEN 'running' ELSE status END
@@ -39,8 +38,22 @@ func (q *Queries) BindChildExecution(ctx context.Context, arg BindChildExecution
 	return result.RowsAffected(), nil
 }
 
+const dropAgentCallJob = `-- name: DropAgentCallJob :exec
+DELETE FROM go_agent_call_jobs WHERE call_id=$1::text::uuid AND tenant_id=$2::text::uuid
+`
+
+type DropAgentCallJobParams struct {
+	CallID string `json:"call_id"`
+	Tenant string `json:"tenant"`
+}
+
+func (q *Queries) DropAgentCallJob(ctx context.Context, arg DropAgentCallJobParams) error {
+	_, err := q.db.Exec(ctx, dropAgentCallJob, arg.CallID, arg.Tenant)
+	return err
+}
+
 const finishAgentCall = `-- name: FinishAgentCall :execrows
-UPDATE agent_calls c SET status=$1::text, terminal_key=$2::text,
+UPDATE agent_calls c SET status=$1::text, next_poll_at=NULL, terminal_key=$2::text,
  terminal_reason=nullif($3::text,''),terminal_fingerprint=$4::text,
  output_data=$5::jsonb,log_output=$6::jsonb,
  terminal_at=timezone('UTC',clock_timestamp()),last_execution_state=nullif($7::text,''),
@@ -157,4 +170,19 @@ func (q *Queries) ReleaseAgentCallContext(ctx context.Context, arg ReleaseAgentC
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const wakeAgentCallJob = `-- name: WakeAgentCallJob :exec
+UPDATE go_agent_call_jobs SET due_at=timezone('UTC',clock_timestamp())
+WHERE call_id=$1::text::uuid AND tenant_id=$2::text::uuid
+`
+
+type WakeAgentCallJobParams struct {
+	CallID string `json:"call_id"`
+	Tenant string `json:"tenant"`
+}
+
+func (q *Queries) WakeAgentCallJob(ctx context.Context, arg WakeAgentCallJobParams) error {
+	_, err := q.db.Exec(ctx, wakeAgentCallJob, arg.CallID, arg.Tenant)
+	return err
 }

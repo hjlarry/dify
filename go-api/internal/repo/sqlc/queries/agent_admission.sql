@@ -42,17 +42,21 @@ WHERE x.id=sqlc.arg(context_id)::text::uuid AND x.tenant_id=sqlc.arg(tenant)::te
 RETURNING x.generation;
 
 -- name: EnqueueAgentCall :one
+-- Keep classic recovery asleep for Go calls. The Go wakeup and call are committed together.
+WITH enqueued AS (
 INSERT INTO agent_calls(id,tenant_id,parent_run_id,root_run_id,context_id,context_generation,previous_call_id,task_name,
  target_kind,target_id,snapshot_id,idempotency_digest,request_fingerprint,input_data,log_input,material_ids,
- status,output_format,created_at,deadline_at)
+ status,output_format,created_at,deadline_at,next_poll_at)
 SELECT sqlc.arg(call_id)::text::uuid,p.tenant_id,p.id,p.root_run_id,sqlc.arg(context_id)::text::uuid,sqlc.arg(generation)::int,
  nullif(sqlc.arg(previous)::text,'')::uuid,nullif(sqlc.arg(task_name)::text,''),sqlc.arg(kind)::text,sqlc.arg(target)::text::uuid,
  nullif(sqlc.arg(pin)::text,''),sqlc.arg(digest)::text,sqlc.arg(fingerprint)::text,sqlc.arg(input_data)::jsonb,
  sqlc.arg(log_input)::jsonb,sqlc.arg(materials)::jsonb,'queued',nullif(sqlc.arg(format)::text,''),timezone('UTC',clock_timestamp()),
- least(p.deadline_at,timezone('UTC',clock_timestamp())+sqlc.arg(timeout_ms)::bigint*interval '1 millisecond')
+ least(p.deadline_at,timezone('UTC',clock_timestamp())+sqlc.arg(timeout_ms)::bigint*interval '1 millisecond'),timestamp '9999-12-31'
 FROM agent_call_parent_runs p WHERE p.id=sqlc.arg(launch)::text::uuid AND p.tenant_id=sqlc.arg(tenant)::text::uuid
  AND p.closed_at IS NULL AND p.output_sealed_at IS NULL AND p.deadline_at>timezone('UTC',clock_timestamp())
-RETURNING id::text;
+RETURNING id,tenant_id)
+INSERT INTO go_agent_call_jobs (call_id,tenant_id) SELECT id,tenant_id FROM enqueued
+RETURNING call_id::text;
 
 -- name: LockCallRootWorkflow :one
 SELECT (r.stop_requested_at IS NULL AND r.agent_calls_closed_at IS NULL AND r.status IN ('scheduled','running','paused'))::boolean AS active

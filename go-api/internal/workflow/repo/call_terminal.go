@@ -40,6 +40,11 @@ func (s Runs) StartCall(ctx context.Context, d domain.CallPermit, execution stri
 		if err := expectOne(q.BindChildExecution(ctx, sqlc.BindChildExecutionParams{Tenant: d.Parent.Tenant, CallID: d.ID, Token: d.Token, Execution: execution})); err != nil {
 			return err
 		}
+		if c.row.ExecutionRef == nil {
+			if err := q.WakeAgentCallJob(ctx, sqlc.WakeAgentCallJobParams{Tenant: d.Parent.Tenant, CallID: d.ID}); err != nil {
+				return err
+			}
+		}
 		// A nested parent may already have bound via its first callback.
 		// Submission recovery must agree with that exact native execution.
 		nested, err := q.LockAgentParent(ctx, d.ID)
@@ -147,6 +152,9 @@ func (c lockedCall) terminal(ctx context.Context, q *sqlc.Queries, t domain.Call
 		}
 	}
 	if err = expectOne(q.FinishAgentCall(ctx, v)); err != nil {
+		return err
+	}
+	if err = q.DropAgentCallJob(ctx, sqlc.DropAgentCallJobParams{Tenant: c.parent.Tenant, CallID: v.CallID}); err != nil {
 		return err
 	}
 	return expectOne(q.ReleaseAgentCallContext(ctx, sqlc.ReleaseAgentCallContextParams{Tenant: c.parent.Tenant, ContextID: r.ContextID.String(), CallID: v.CallID, Generation: c.slot.Generation}))

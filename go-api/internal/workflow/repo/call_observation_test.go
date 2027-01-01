@@ -87,7 +87,7 @@ func TestAgentCallWorkerRecovery(t *testing.T) {
 	}
 	due(false)
 	wake := func() {
-		pgtest.Exec(t, s.Pool, `UPDATE agent_calls SET next_poll_at=now()-interval '1 second' WHERE id=$1`, w.ID)
+		pgtest.Exec(t, s.Pool, `UPDATE go_agent_call_jobs SET due_at=now()-interval '1 second' WHERE call_id=$1`, w.ID)
 	}
 	wake()
 	next, err := s.ObserveCall(ctx, permit)
@@ -121,5 +121,50 @@ func TestAgentCallWorkerRecovery(t *testing.T) {
 	due(false)
 	if v, err := s.ObserveCall(ctx, permit); err != nil || v.Observer != "" {
 		t.Fatal(v, err)
+	}
+}
+
+func TestAgentCallWorkerOwnership(t *testing.T) {
+	ctx := t.Context()
+	s := repo.Runs{Pool: pgtest.Open(t)}
+	p, target := callableParent(t, s)
+	own := queuedCall(t, s, p, target)
+	classic := queuedCall(t, s, p, target)
+	pgtest.Exec(t, s.Pool, "DELETE FROM go_agent_call_jobs WHERE call_id=$1", classic.ID)
+	pgtest.Exec(t, s.Pool, "UPDATE agent_calls SET next_poll_at=NULL WHERE id=$1", classic.ID)
+	check := func() {
+		t.Helper()
+		// Same eligibility test as the 1.21.1 Celery recovery task.
+		var eligible []string
+		if err := s.Pool.QueryRow(ctx, `SELECT array(SELECT id::text FROM agent_calls WHERE tenant_id=$1 AND terminal_at IS NULL
+          AND (next_poll_at IS NULL OR next_poll_at<=timezone('UTC',now())))`, p.Tenant).Scan(&eligible); err != nil || !slices.Equal(eligible, []string{classic.ID}) {
+			t.Fatalf("classic recovery %v: %v", eligible, err)
+		}
+		ids, err := s.DueCalls(ctx, time.Minute)
+		if err != nil || !slices.Equal(ids, []string{own.ID}) {
+			t.Fatalf("go recovery %v: %v", ids, err)
+		}
+	}
+	check()
+	if _, err := s.InspectCall(ctx, classic.ID); !errors.Is(err, domain.ErrCallUnavailable) {
+		t.Fatalf("inspected classic job: %v", err)
+	}
+	if _, err := s.ClaimCall(ctx, classic, dispatchDecision()); !errors.Is(err, domain.ErrCallUnavailable) {
+		t.Fatalf("claimed classic job: %v", err)
+	}
+	active, err := s.ClaimCall(ctx, own, dispatchDecision())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.StartCall(ctx, active.CallPermit, target.ID); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if err = s.FinishCall(ctx, active.CallPermit, domain.CallTerminal{Key: "done", Status: "succeeded", Output: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	var leftover int
+	if err = s.Pool.QueryRow(ctx, "SELECT count(*) FROM go_agent_call_jobs WHERE tenant_id=$1", p.Tenant).Scan(&leftover); err != nil || leftover != 0 {
+		t.Fatalf("orphan wakeups %d: %v", leftover, err)
 	}
 }

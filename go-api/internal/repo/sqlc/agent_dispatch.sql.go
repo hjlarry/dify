@@ -104,8 +104,8 @@ func (q *Queries) AgentWorkOwner(ctx context.Context, callID string) (AgentCallP
 }
 
 const deferAgentCall = `-- name: DeferAgentCall :execrows
-UPDATE agent_calls SET next_poll_at=timezone('UTC',clock_timestamp())+$1::bigint*interval '1 millisecond'
-WHERE id=$2::text::uuid AND tenant_id=$3::text::uuid AND status='queued'
+UPDATE go_agent_call_jobs SET due_at=timezone('UTC',clock_timestamp())+$1::bigint*interval '1 millisecond'
+WHERE call_id=$2::text::uuid AND tenant_id=$3::text::uuid
 `
 
 type DeferAgentCallParams struct {
@@ -125,7 +125,7 @@ func (q *Queries) DeferAgentCall(ctx context.Context, arg DeferAgentCallParams) 
 const dispatchAgentCall = `-- name: DispatchAgentCall :one
 UPDATE agent_calls c SET status='dispatching',dispatch_token=$1::text::uuid,snapshot_id=$2::text,
  dispatch_lease_until=timezone('UTC',clock_timestamp())+$3::bigint*interval '1 millisecond',
- capacity_parent_call_id=nullif($4::text,'')::uuid,next_poll_at=NULL
+ capacity_parent_call_id=nullif($4::text,'')::uuid
 WHERE c.id=$5::text::uuid AND c.parent_run_id=$6::text::uuid AND c.tenant_id=$7::text::uuid
  AND c.status='queued' AND c.terminal_at IS NULL AND c.stop_requested_at IS NULL AND c.dispatch_token IS NULL
 RETURNING c.id, c.tenant_id, c.parent_run_id, c.root_run_id, c.target_kind, c.target_id, c.idempotency_digest, c.request_fingerprint, c.status, c.context_id, c.context_generation, c.previous_call_id, c.snapshot_id, c.input_data, c.material_ids, c.dispatch_token, c.execution_ref, c.stop_requested_at, c.stop_confirmed_at, c.terminal_key, c.terminal_fingerprint, c.terminal_reason, c.output_data, c.terminal_at, c.delivery_token, c.delivery_offered_at, c.delivery_consumed_at, c.delivery_checkpoint, c.created_at, c.output_format, c.deadline_at, c.wait_ended_at, c.wait_ended_reason, c.stop_requested_reason, c.stop_confirmed_source, c.last_execution_state, c.terminal_message_sequence, c.dispatch_lease_until, c.capacity_parent_call_id, c.next_poll_at, c.poll_token, c.event_cursor, c.cancel_dispatched_at, c.external_supplement_sequence, c.log_input, c.log_output, c.task_name, c.output_file_slots, c.input_closed_sequence, c.input_closed_at
@@ -205,6 +205,22 @@ func (q *Queries) DispatchAgentCall(ctx context.Context, arg DispatchAgentCallPa
 		&i.InputClosedAt,
 	)
 	return i, err
+}
+
+const ownsAgentCallJob = `-- name: OwnsAgentCallJob :one
+SELECT EXISTS(SELECT FROM go_agent_call_jobs WHERE tenant_id=$1::text::uuid AND call_id=$2::text::uuid)
+`
+
+type OwnsAgentCallJobParams struct {
+	Tenant string `json:"tenant"`
+	CallID string `json:"call_id"`
+}
+
+func (q *Queries) OwnsAgentCallJob(ctx context.Context, arg OwnsAgentCallJobParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ownsAgentCallJob, arg.Tenant, arg.CallID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const pinAgentCallContext = `-- name: PinAgentCallContext :execrows

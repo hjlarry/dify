@@ -113,9 +113,11 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, mode string) error {
 		}
 		if dual {
 			// Both schema variants carry the same Alembic head. A fresh
-			// Go installation omits the table classic reads during setup.
+			// The original Go baseline omitted setup and External Agent tables.
+			// Never add missing Python tables behind a reviewed coexistence pin.
 			var full bool
-			if err := tx.QueryRow(ctx, "SELECT to_regclass('public.human_input_contact_identities') IS NOT NULL").Scan(&full); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT to_regclass('public.human_input_contact_identities') IS NOT NULL
+ AND to_regclass('public.external_agent_heads') IS NOT NULL`).Scan(&full); err != nil {
 				return err
 			}
 			if !full {

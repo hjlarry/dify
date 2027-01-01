@@ -10,10 +10,11 @@ import (
 )
 
 const advanceCallObservation = `-- name: AdvanceCallObservation :execrows
-UPDATE agent_calls c SET poll_token=NULL,event_cursor=$1::text,
- next_poll_at=timezone('UTC',statement_timestamp())+$2::bigint*interval '1 millisecond'
-WHERE c.id=$3::text::uuid AND c.tenant_id=$4::text::uuid
- AND c.parent_run_id=$5::text::uuid AND c.poll_token=$6::text::uuid
+UPDATE go_agent_call_jobs j SET observer=NULL,event_cursor=$1::text,
+ due_at=timezone('UTC',statement_timestamp())+$2::bigint*interval '1 millisecond'
+FROM agent_calls c WHERE j.call_id=c.id AND j.tenant_id=c.tenant_id
+ AND c.id=$3::text::uuid AND c.tenant_id=$4::text::uuid
+ AND c.parent_run_id=$5::text::uuid AND j.observer=$6::text::uuid
  AND c.dispatch_token=$7::text::uuid
 `
 
@@ -44,16 +45,16 @@ func (q *Queries) AdvanceCallObservation(ctx context.Context, arg AdvanceCallObs
 }
 
 const claimCallObservation = `-- name: ClaimCallObservation :one
-UPDATE agent_calls c SET poll_token=gen_random_uuid(),next_poll_at=timezone('UTC',statement_timestamp())+interval '30 seconds'
-FROM agent_call_parent_runs p
-WHERE p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
+UPDATE go_agent_call_jobs j SET observer=gen_random_uuid(),due_at=timezone('UTC',statement_timestamp())+interval '30 seconds'
+FROM agent_calls c,agent_call_parent_runs p
+WHERE j.call_id=c.id AND j.tenant_id=c.tenant_id AND p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
  AND c.id=$1::text::uuid AND c.dispatch_token=$2::text::uuid
  AND c.tenant_id=$3::text::uuid AND c.parent_run_id=$4::text::uuid
  AND c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary')
- AND (c.next_poll_at IS NULL OR c.next_poll_at<=timezone('UTC',statement_timestamp()))
+ AND j.due_at<=timezone('UTC',statement_timestamp())
  AND c.execution_ref IS NOT NULL AND c.status IN ('running','outcome_unknown','stop_unconfirmed')
  AND (c.status='running' OR coalesce(c.deadline_at,p.deadline_at)>=timezone('UTC',statement_timestamp())-interval '5 minutes')
-RETURNING c.poll_token::text AS observer,coalesce(c.event_cursor,'0-0')::text AS position,
+RETURNING j.observer::text AS observer,j.event_cursor::text AS position,
  (c.cancel_dispatched_at IS NOT NULL)::boolean AS stop_sent
 `
 
@@ -85,14 +86,15 @@ func (q *Queries) ClaimCallObservation(ctx context.Context, arg ClaimCallObserva
 const dueAgentCalls = `-- name: DueAgentCalls :many
 SELECT c.id::text FROM agent_calls c JOIN agent_call_parent_runs p
  ON p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
+JOIN go_agent_call_jobs j ON j.call_id=c.id AND j.tenant_id=c.tenant_id
 WHERE c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary')
- AND (c.next_poll_at IS NULL OR c.next_poll_at<=timezone('UTC',statement_timestamp()))
+ AND j.due_at<=timezone('UTC',statement_timestamp())
  AND (c.status='queued' OR (c.dispatch_token IS NOT NULL AND ((c.execution_ref IS NOT NULL AND c.status IN ('running','outcome_unknown','stop_unconfirmed')
  AND (c.status='running' OR coalesce(c.deadline_at,p.deadline_at)>=timezone('UTC',statement_timestamp())-interval '5 minutes')) OR (c.execution_ref IS NULL AND (
  (c.status='dispatching' AND coalesce(c.dispatch_lease_until,c.created_at+$1::bigint*interval '1 millisecond')<=timezone('UTC',statement_timestamp()))
  OR (c.status IN ('outcome_unknown','stop_unconfirmed') AND (coalesce(c.deadline_at,p.deadline_at)>=timezone('UTC',statement_timestamp())-interval '5 minutes'
  OR (c.status='outcome_unknown' AND c.stop_requested_at IS NULL AND coalesce(c.deadline_at,p.deadline_at)<=timezone('UTC',statement_timestamp())))))))))
-ORDER BY coalesce(c.next_poll_at,c.created_at),c.created_at,c.id LIMIT 64
+ORDER BY j.due_at,c.created_at,c.id LIMIT 64
 `
 
 func (q *Queries) DueAgentCalls(ctx context.Context, leaseMs int64) ([]string, error) {
@@ -116,13 +118,13 @@ func (q *Queries) DueAgentCalls(ctx context.Context, leaseMs int64) ([]string, e
 }
 
 const reserveCallLookup = `-- name: ReserveCallLookup :execrows
-UPDATE agent_calls c SET next_poll_at=timezone('UTC',statement_timestamp())+$1::bigint*interval '1 millisecond'
-FROM agent_call_parent_runs p
-WHERE p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
+UPDATE go_agent_call_jobs j SET due_at=timezone('UTC',statement_timestamp())+$1::bigint*interval '1 millisecond'
+FROM agent_calls c,agent_call_parent_runs p
+WHERE j.call_id=c.id AND j.tenant_id=c.tenant_id AND p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
  AND c.id=$2::text::uuid AND c.dispatch_token=$3::text::uuid
  AND c.tenant_id=$4::text::uuid AND c.parent_run_id=$5::text::uuid
  AND c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary')
- AND (c.next_poll_at IS NULL OR c.next_poll_at<=timezone('UTC',statement_timestamp()))
+ AND j.due_at<=timezone('UTC',statement_timestamp())
  AND c.execution_ref IS NULL AND (
  (c.status='dispatching' AND coalesce(c.dispatch_lease_until,c.created_at+$6::bigint*interval '1 millisecond')<=timezone('UTC',statement_timestamp()))
  OR (c.status IN ('outcome_unknown','stop_unconfirmed') AND (coalesce(c.deadline_at,p.deadline_at)>=timezone('UTC',statement_timestamp())-interval '5 minutes'

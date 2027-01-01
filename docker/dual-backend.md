@@ -50,6 +50,21 @@ The overlay sets `ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK=false` on that worker.
 The shared `DIFY_ENGINE_ROUTE_KEY` also disables duplicate scheduling if a
 stale poller setting is present.
 
+The workspace switch affects new requests. The producer owns each queued job
+through completion, including retries and cancellation.
+
+| Work | Submitted by Go | Submitted by classic |
+| --- | --- | --- |
+| Legacy knowledge indexing and maintenance | Go worker, `go_knowledge_jobs` | Python worker, Celery |
+| Asynchronous workflows and message tasks | Go worker, `go_workflow_jobs` and `go_message_tasks` | Python worker, Celery |
+| Agent Calls | Go worker, `go_agent_call_jobs` | Python worker, Celery recovery |
+
+Both backends store Agent Call history in `agent_calls`. A new Go call reserves
+its wakeup in the same transaction and keeps the classic `next_poll_at` in the
+future until completion. Never reset this column to move work across engines.
+The classic scheduler continues to handle shared periodic jobs. KnowledgeFS
+runs as a separate service in both configurations.
+
 ## Switch and verify
 
 A workspace owner or admin can choose the version in workspace settings.

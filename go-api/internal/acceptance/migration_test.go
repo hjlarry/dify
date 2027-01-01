@@ -160,6 +160,15 @@ func checkQueries(t *testing.T, db *pgxpool.Pool) {
 	}
 }
 
+func classicAgentTables(t *testing.T, db *pgxpool.Pool) {
+	t.Helper()
+	script, err := os.ReadFile("../../migrations/024_external_agents.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgtest.Exec(t, db, string(script))
+}
+
 // spec: workspace-engine-selection/switching-does-not-restart-work
 func TestCoexistenceManualSchemaPin(t *testing.T) {
 	ctx := t.Context()
@@ -191,6 +200,9 @@ func TestCoexistenceManualSchemaPin(t *testing.T) {
 	check(migrations.Coexist, false) // The standalone schema cannot serve Python.
 	pgtest.Exec(t, db, "CREATE TABLE human_input_contact_identities(id uuid PRIMARY KEY)")
 	check(migrations.Coexist, false)
+	pin()
+	check(migrations.Coexist, false) // The pinned schema still lacks external agent tables.
+	classicAgentTables(t, db)
 	pin()
 	check(migrations.Upgrade, false)
 	check(migrations.CheckCoexist, false) // A matching base does not replace the ledger.
@@ -225,6 +237,7 @@ func TestCoexistenceDefersDocumentAdoption(t *testing.T) {
 	// account contact table required by the original setup transaction.
 	apply(migrations.Upgrade, true, false)
 	pgtest.Exec(t, db, "CREATE TABLE human_input_contact_identities(id uuid PRIMARY KEY)")
+	classicAgentTables(t, db)
 	apply(migrations.Check, true, false)
 	apply(migrations.Upgrade, true, true)
 	apply(migrations.Coexist, true, true)

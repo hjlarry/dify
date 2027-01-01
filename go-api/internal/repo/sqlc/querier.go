@@ -577,6 +577,7 @@ type Querier interface {
 	DraftCallExecution(ctx context.Context, arg DraftCallExecutionParams) (DraftCallExecutionRow, error)
 	DraftCallWorkflow(ctx context.Context, arg DraftCallWorkflowParams) (string, error)
 	DraftEnvironment(ctx context.Context, arg DraftEnvironmentParams) (string, error)
+	DropAgentCallJob(ctx context.Context, arg DropAgentCallJobParams) error
 	DropAppWorkflowBindings(ctx context.Context, arg DropAppWorkflowBindingsParams) error
 	DropDocuments(ctx context.Context, arg DropDocumentsParams) (int64, error)
 	DropEditorBuild(ctx context.Context, arg DropEditorBuildParams) error
@@ -620,6 +621,7 @@ type Querier interface {
 	EngineTriggerTenants(ctx context.Context, endpoint string) ([]string, error)
 	// Only read ownership. The actual handler selects the published or draft graph.
 	EngineWebhookTenant(ctx context.Context, webhook string) (string, error)
+	// Keep classic recovery asleep for Go calls. The Go wakeup and call are committed together.
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
 	EnqueueConversationDeletion(ctx context.Context, arg EnqueueConversationDeletionParams) error
 	EnqueuePluginDefaults(ctx context.Context, arg EnqueuePluginDefaultsParams) error
@@ -1210,6 +1212,7 @@ type Querier interface {
 	OwnedExecution(ctx context.Context, arg OwnedExecutionParams) (OwnedExecutionRow, error)
 	OwnedGuestConnection(ctx context.Context, arg OwnedGuestConnectionParams) (EndUserConnection, error)
 	OwnedMessageCursor(ctx context.Context, arg OwnedMessageCursorParams) (pgtype.Timestamp, error)
+	OwnsAgentCallJob(ctx context.Context, arg OwnsAgentCallJobParams) (bool, error)
 	PageCallLogs(ctx context.Context, arg PageCallLogsParams) ([]PageCallLogsRow, error)
 	ParentInputGaps(ctx context.Context, arg ParentInputGapsParams) ([]ParentInputGapsRow, error)
 	ParkFailedIndex(ctx context.Context, arg ParkFailedIndexParams) (int64, error)
@@ -1838,6 +1841,7 @@ type Querier interface {
 	// A Chatflow run is a log source only if exactly one non-debug turn proves
 	// ownership. Deleting the workflow version need not delete its conversations.
 	VisibleWorkflowCallRun(ctx context.Context, arg VisibleWorkflowCallRunParams) (VisibleWorkflowCallRunRow, error)
+	WakeAgentCallJob(ctx context.Context, arg WakeAgentCallJobParams) error
 	WakePausedExecution(ctx context.Context, arg WakePausedExecutionParams) (int64, error)
 	WakeStoppedExecution(ctx context.Context, arg WakeStoppedExecutionParams) error
 	// A code may occur more than once on upgraded installations. A passport
