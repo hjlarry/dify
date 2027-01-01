@@ -18,25 +18,26 @@ import (
 )
 
 type Service struct {
-	Creators       domain.CreatorsPlatform
-	Auth           *accounts.Console
-	Apps           domain.Store
-	Remote         domain.Downloader
-	Plugins        domain.PluginDependencies
-	Personal       *providers.Service
-	Resources      WorkflowResources
-	AgentTools     AgentDeclarations
-	WorkflowTools  WorkflowPublisher
-	Classic        ClassicCatalog
-	Vault          provider.Vault
-	TraceVerifier  TraceVerifier
-	ExportStorage  blob.Store
-	Archives       archive.Files
-	PackageStorage blob.Store
-	PackageUploads files.UploadLimits
-	PackageLimits  dsl.AgentLimits
-	AgentHomes     run.AgentHomes
-	Templates      domain.Templates
+	ExternalGateway domain.ExternalGateway
+	Creators        domain.CreatorsPlatform
+	Auth            *accounts.Console
+	Apps            domain.Store
+	Remote          domain.Downloader
+	Plugins         domain.PluginDependencies
+	Personal        *providers.Service
+	Resources       WorkflowResources
+	AgentTools      AgentDeclarations
+	WorkflowTools   WorkflowPublisher
+	Classic         ClassicCatalog
+	Vault           provider.Vault
+	TraceVerifier   TraceVerifier
+	ExportStorage   blob.Store
+	Archives        archive.Files
+	PackageStorage  blob.Store
+	PackageUploads  files.UploadLimits
+	PackageLimits   dsl.AgentLimits
+	AgentHomes      run.AgentHomes
+	Templates       domain.Templates
 }
 
 // Authorize is called after authentication and before any request body is read.

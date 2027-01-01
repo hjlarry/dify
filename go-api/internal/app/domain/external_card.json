@@ -1,0 +1,31 @@
+{
+  "$defs": {
+    "AgentInterfaceV1": {"additionalProperties": false, "properties": {"url": {"minLength": 1, "type": "string"}, "protocolBinding": {"type": "string"}, "protocolVersion": {"type": "string"}, "tenant": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["url", "protocolBinding", "protocolVersion"], "type": "object"},
+    "CapabilitiesV1": {"additionalProperties": false, "properties": {"streaming": {"type": "boolean"}, "pushNotifications": {"type": "boolean"}, "extendedAgentCard": {"type": "boolean"}, "extensions": {"items": {"$ref": "#/$defs/ExtensionV1"}, "type": "array"}}, "type": "object"},
+    "ExtensionV1": {"additionalProperties": false, "properties": {"uri": {"minLength": 1, "type": "string"}, "description": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "required": {"type": "boolean"}, "params": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}}, "required": ["uri"], "type": "object"},
+    "JsonValue": {},
+    "ProviderV1": {"additionalProperties": false, "properties": {"url": {"type": "string"}, "organization": {"type": "string"}}, "required": ["url", "organization"], "type": "object"},
+    "ScopeListV1": {"additionalProperties": false, "properties": {"list": {"items": {"type": "string"}, "type": "array"}}, "type": "object"},
+    "SecurityRequirementV1": {"additionalProperties": false, "properties": {"schemes": {"additionalProperties": {"$ref": "#/$defs/ScopeListV1"}, "type": "object"}}, "type": "object"},
+    "SkillV1": {"additionalProperties": false, "properties": {"id": {"minLength": 1, "type": "string"}, "name": {"type": "string"}, "description": {"type": "string"}, "tags": {"items": {"type": "string"}, "type": "array"}, "examples": {"items": {"type": "string"}, "type": "array"}, "inputModes": {"items": {"type": "string"}, "type": "array"}, "outputModes": {"items": {"type": "string"}, "type": "array"}, "securityRequirements": {"items": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}, "type": "array"}}, "required": ["id", "name", "description", "tags"], "type": "object"}
+  },
+  "additionalProperties": false,
+  "properties": {
+    "name": {"minLength": 1, "type": "string"},
+    "description": {"type": "string"},
+    "supportedInterfaces": {"items": {"$ref": "#/$defs/AgentInterfaceV1"}, "minItems": 1, "type": "array"},
+    "version": {"type": "string"},
+    "capabilities": {"$ref": "#/$defs/CapabilitiesV1"},
+    "defaultInputModes": {"items": {"type": "string"}, "type": "array"},
+    "defaultOutputModes": {"items": {"type": "string"}, "type": "array"},
+    "skills": {"items": {"$ref": "#/$defs/SkillV1"}, "type": "array"},
+    "provider": {"anyOf": [{"$ref": "#/$defs/ProviderV1"}, {"type": "null"}]},
+    "documentationUrl": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "iconUrl": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "securitySchemes": {"additionalProperties": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}, "type": "object"},
+    "securityRequirements": {"items": {"$ref": "#/$defs/SecurityRequirementV1"}, "type": "array"},
+    "signatures": {"items": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}, "type": "array"}
+  },
+  "required": ["name", "description", "supportedInterfaces", "version", "capabilities", "defaultInputModes", "defaultOutputModes", "skills"],
+  "type": "object"
+}

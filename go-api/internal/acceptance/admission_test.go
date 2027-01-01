@@ -46,7 +46,9 @@ func excluded(r [4]string, rules []exclusion) string {
 		}
 	}
 	switch {
-	case strings.Contains(handler, ".agent.external"):
+	case strings.Contains(handler, ".agent.external_observability."),
+		strings.Contains(handler, ".agent.external_tests.") && !strings.HasSuffix(path, "/capabilities"),
+		strings.Contains(handler, ".agent.external_workflow_bindings."):
 		return "external_agents"
 	case strings.Contains(handler, ".workflow_human_input_v2."):
 		return "human_input_v2"

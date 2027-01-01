@@ -108,6 +108,9 @@ var builtin = map[string]struct{ workspace, app, dataset, agent string }{
 	},
 }
 
+// AgentCreatorPermissions returns the built-in resource rights of a creator.
+func AgentCreatorPermissions() []string { return strings.Fields(builtin["owner"].agent) }
+
 func (c *Console) Permissions(ctx context.Context, s domain.ConsoleSubject, target commercial.Resources) (commercial.Permissions, error) {
 	if c.Config.RBACEnabled {
 		return c.Enterprise.Permissions(ctx, s.ID, s.AccountID, target)

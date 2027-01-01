@@ -10,6 +10,7 @@ import (
 
 func (a API) roster(mux *http.ServeMux) {
 	a.agentEditor(mux)
+	a.externalAgents(mux)
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		a.handle(mux, method, "/agent/{agent}/difyctl-pat", "", false, a.agentPAT)
 	}

@@ -9,6 +9,7 @@ import (
 
 // Config holds runtime configuration for go-api and go-worker.
 type Config struct {
+	ExternalAgents     ExternalAgents
 	CommunityTelemetry CommunityTelemetry
 	Console
 	GuestCleanup                          GuestCleanup
@@ -94,6 +95,7 @@ func LoadFromEnv() Config {
 	billingURL := envOr("BILLING_API_URL", "")
 	enterpriseURL := envOr("ENTERPRISE_API_URL", "")
 	return Config{
+		ExternalAgents:       loadExternalAgents(),
 		GuestCleanup:         loadGuestCleanup(),
 		SpaceBackground:      loadSpaceBackground(),
 		SpaceLifecycle:       loadSpaceLifecycle(),
