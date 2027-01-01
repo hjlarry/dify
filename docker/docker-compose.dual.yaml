@@ -1,0 +1,70 @@
+# Opt in alongside docker-compose.yaml on a 1.21.1 PostgreSQL deployment.
+# Keep the shared service env files and storage paths in sync with the base.
+x-classic: &classic
+  extends:
+    file: ./docker-compose.yaml
+    service: worker
+  image: langgenius/dify-api:1.21.1
+  volumes: !override
+    - ./volumes/app/storage:/app/api/storage
+
+x-classic-env: &classic-env
+  MIGRATION_ENABLED: "false"
+  ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK: "true"
+
+services:
+  migrate:
+    command: ["-mode", "coexist"]
+
+  api:
+    environment:
+      DIFY_ENGINE_ROUTE_KEY: ${DIFY_DUAL_ROUTE_KEY:?Set a private route key for dual routing}
+
+  worker:
+    environment:
+      DIFY_ENGINE_ROUTE_KEY: ${DIFY_DUAL_ROUTE_KEY:?Set a private route key for dual routing}
+      ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK: "false"
+
+  classic_api:
+    <<: *classic
+    build: !reset null
+    extends:
+      file: ./docker-compose.yaml
+      service: api
+    environment:
+      <<: *classic-env
+      MODE: api
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://:${REDIS_PASSWORD:-difyai123456}@${REDIS_HOST:-redis}:${REDIS_PORT:-6379}/1}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+
+  classic_worker:
+    <<: *classic
+    build: !reset null
+    environment:
+      <<: *classic-env
+      MODE: worker
+
+  classic_beat:
+    <<: *classic
+    build: !reset null
+    environment:
+      <<: *classic-env
+      MODE: beat
+
+  web:
+    environment:
+      NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH: "true"
+
+  nginx:
+    environment:
+      DIFY_ENGINE_ROUTE_KEY: ${DIFY_DUAL_ROUTE_KEY:?Set a private route key for dual routing}
+      DIFY_GO_BACKEND: api:5001
+      DIFY_CLASSIC_BACKEND: classic_api:5001
+    volumes:
+      - type: tmpfs
+        target: /etc/nginx/conf.d
+      - ./nginx/dual.conf.template:/etc/nginx/conf.d/default.conf.template:ro
+      - ./nginx/dual-proxy.conf:/etc/nginx/dual-proxy.conf:ro
+    depends_on:
+      - classic_api

@@ -39,6 +39,7 @@ jobs:
               - docker/docker-compose-template.yaml
               - docker/docker-compose.yaml
               - docker/docker-compose.e2b.yaml
+              - docker/docker-compose.dual.yaml
               - docker/envs/**
               - docker/tests/**
             api:

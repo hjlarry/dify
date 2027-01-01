@@ -69,6 +69,44 @@ class ComposeEnvironmentTests(unittest.TestCase):
         )
         return json.loads(result.stdout)["services"]
 
+    def test_dual_deployment_shares_state_and_keeps_one_scheduler(self):
+        self.copy_template("docker-compose.dual.yaml", "docker-compose.dual.yaml")
+        self.copy_template("envs/security.env.example", "envs/security.env", {"SECRET_KEY": "shared-signing-key"})
+        self.override_root({
+            "DIFY_DUAL_ROUTE_KEY": "f" * 64,
+            "DB_HOST": "shared-db",
+            "REDIS_HOST": "shared-redis",
+            "DB_DATABASE": "existing",
+            "REDIS_PASSWORD": "custom",
+            "ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK": "true",
+        })
+        services = self.render("-f", "docker-compose.yaml", "-f", "docker-compose.dual.yaml")
+        self.assertEqual(services["migrate"]["command"], ["-mode", "coexist"])
+        self.assertEqual(services["worker"]["environment"]["ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK"], "false")
+        for name in ("api", "worker", "nginx"):
+            self.assertEqual(services[name]["environment"]["DIFY_ENGINE_ROUTE_KEY"], "f" * 64)
+        self.assertEqual(services["web"]["environment"]["NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH"], "true")
+        mounts = {v["target"]: v for v in services["nginx"]["volumes"]}
+        self.assertEqual(mounts["/etc/nginx/conf.d"]["type"], "tmpfs")
+        self.assertTrue(mounts["/etc/nginx/conf.d/default.conf.template"]["read_only"])
+        self.assertIn("classic_api", services["nginx"]["depends_on"])
+        for name, mode in (("classic_api", "api"), ("classic_worker", "worker"), ("classic_beat", "beat")):
+            service = services[name]
+            self.assertEqual(service["image"], "langgenius/dify-api:1.21.1")
+            self.assertNotIn("build", service)
+            self.assertEqual(service["depends_on"]["migrate"]["condition"], "service_completed_successfully")
+            env = service["environment"]
+            self.assertEqual(env["MODE"], mode)
+            self.assertEqual(env["MIGRATION_ENABLED"], "false")
+            self.assertEqual(env["ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK"], "true")
+            self.assertEqual(env["CELERY_BROKER_URL"], "redis://:custom@shared-redis:6379/1")
+            self.assertNotIn("DIFY_ENGINE_ROUTE_KEY", env)
+            for key in ("SECRET_KEY", "DB_HOST", "DB_DATABASE", "REDIS_HOST", "REDIS_PASSWORD", "OPENDAL_FS_ROOT"):
+                self.assertEqual(env[key], services["api"]["environment"][key], key)
+            self.assertEqual(service["volumes"][0]["source"], services["api"]["volumes"][0]["source"])
+            self.assertEqual(service["volumes"][0]["target"], "/app/api/storage")
+        self.assertEqual(sum(s.get("environment", {}).get("MODE") == "beat" for s in services.values()), 1)
+
     def test_go_deployment_uses_one_schema_job_and_the_legacy_storage(self):
         services = self.render()
         for removed in ("worker_beat", "api_websocket", "worker_external_agents"):

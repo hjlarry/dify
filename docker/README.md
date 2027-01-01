@@ -14,6 +14,7 @@ write access to both repositories and use the same release tag for API, Worker
 and Web. The Compose build below does not require published images.
 
 - [Start Dify](#start-dify)
+- [Roll out Go by workspace alongside Python 1.21.1](dual-backend.md)
 - [Upgrade from 1.21.1](#upgrade-from-1211)
 - [Configure Dify](#configure-dify)
 - [Troubleshoot setup and configuration](#troubleshoot-setup-and-configuration)

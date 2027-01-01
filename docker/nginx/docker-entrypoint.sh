@@ -1,5 +1,10 @@
 #!/bin/bash
 
+if [[ -n "${DIFY_GO_BACKEND:-}" && ! "${DIFY_ENGINE_ROUTE_KEY:-}" =~ ^[A-Za-z0-9_-]{32,128}$ ]]; then
+    echo "Dual routing requires a 32-128 character base64url or hex key" >&2
+    exit 1
+fi
+
 HTTPS_CONFIG=''
 
 if [ "${NGINX_HTTPS_ENABLED}" = "true" ]; then

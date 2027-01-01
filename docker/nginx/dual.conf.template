@@ -1,0 +1,95 @@
+# Standard nginx with ngx_http_auth_request_module (1.27.3+ for resolve).
+# Dynamic DNS lets the classic backend stay available if Go is offline.
+upstream dual_go {
+    zone dual_go 256k;
+    resolver 127.0.0.11 valid=30s ipv6=off;
+    server ${DIFY_GO_BACKEND} resolve;
+    keepalive 32;
+}
+upstream dual_classic {
+    zone dual_classic 256k;
+    resolver 127.0.0.11 valid=30s ipv6=off;
+    server ${DIFY_CLASSIC_BACKEND} resolve;
+    keepalive 32;
+}
+
+# Only the internal resolver's successful, explicit decision can select Go.
+map $route_result $dify_engine {
+    default python;
+    "204:go" go;
+}
+map $dify_engine $dify_upstream {
+    default dual_classic;
+    go dual_go;
+}
+map "$dify_engine:$uri" $dify_uri {
+    default $request_uri;
+    "python:/api/passport/status" /api/login/status$is_args$args;
+}
+
+server {
+    listen ${NGINX_PORT};
+    server_name ${NGINX_SERVER_NAME};
+    resolver 127.0.0.11 valid=30s ipv6=off;
+
+    location = /internal/engine-route { return 404; }
+    location = /_engine_route {
+        internal;
+        proxy_pass http://dual_go/internal/engine-route;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_pass_request_headers off;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Dify-Route-Key "${DIFY_ENGINE_ROUTE_KEY}";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-App-Code $http_x_app_code;
+        proxy_set_header X-App-Passport $http_x_app_passport;
+        proxy_set_header X-Dify-App-ID $http_x_dify_app_id;
+        proxy_connect_timeout 50ms;
+        proxy_send_timeout 50ms;
+        proxy_read_timeout 50ms;
+        proxy_next_upstream off;
+    }
+
+    location = /console/api/workspaces/current/engine-preference {
+        proxy_pass http://dual_go;
+        include dual-proxy.conf;
+        add_header X-Dify-Engine go always;
+    }
+
+    location ~ ^/(?:console/api|api|v1|openapi|files|mcp|triggers|\.well-known/oauth-(?:protected-resource|authorization-server))(?:/|$) {
+        auth_request /_engine_route;
+        auth_request_set $route_result "$upstream_status:$upstream_http_x_dify_engine";
+        # auth_request reports 401/403 or an internal 500 for a failed lookup.
+        # A named location preserves the method and unconsumed request body.
+        # Upstream business errors pass through, with no second attempt.
+        error_page 401 403 500 = @classic;
+        proxy_pass http://$dify_upstream$dify_uri;
+        include dual-proxy.conf;
+        add_header X-Dify-Engine $dify_engine always;
+    }
+    location @classic {
+        proxy_pass http://dual_classic$dify_uri;
+        include dual-proxy.conf;
+        add_header X-Dify-Engine python always;
+    }
+
+    location /e/ {
+        set $plugin_daemon_upstream plugin_daemon:5002;
+        proxy_pass http://$plugin_daemon_upstream;
+        proxy_set_header Dify-Hook-Url $scheme://$host$request_uri;
+        include dual-proxy.conf;
+    }
+    location / {
+        set $web_upstream web:3000;
+        proxy_pass http://$web_upstream;
+        include dual-proxy.conf;
+    }
+
+    ${ACME_CHALLENGE_LOCATION}
+    ${HTTPS_CONFIG}
+}
