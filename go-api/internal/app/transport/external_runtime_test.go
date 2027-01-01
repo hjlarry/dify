@@ -411,3 +411,37 @@ func TestExternalCancellationReceipts(t *testing.T) {
 		})
 	}
 }
+
+func TestExternalAgentDefaultInputModes(t *testing.T) {
+	for _, file := range []bool{true, false} {
+		t.Run(fmt.Sprint(file), func(t *testing.T) {
+			f := setup(t)
+			path := externalRuntime(f, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/input.pdf" {
+					t.Error("unexpected send", r.URL.Path)
+					return
+				}
+				w.Header().Set("Content-Type", "application/pdf")
+				fmt.Fprint(w, "fixture")
+			})
+			expected, mode := "agent_text_mode_unsupported", "image/png"
+			body := startExternalBody
+			if file {
+				expected, mode = "agent_file_mode_unsupported", "text/plain"
+				var url string
+				if err := f.db.QueryRow(t.Context(), "SELECT endpoint FROM external_agent_connection_revisions WHERE tenant_id=$1", f.tenant).Scan(&url); err != nil {
+					t.Fatal(err)
+				}
+				upload := f.call("POST", path+"/test-files/paste-link", `{"page_session_id":"page-1","url":"`+url+`/input.pdf"}`, 201)
+				body = strings.TrimSuffix(body, "}") + fmt.Sprintf(`,"input_lease_ids":[%q]}`, upload["lease_id"])
+			}
+			pgtest.Exec(t, f.db, `UPDATE external_agent_connection_revisions SET agent_card=$2::jsonb WHERE tenant_id=$1`, f.tenant, fmt.Sprintf(`{"defaultInputModes":[%q],"skills":[{"inputModes":["application/pdf","text/plain"]}]}`, mode))
+			id := f.call("POST", path+"/tests", body, 202)["invocation_id"].(string)
+			runExternal(f)
+			got := f.call("GET", path+"/tests/"+id, "", 200)
+			if got["state"] != "failed" || got["error_code"] != expected {
+				t.Fatal(got)
+			}
+		})
+	}
+}

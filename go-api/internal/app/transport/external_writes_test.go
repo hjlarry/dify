@@ -85,6 +85,9 @@ func TestExternalSaveAndReconnect(t *testing.T) {
 	if strings.Contains(externalJSON(detail), token) || strings.Contains(externalJSON(detail), sealed) {
 		t.Fatal("exposed stored credential")
 	}
+	if strings.Contains(externalJSON(detail), "securitySchemes") || strings.Contains(externalJSON(detail), "securityRequirements") {
+		t.Fatal("connection detail must use only display fields")
+	}
 	f.call("PUT", path+"/enabled", `{"enabled":false}`, 200)
 	f.call("PUT", path+"/tracing", `{"enabled":true}`, 400)
 	f.call("PATCH", path+"/info", `{"changes":{"name":"Revision 2","icon":"a","icon_type":"image"},"expected_revision":1}`, 400)
@@ -100,6 +103,9 @@ func TestExternalSaveAndReconnect(t *testing.T) {
 	f.call("POST", base+"/verify", externalJSON(verify), 400)
 	verify["endpoint"] = peer.URL + "/app"
 	proof = f.call("POST", base+"/verify", externalJSON(verify), 200)
+	if got := externalJSON(proof["warnings"]); got != `{"business":[],"technical":[]}` {
+		t.Fatal("unchanged connection raised warnings", got)
+	}
 	payload["verification_id"], payload["expected_revision_id"] = proof["verification_id"], rev
 	reconnect := f.call("PUT", path+"/connection", externalJSON(payload), 200)["result"].(map[string]any)
 	if reconnect["changed"] != false || reconnect["connection_revision_id"] != rev {

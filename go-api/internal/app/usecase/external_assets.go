@@ -133,6 +133,7 @@ func (s *Service) ExternalDetail(ctx context.Context, sc domain.Scope) (domain.V
 	asset, c, err := s.Apps.ExternalDetail(ctx, sc)
 	if err == nil {
 		a.present(asset)
+		c.Card = domain.DisplayCard(c.Card)
 	}
 	return asset, c, err
 }

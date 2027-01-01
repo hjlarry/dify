@@ -70,7 +70,6 @@ func (s *Store) ExternalDetail(ctx context.Context, sc domain.Scope) (domain.Vie
  jsonb_build_object('id',r.created_by,'name',a.name),r.created_at,r.profile,r.agent_card,r.capabilities`+externalJoin+`
  JOIN external_agent_connection_revisions r ON r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.id=h.active_connection_revision_id
  LEFT JOIN accounts a ON a.id=r.created_by WHERE `+activeExternal+` AND g.id=$2`, sc.Tenant, sc.Agent).Scan(&asset, &c.ID, &c.Endpoint, &c.Interface, &c.AuthType, &c.HasCredential, &c.AuthCheck, &c.Verified, &c.SavedBy, &c.Saved, &c.Profile, &c.Card, &c.Capabilities)
-	c.Card = domain.DisplayCard(c.Card)
 	return asset, c, externalNotFound(err)
 }
 

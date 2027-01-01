@@ -133,12 +133,15 @@ func (s *Service) ExternalPreview(ctx context.Context, claim crypto.ExternalPrev
 func (s *Service) externalInputParts(ctx context.Context, v *domain.ExternalRun, connection domain.Connection) ([]map[string]any, error) {
 	limits := s.Auth.Config.ExternalAgents.Limits.Files
 	modes, _ := connection.Card["defaultInputModes"].([]any)
+	if len(modes) == 0 {
+		return nil, &domain.ExternalWireError{Code: "invalid_agent_card"}
+	}
 	parts := make([]map[string]any, 0, len(v.Parts))
 	count, total := 0, 0
 	for _, part := range v.Parts {
 		if text, ok := part["text"].(string); ok {
 			if !domain.AcceptsMode("text/plain", modes) {
-				return nil, domain.ErrExternalInput
+				return nil, &domain.ExternalWireError{Code: "agent_text_mode_unsupported"}
 			}
 			parts = append(parts, map[string]any{"text": text, "mediaType": "text/plain"})
 			continue
@@ -146,7 +149,10 @@ func (s *Service) externalInputParts(ctx context.Context, v *domain.ExternalRun,
 		ref, _ := part["fileRef"].(map[string]any)
 		id, _ := ref["file_id"].(string)
 		count++
-		if id == "" || count > limits.Count {
+		if count > limits.Count {
+			return nil, &domain.ExternalWireError{Code: "too_many_files"}
+		}
+		if id == "" {
 			return nil, domain.ErrExternalInput
 		}
 		f, err := s.Apps.ExternalInput(ctx, v, id)
@@ -156,8 +162,15 @@ func (s *Service) externalInputParts(ctx context.Context, v *domain.ExternalRun,
 		media := domain.ExternalMediaType(f.Media)
 		maxBytes, _ := s.externalFileLimit(media)
 		total += f.Size
-		if f.Size > maxBytes || f.Size < 0 || total > limits.Total || !domain.AcceptsMode(media, modes) {
-			return nil, domain.ErrExternalInput
+		switch {
+		case maxBytes < 0:
+			return nil, &domain.ExternalWireError{Code: "unsupported_file_type"}
+		case f.Size > maxBytes || f.Size < 0:
+			return nil, &domain.ExternalWireError{Code: "file_too_large"}
+		case !domain.AcceptsMode(media, modes):
+			return nil, &domain.ExternalWireError{Code: "agent_file_mode_unsupported"}
+		case total > limits.Total:
+			return nil, &domain.ExternalWireError{Code: "file_total_too_large"}
 		}
 		data, err := s.PackageStorage.Read(ctx, f.Key, int64(f.Size))
 		if err != nil || len(data) != f.Size || f.Digest != "" && domain.ExternalDigest(string(data)) != f.Digest {
