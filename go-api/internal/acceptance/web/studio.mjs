@@ -172,6 +172,17 @@ async function reopenClassic({ p, call, text }, app, saved) {
   assert.equal(await text('Logic view').count(), 0)
 }
 
+async function runInClassic({ p, text }, app) {
+  const [run] = await Promise.all([
+    p.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/' + app.path + '/run')),
+    p.getByRole('button', { name: /^Test Run\b/ }).click(),
+  ])
+  assert.equal(run.status(), 200)
+  assert.equal(run.headers()['x-dify-engine'], 'python')
+  await text('DETAIL').click()
+  await p.getByRole('status').getByText('Success', { exact: true }).waitFor({ timeout: 55_000 })
+}
+
 // spec: workspace-engine-selection/edit-a-prompt-and-reopen-in-classic
 await withBrowser(async (ui) => {
   const { p, call, tenant } = ui
@@ -192,6 +203,7 @@ await withBrowser(async (ui) => {
     await p.goto(versionPath)
     await switchTo(ui, 'python')
     await reopenClassic(ui, app, saved)
+    await runInClassic(ui, app)
     await reopenClassic(ui, workflow, workflow.draft)
     await reopenClassic(ui, chat, chat.draft)
     console.log(JSON.stringify({ app: app.id, classic: true, trace: 3, tokens: 7, conflict: 409 }))

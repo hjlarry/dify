@@ -78,7 +78,9 @@ Ollama model starts without a temperature override. The test turns that
 setting on and off and verifies the entire graph is restored. It also
 creates, tests and publishes a workflow and a chatflow from blank drafts.
 All three drafts must open in classic with the same graph and hash, and
-the classic editor must render the saved prompts and variable chips.
+the classic editor must render the saved prompts and variable chips. The
+test also runs the edited three-node draft from the classic canvas, checks
+that Python handled the request and waits for a successful result.
 
 ## Upgrade a populated copy
 
