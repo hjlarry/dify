@@ -78,19 +78,24 @@ from the authenticated features response.
 
 ## Choose an editor and check a draft
 
-A workspace routed to Go in dual mode uses the logic editor. Classic and
-standalone deployments retain the original canvas. The new editor lays out
-a copy of the graph for display. Save writes the original graph with only
-the edited fields changed. It sends the draft hash and keeps unsaved edits
-on a conflict. Reloading the newer draft explicitly discards those edits.
-Test runs use the saved draft. Publication is a separate confirmed action.
+Both versions share the 1.21.1 workflow and chatflow editor. In dual mode,
+Go advertises `enable_workflow_v2_studio` to open the compact canvas. Classic
+and standalone deployments keep the classic layout. Open the same workflow
+in both versions and check the following.
 
-The first release edits existing user input, LLM, answer, output, condition,
-tool and retrieval nodes. It starts new workflows and chatflows from a
-three-node template. For structural changes, advanced configuration and
-other node editors, save or discard edits and ask an owner or admin to
-choose classic in **Workspace settings → Workspace version**. The choice
-applies to everyone in the workspace. Coordinate pending work before switching.
+1. On Go, check that the steps line up in rows and columns. Select a step
+   to edit it in the usual panel. Open an iteration or loop to edit its
+   children in a dialog. Insertion, wiring, undo, testing and publishing use
+   the existing editor controls.
+2. Change a prompt and wait for autosave. A normal configuration edit
+   preserves the original positions, viewport and other fields. Dragging
+   main-canvas cards changes only the layout in this browser. Closing a
+   container resets its internal layout. New steps get classic coordinates
+   when saved.
+3. Run the draft, inspect the trace and switch back to classic. Confirm
+   that the prompt is present and the published app still uses the previous
+   version until you publish. If a save returns 409, resolve the conflict
+   first. Discarding local edits reloads the newer draft.
 
 Before adding a cohort, run the [switch, capability and editor checks](../go-api/internal/acceptance/web/README.md#dual-workspace-switch)
 in a disposable environment. Confirm that the original canvas can reopen

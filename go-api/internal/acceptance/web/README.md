@@ -79,28 +79,27 @@ Go worker. The test creates new applications. Use a disposable database.
 node internal/acceptance/web/studio.mjs
 ```
 
-The test creates a three-node canvas in classic. To reuse an existing
-classic canvas from `application.mjs`, pass its app ID as the first argument.
-The test copies that graph to a fresh app, adds opaque metadata and both
-kinds of variables, and changes one prompt in the new studio. It checks
-the entire saved graph, the run trace and an intentional competing write.
-It expects exactly one conflict for that app and checks that the editor
-keeps the local changes until the author chooses to reload. The default
-Ollama model starts without a temperature override. The test turns that
-setting on and off and verifies the entire graph is restored. It also
-creates, tests and publishes a workflow and a chatflow from blank drafts.
-Each confirmation must send a single publish request, close the dialog and
-produce a separate published version with the saved draft's graph hash.
-All three drafts must open in classic with the same graph and hash, and
-the classic editor must render the saved prompts and variable chips. The
-test also runs the edited three-node draft from the classic canvas, checks
-that Python handled the request and waits for a successful result.
+The test creates a three-node workflow in classic. To reuse an existing
+classic draft from `application.mjs`, pass its app ID as the first argument.
+The test copies the graph to a fresh app, adds opaque metadata and variables,
+then switches the workspace to Go. Both versions use the 1.21.1 editor.
+On Go the test checks that each card measures 184 × 64, the model name
+stays off the card and the original prompt editor can update the draft.
+It compares the entire autosaved graph, features and variables, runs the
+draft and checks the three completed steps, token count and LLM output.
 
-Finally, another manager changes the workspace version while a prompt is
-unsaved. The test advances the browser clock past the query freshness
-window, reconnects and waits for the real features response from Python.
-The same editor must retain the edit, save through Python and open the
-classic canvas on explicit reload. The test reads back the saved prompt.
+The test forces a competing write and verifies that a 409 preserves the
+local prompt until the author explicitly discards it. It enables and removes
+the temperature override on the default Ollama model and compares the
+restored graph. It also creates and publishes a workflow and a chatflow from
+blank drafts, checking the chatflow's system variables. All three drafts
+must reopen in classic with the same graph and hash. The test verifies the
+saved prompts and variable chips and reruns the edited workflow on Python.
+
+Finally, another manager changes the workspace version during an edit.
+The test advances the browser clock past the features cache lifetime and
+reconnects. The open editor must keep the edit, save through Python and
+switch to the classic layout on explicit reload.
 
 ### Original Cucumber checks on a running gateway
 
@@ -112,24 +111,22 @@ The tests create, publish and delete fixtures. Set `E2E_BASE_URL` and
 from the plugin daemon. For a native daemon on the same host, set
 `E2E_FAKE_MODEL_HOST` and `E2E_FAKE_MODEL_PLUGIN_HOST` to `127.0.0.1`.
 
-Run these commands from the repository root, one at a time. Invoke Cucumber
-directly to use the existing gateway and workers. Run the first command
-on classic and the second after switching the same workspace to Go.
+Run these commands from the repository root, one at a time, on each
+workspace version. Use the same [prepared fixtures](../../../../e2e/AGENTS.md#tags-and-external-runtime)
+for both. Invoke Cucumber directly to use the existing gateway and workers.
 
 ```sh
 pnpm -C e2e exec cucumber-js --config cucumber.config.ts
-pnpm -C e2e exec cucumber-js --config cucumber.config.ts \
-  --tags 'not @axe and not @prepared and not @external-model and not @external-tool and not @cloud-catalog-runtime and not @classic-editor'
+pnpm -C e2e exec cucumber-js --config cucumber.config.ts --tags '@prepared'
+pnpm -C e2e exec cucumber-js --config cucumber.config.ts --tags '@axe'
 ```
 
-For a workspace with the [prepared fixtures](../../../../e2e/AGENTS.md#tags-and-external-runtime),
-use `--tags '@prepared'` on classic and `--tags '@prepared and not @classic-editor'`
-on Go. Reuse the same fixtures when switching. Run the separate accessibility
-suite with `--tags '@axe'` on each version. The `@classic-editor` tag
-covers template code editing, Agent node panels, route sorting and undo.
-It leaves the default suite unchanged. Standalone Go uses the classic
-canvas and runs those scenarios too. See the [acceptance results](../../../ACCEPTANCE.zh-CN.md#按工作区灰度上线)
-for the two deployment modes.
+Both layouts run the template, publish, Agent settings, output variable,
+route sorting and undo scenarios. The original Cucumber suites use their
+own fake model and prepared data. Keep the deterministic chat model for
+`studio.mjs` separate from the model used to test Agent decisions.
+See [acceptance results](../../../ACCEPTANCE.zh-CN.md#按工作区灰度上线)
+for the coverage and external dependencies.
 
 ## Upgrade a populated copy
 
