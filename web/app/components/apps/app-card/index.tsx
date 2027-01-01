@@ -22,7 +22,7 @@ import {
 } from '@/app/components/base/resource-card'
 import { CollaboratorAvatarStack } from '@/app/components/workflow/collaboration/components/collaborator-avatar'
 import { toast } from '@/app/notifications'
-import { permissionContextAtom } from '@/context/permission-state'
+import { appPermissionContext } from '@/context/permission-state'
 import { TagSelector } from '@/features/tag-management/tag-selector'
 import { usePrefetchOnIntent } from '@/hooks/use-prefetch-on-intent'
 import { consoleQuery } from '@/service/console'
@@ -31,6 +31,7 @@ import {
   getAppACLCapabilities,
   hasOnlyAppPreviewPermission,
   hasPermission,
+  isArchivedCompletion,
 } from '@/utils/permission'
 import { formatTime } from '@/utils/time'
 import { AppPublishStatus } from '../app-publish-status'
@@ -65,14 +66,17 @@ export const AppCard = ({
 }: AppCardProps) => {
   const itemRef = useRef<HTMLLIElement>(null)
   const { t } = useTranslation(['app', 'common', 'time'])
-  const permissionContext = useAtomValue(permissionContextAtom)
+  const permissionContext = useAtomValue(appPermissionContext(app.mode))
   const appACLCapabilities = getAppACLCapabilities(app, permissionContext)
   const isPreviewOnly = hasOnlyAppPreviewPermission(app.permission_keys)
   const canManageAppTags = hasPermission(
     permissionContext.workspacePermissionKeys,
     'app.tag.manage',
   )
-  const canBindOrUnbindTags = !isPreviewOnly && (canManageAppTags || appACLCapabilities.canEdit)
+  const canBindOrUnbindTags =
+    !isArchivedCompletion(app, permissionContext) &&
+    !isPreviewOnly &&
+    (canManageAppTags || appACLCapabilities.canEdit)
   const editTimeText = useMemo(() => {
     const timestamp = app.updated_at || app.created_at
     if (!timestamp) return ''

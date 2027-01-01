@@ -18,7 +18,7 @@ import { getOverviewChartQueryOptions } from '@/app/components/app/overview/char
 import { getInitialWorkflowLogListQueryOptions } from '@/app/components/app/workflow-log/list-query'
 import { selectEvaluationEntryVisible } from '@/app/components/evaluation/entry'
 import { APP_PAGE_LIMIT } from '@/config'
-import { permissionContextAtom } from '@/context/permission-state'
+import { appPermissionContext } from '@/context/permission-state'
 import { userProfileQueryOptions } from '@/features/account-profile/client'
 import { getCloudSandboxPlanState } from '@/features/logs/filters/cloud-sandbox-retention'
 import { systemFeaturesQueryOptions } from '@/features/system-features/client'
@@ -135,8 +135,8 @@ function AppDetailContent({ appId, expand }: { appId: string; expand: boolean })
   const isEvaluationVisible = workspaceFeatures?.isEvaluationVisible ?? false
   const currentUserId = profileQuery.data?.profile.id
   const userTimezone = useDisplayTimezone()
-  const permissionContext = useAtomValue(permissionContextAtom)
   const appDetail = detailQuery.data
+  const permissionContext = useAtomValue(appPermissionContext(appDetail?.mode))
 
   const appACLCapabilities = useMemo(() => {
     if (!appDetail || !currentUserId) return null

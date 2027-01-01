@@ -233,3 +233,25 @@ func TestConvertChatAccess(t *testing.T) {
 		t.Fatal("unauthorized conversion", n, err)
 	}
 }
+
+func TestExistingTextGeneratorIsReadOnly(t *testing.T) {
+	f := setup(t)
+	id := f.call("POST", "/apps", `{"name":"Original","mode":"chat"}`, 201)["id"].(string)
+	pgtest.Exec(t, f.db, "UPDATE apps SET mode='completion' WHERE id=$1", id)
+	pgtest.Exec(t, f.db, "UPDATE app_model_configs SET pre_prompt='Keep this' WHERE app_id=$1", id)
+	path := "/apps/" + id
+	for _, endpoint := range []string{"/apps", "/apps?mode=completion"} {
+		page := f.call("GET", endpoint, "", 200)
+		if page["total"] != float64(1) || page["data"].([]any)[0].(map[string]any)["mode"] != "completion" {
+			t.Fatal(page)
+		}
+	}
+	f.call("PUT", path, `{"name":"Overwrite"}`, 403)
+	// The runtime settings API does not expose this archived mode.
+	f.call("POST", path+"/api-keys", "", 404)
+	f.call("DELETE", path, "", 404)
+	result := f.call("GET", path, "", 200)
+	if result["name"] != "Original" || result["model_config"].(map[string]any)["pre_prompt"] != "Keep this" {
+		t.Fatal(result)
+	}
+}

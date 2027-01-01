@@ -19,7 +19,7 @@ WITH page AS (
     WHERE a.tenant_id=$5::text::uuid AND NOT a.is_universal
       AND (coalesce(cardinality($6::text[]),0)=0 OR a.id::text=ANY($6::text[]))
       AND ($7::text='' OR a.id=nullif($7::text,'')::uuid)
-      AND (a.mode=$8::text OR ($8::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')))
+      AND (a.mode=$8::text OR ($8::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat','completion')))
       AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.status='active'
           AND (($1::text='' AND g.scope='roster' AND g.app_id=a.id
                AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id))

@@ -38,6 +38,30 @@ describe('permission', () => {
   })
 
   describe('getAppACLCapabilities', () => {
+    it('keeps only configuration access on an archived text generator, even for its maintainer', () => {
+      const context = createPermissionContext({
+        completionReadOnly: true,
+        currentUserId: 'owner',
+        workspacePermissionKeys: ['app.create_and_management'],
+      })
+      const app = { mode: 'completion', maintainer: 'owner' }
+      const access = getAppACLCapabilities(app, context)
+      expect(access.canViewLayout).toBe(true)
+      expect(access.canAccessLayout).toBe(true)
+      expect(
+        Object.keys(access)
+          .filter((key) => access[key as keyof typeof access])
+          .sort(),
+      ).toEqual(['canAccessLayout', 'canViewLayout'])
+      expect(getAppACLCapabilities({ mode: 'completion' }, context).canAccessLayout).toBe(false)
+      expect(getAppACLCapabilities({ mode: 'chat', maintainer: 'owner' }, context).canEdit).toBe(
+        true,
+      )
+      expect(getAppACLCapabilities(app, { ...context, completionReadOnly: false }).canEdit).toBe(
+        true,
+      )
+    })
+
     it('allows test-and-run users to access layout without edit', () => {
       const capabilities = getAppACLCapabilities(
         { permission_keys: [AppACLPermission.TestAndRun] },

@@ -7,7 +7,7 @@ import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router'
 import { BlankLoadingPlaceholder } from '@/app/components/base/loading-placeholder'
-import { permissionContextAtom, permissionContextLoadingAtom } from '@/context/permission-state'
+import { appPermissionContext, permissionContextLoadingAtom } from '@/context/permission-state'
 import { currentWorkspaceAtom, currentWorkspaceLoadingAtom } from '@/context/workspace-state'
 import useDocumentTitle from '@/hooks/use-document-title'
 import { consoleQuery } from '@/service/console'
@@ -80,7 +80,6 @@ const AppDetailLayout = (props: IAppDetailLayoutProps) => {
   const isLoadingCurrentWorkspace = useAtomValue(currentWorkspaceLoadingAtom)
   const isLoadingPermissionContext = useAtomValue(permissionContextLoadingAtom)
   const currentWorkspace = useAtomValue(currentWorkspaceAtom)
-  const permissionContext = useAtomValue(permissionContextAtom)
   const pageTitle = appDetailPageTitle(pathname, t)
   // Not useSuspenseQuery: a missing app has to stay a returned error so it can redirect to /apps.
   const { data: appDetail, error: appDetailError } = useQuery(
@@ -88,6 +87,7 @@ const AppDetailLayout = (props: IAppDetailLayoutProps) => {
       input: { params: { app_id: appId } },
     }),
   )
+  const permissionContext = useAtomValue(appPermissionContext(appDetail?.mode))
   const isPermissionContextReady =
     !!currentWorkspace.id && !isLoadingCurrentWorkspace && !isLoadingPermissionContext
   const redirectPath =

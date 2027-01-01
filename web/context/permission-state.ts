@@ -7,6 +7,7 @@ import {
   resourceAccessConfigAvailableAtom,
 } from '@/features/system-features/state'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { hasPermission } from '@/utils/permission'
 import { emptyWorkspacePermissionKeys } from './app-context-normalizers'
 
@@ -36,6 +37,17 @@ export const permissionContextAtom = atom<PermissionContext>((get) => ({
   appDeployEnabled: get(appDeployEnabledAtom),
   resourceAccessConfigAvailable: get(resourceAccessConfigAvailableAtom),
 }))
+
+// Keep non-completion permissions independent of the workspace quota query.
+const completionQueryAtom = atomWithQuery(() => workspaceFeatureOptions('enable_completion_create'))
+const completionReadOnlyAtom = atom((get) => !get(completionQueryAtom).data)
+const completionPermissions = atom<PermissionContext>((get) => ({
+  ...get(permissionContextAtom),
+  completionReadOnly: get(completionReadOnlyAtom),
+}))
+
+export const appPermissionContext = (mode?: string | null) =>
+  mode === 'completion' ? completionPermissions : permissionContextAtom
 
 export const datasetDefaultPermissionKeysAtom = atom((get) => {
   return get(workspacePermissionKeysQueryAtom).data?.dataset?.default_permission_keys ?? []

@@ -39,7 +39,8 @@ node internal/acceptance/web/dual.mjs
 node internal/acceptance/web/capabilities.mjs
 ```
 
-The second check creates a chat app, follows old links on Go, and checks
+The second check creates a text generator on classic and checks read-only
+access on Go. It also creates a chat app, follows old links on Go, and checks
 the studio, logs, configuration, integration and monitoring requests.
 It fails on calls to retired endpoints, unavailable tracing providers,
 HTTP errors or uncaught browser errors. It then checks the classic entries

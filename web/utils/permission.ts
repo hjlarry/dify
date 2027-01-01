@@ -33,6 +33,7 @@ export const DatasetACLPermission = {
 } as const
 
 export type PermissionContext = {
+  completionReadOnly?: boolean
   currentUserId: string | null | undefined
   workspacePermissionKeys: readonly PermissionKey[] | null | undefined
   appDeployEnabled: boolean
@@ -40,6 +41,7 @@ export type PermissionContext = {
 }
 
 export type PermissionResource = {
+  mode?: string | null
   permission_keys?: readonly PermissionKey[] | null
   maintainer?: string | null
 }
@@ -120,21 +122,31 @@ const hasResourcePermission = (
   hasMaintainerPermissions: boolean,
 ) => hasMaintainerPermissions || hasPermission(permissionKeys, permissionKey)
 
+export const isArchivedCompletion = (
+  resource: PermissionResource | null | undefined,
+  context: PermissionContext,
+) => resource?.mode === 'completion' && context.completionReadOnly === true
+
 export const getAppACLCapabilities = (
   resource: PermissionResource | null | undefined,
   context: PermissionContext,
 ): AppACLCapabilities => {
-  const permissionKeys = resource?.permission_keys
-  const hasMaintainerPermissions = shouldGrantMaintainerPermissions(
+  const archived = isArchivedCompletion(resource, context)
+  const isMaintainer = shouldGrantMaintainerPermissions(
     resource?.maintainer,
     context,
     'app.create_and_management',
   )
-  const canViewLayout = hasResourcePermission(
-    permissionKeys,
-    AppACLPermission.ViewLayout,
-    hasMaintainerPermissions,
-  )
+  const canViewLayout =
+    isMaintainer ||
+    hasPermission(
+      resource?.permission_keys,
+      archived
+        ? [AppACLPermission.ViewLayout, AppACLPermission.TestAndRun, AppACLPermission.Edit]
+        : AppACLPermission.ViewLayout,
+    )
+  const permissionKeys = archived ? [] : resource?.permission_keys
+  const hasMaintainerPermissions = !archived && isMaintainer
   const canTestAndRun = hasResourcePermission(
     permissionKeys,
     AppACLPermission.TestAndRun,
@@ -160,7 +172,7 @@ export const getAppACLCapabilities = (
     canTestAndRun,
     canEdit,
     canAccessLayout: canViewLayout || canTestAndRun || canEdit,
-    canPreviewApp: canViewLayout || canTestAndRun,
+    canPreviewApp: !archived && (canViewLayout || canTestAndRun),
     canImportExportDSL: hasResourcePermission(
       permissionKeys,
       AppACLPermission.ImportExportDSL,

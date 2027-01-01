@@ -161,7 +161,7 @@ func appListFilter(r *http.Request) (domain.Filter, error) {
 		f.Mode = "all"
 	}
 	switch f.Mode {
-	case "all", "chat", "agent-chat", "workflow", "advanced-chat", "agent":
+	case "all", "chat", "agent-chat", "workflow", "advanced-chat", "agent", "completion":
 	default:
 		return f, domain.ErrInvalid
 	}

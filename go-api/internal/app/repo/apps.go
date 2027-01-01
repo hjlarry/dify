@@ -60,6 +60,10 @@ func (s *Store) withApp(ctx context.Context, scope domain.Scope, fn func(q *sqlc
 		if err != nil {
 			return missing(err, domain.ErrMissing)
 		}
+		// Existing text generators remain visible on Go. Only classic may edit them.
+		if app.Mode == "completion" {
+			return domain.ErrForbidden
+		}
 		return fn(q, app)
 	})
 }

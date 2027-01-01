@@ -4,8 +4,8 @@ import type { Operation } from './app-operations'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { useExportAppDsl } from '@/app/components/app/use-export-app-dsl'
-import { permissionContextAtom } from '@/context/permission-state'
-import { getAppACLCapabilities, hasPermission } from '@/utils/permission'
+import { appPermissionContext } from '@/context/permission-state'
+import { getAppACLCapabilities, hasPermission, isArchivedCompletion } from '@/utils/permission'
 import { AppInfoHeader } from './app-info-header'
 import { getAppModeLabel } from './app-mode-labels'
 
@@ -18,13 +18,12 @@ type AppInfoTriggerProps = {
 export function AppInfoTrigger({ appDetail, expand, handles }: AppInfoTriggerProps) {
   const { t } = useTranslation(['app', 'common', 'workflow'])
   const { exportAppDsl, isExporting } = useExportAppDsl()
-  const permissionContext = useAtomValue(permissionContextAtom)
+  const permissionContext = useAtomValue(appPermissionContext(appDetail.mode))
   const modeLabel = getAppModeLabel(appDetail.mode, t, appDetail.workflow_kind)
   const appACLCapabilities = getAppACLCapabilities(appDetail, permissionContext)
-  const canCreateApp = hasPermission(
-    permissionContext.workspacePermissionKeys,
-    'app.create_and_management',
-  )
+  const canCreateApp =
+    !isArchivedCompletion(appDetail, permissionContext) &&
+    hasPermission(permissionContext.workspacePermissionKeys, 'app.create_and_management')
 
   const mainOperations: Operation[] = [
     ...(appACLCapabilities.canEdit

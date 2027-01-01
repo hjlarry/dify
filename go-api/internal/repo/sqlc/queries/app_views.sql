@@ -6,7 +6,7 @@ WITH page AS (
     WHERE a.tenant_id=sqlc.arg(tenant)::text::uuid AND NOT a.is_universal
       AND (coalesce(cardinality(sqlc.arg(selected_apps)::text[]),0)=0 OR a.id::text=ANY(sqlc.arg(selected_apps)::text[]))
       AND (sqlc.arg(app)::text='' OR a.id=nullif(sqlc.arg(app)::text,'')::uuid)
-      AND (a.mode=sqlc.arg(mode)::text OR (sqlc.arg(mode)::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat')))
+      AND (a.mode=sqlc.arg(mode)::text OR (sqlc.arg(mode)::text='all' AND a.mode IN ('chat','agent-chat','workflow','advanced-chat','completion')))
       AND (a.mode<>'agent' OR EXISTS (SELECT 1 FROM agents g WHERE g.tenant_id=a.tenant_id AND g.status='active'
           AND ((sqlc.arg(agent_id)::text='' AND g.scope='roster' AND g.app_id=a.id
                AND NOT EXISTS (SELECT 1 FROM go_hidden_agent_apps h WHERE h.tenant_id=a.tenant_id AND h.app_id=a.id))

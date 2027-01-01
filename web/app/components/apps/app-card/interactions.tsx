@@ -32,7 +32,7 @@ import {
   useStepByStepTourControlledMenu,
 } from '@/app/components/step-by-step-tour/menu'
 import { toast } from '@/app/notifications'
-import { permissionContextAtom } from '@/context/permission-state'
+import { appPermissionContext } from '@/context/permission-state'
 import { systemFeaturesQueryOptions } from '@/features/system-features/client'
 import { useAsyncWindowOpen } from '@/hooks/use-async-window-open'
 import { AccessMode } from '@/models/access-control'
@@ -45,7 +45,7 @@ import {
 } from '@/service/optimistic-sequence'
 import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { getErrorMessage } from '@/utils/error-message'
-import { getAppACLCapabilities, hasPermission } from '@/utils/permission'
+import { getAppACLCapabilities, hasPermission, isArchivedCompletion } from '@/utils/permission'
 import { basePath } from '@/utils/var'
 import { AppPublishStatus } from '../app-publish-status'
 
@@ -253,7 +253,7 @@ export function AppCardInteractions({
   stepByStepTourActionMenuHighlightPart,
 }: AppCardInteractionsProps) {
   const { t } = useTranslation(['app', 'common'])
-  const permissionContext = useAtomValue(permissionContextAtom)
+  const permissionContext = useAtomValue(appPermissionContext(app.mode))
   const navigate = useNavigate()
   const handleStarError = (error: unknown) => {
     toast.error(getErrorMessage(error) ?? t(($) => $['studio.starFailed'], { ns: 'app' }))
@@ -374,6 +374,8 @@ export function AppCardInteractions({
     onDelete,
     onAccessConfig: () => void navigate(`/app/${app.id}/access-config`),
   }
+
+  if (isArchivedCompletion(app, permissionContext)) return children
 
   return (
     <>

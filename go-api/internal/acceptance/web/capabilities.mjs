@@ -33,6 +33,9 @@ await withBrowser(async ({ p, call, tenant, text }) => {
   }
 
   try {
+    await switchTo('python')
+    const archived = await call('POST', 'apps', { name: 'Classic text ' + Date.now(), mode: 'completion' }, 201)
+    const config = '/app/' + archived.id + '/configuration'
     await switchTo('go')
     const app = await call('POST', 'apps', { name: 'Workspace guards ' + Date.now(), mode: 'chat' }, 201)
     const path = '/app/' + app.id
@@ -42,10 +45,17 @@ await withBrowser(async ({ p, call, tenant, text }) => {
     for (const link of ['/published-apps', '/installed/retired', '/snippets', '/snippets/retired/orchestrate'])
       await visit(link, 'go', '/apps')
     await visit(path + '/annotations', 'go', path + '/logs')
+    await visit(config, 'go')
+    const publish = p.getByRole('button', { name: 'Publish', exact: true })
+    assert.ok(await publish.isDisabled())
+    assert.equal(await p.locator('[contenteditable=true]:visible').count(), 0)
     assert.deepEqual(unavailable, [])
     assert.deepEqual([...providers].sort(), ['langfuse', 'langsmith'])
     p.off('request', inspect)
     await switchTo('python')
+    await visit(config, 'python')
+    assert.ok(await publish.isEnabled())
+    await p.locator('[contenteditable=true]:visible').first().waitFor()
     for (const [route, label] of [
       ['/apps', 'Snippets'],
       ['/published-apps', 'Published apps'],

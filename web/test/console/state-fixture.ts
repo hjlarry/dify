@@ -176,6 +176,7 @@ export const createPermissionStateModuleMock = (getState: ConsoleStateFixtureRes
     workspacePermissionKeysLoadingAtom,
     workspacePermissionKeysLoadErrorAtom,
     permissionContextAtom,
+    appPermissionContext: () => permissionContextAtom,
     permissionContextLoadingAtom: workspacePermissionKeysLoadingAtom,
   }
 }
