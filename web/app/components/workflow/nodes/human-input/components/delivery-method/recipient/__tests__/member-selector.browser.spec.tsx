@@ -126,6 +126,9 @@ describe('MemberSelector', () => {
 
     // Already-added option is highlighted on open, disabled, and cannot be removed via Enter.
     await expect.element(ownerOption).toHaveAttribute('data-highlighted')
+    await expect
+      .element(page.getByRole('searchbox', { name: 'common.operation.search' }))
+      .toHaveFocus()
     await userEvent.keyboard('{Enter}')
     expect(onSelectSpy).not.toHaveBeenCalled()
     await expect.element(ownerOption).toHaveAttribute('aria-selected', 'true')
