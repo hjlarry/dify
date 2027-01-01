@@ -1,24 +1,21 @@
 import type { Data, LogicNode } from './graph-adapter'
 import { Button } from '@langgenius/dify-ui/button'
 import { Field, FieldLabel } from '@langgenius/dify-ui/field'
-import { Fieldset } from '@langgenius/dify-ui/fieldset'
+import { Fieldset, FieldsetLegend } from '@langgenius/dify-ui/fieldset'
 import { Input } from '@langgenius/dify-ui/input'
 import { Switch } from '@langgenius/dify-ui/switch'
 import { Textarea } from '@langgenius/dify-ui/textarea'
-import { useQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 import { useQueryState } from 'nuqs'
-import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ACCOUNT_SETTING_TAB } from '@/app/components/header/account-setting/constants'
-import { ModelSelector } from '@/app/components/header/account-setting/model-provider-page/model-selector'
+import ModelParameterModal from '@/app/components/header/account-setting/model-provider-page/model-parameter-modal'
 import {
   settingsQueryParamName,
   settingsQueryParser,
 } from '@/app/components/header/account-setting/query-params'
 import { isCurrentWorkspaceManagerAtom } from '@/context/workspace-state'
 import { env } from '@/env'
-import { consoleQuery } from '@/service/console'
 import { asText, canEditNode, isRecord, items, record } from './graph-adapter'
 
 type Edit = (patch: Data) => void
@@ -41,31 +38,34 @@ export function ClassicHint() {
 
 function ModelField({ model, edit, disabled }: { model: Data; edit: Edit; disabled: boolean }) {
   const { t } = useTranslation(['workflow'])
-  const labelId = useId()
-  const catalog = useQuery(
-    consoleQuery.workspaces.current.models.modelTypes.byModelType.get.queryOptions({
-      input: { params: { model_type: 'llm' } },
-      select: ({ data }) => data,
-    }),
-  )
   const mode = asText(model.mode) || 'chat'
+  const params = record(model.completion_params)
   return (
-    <div className="grid gap-1">
-      <span id={labelId} className="system-sm-medium text-text-secondary">
+    <Fieldset className="grid gap-1">
+      <FieldsetLegend className="system-sm-medium text-text-secondary">
         {t(($) => $['common.model'])}
-      </span>
-      <ModelSelector
-        ariaLabelledBy={labelId}
-        disabled={disabled || catalog.isError}
-        loading={catalog.isPending}
-        models={catalog.data ?? []}
-        value={
-          model.name ? { model: asText(model.name), provider: asText(model.provider) } : undefined
-        }
+      </FieldsetLegend>
+      <ModelParameterModal
+        triggerContainerClassName="min-w-0"
+        modelId={asText(model.name)}
+        provider={asText(model.provider)}
+        isAdvancedMode
+        readonly={disabled}
+        hideDebugWithMultipleModel
         modelPredicate={(_, item) => (item.model_properties.mode ?? 'chat') === mode}
-        onValueChange={({ model: name, provider }) => edit({ model: { name, provider, mode } })}
+        setModel={({ modelId: name, provider }) => edit({ model: { name, provider, mode } })}
+        completionParams={params}
+        onCompletionParamsChange={(next) => {
+          // The settings control returns a full map. Explicitly clear only
+          // the options switched off by the author.
+          const patch: Data = { ...next }
+          for (const key of Object.keys(params)) {
+            if (!Object.hasOwn(next, key)) patch[key] = undefined
+          }
+          edit({ model: { completion_params: patch } })
+        }}
       />
-    </div>
+    </Fieldset>
   )
 }
 

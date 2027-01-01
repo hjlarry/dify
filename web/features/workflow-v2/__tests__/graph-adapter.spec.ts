@@ -133,3 +133,26 @@ describe('classic draft projections', () => {
     expect(graph.edges).toHaveLength(3)
   })
 })
+
+it('clears a disabled model setting without deleting other parameters or rewriting the source', () => {
+  const model = {
+    name: 'chat',
+    completion_params: { temperature: 0.7, top_p: 0.8, extra: { version: 4 } },
+  }
+  const source = { nodes: [{ id: 'llm', data: { type: 'llm', model } }] }
+  const edited = applyNodeEdit(source, 'llm', {
+    model: { completion_params: { temperature: undefined, top_p: 0.6 } },
+  })
+  expect(edited).toStrictEqual({
+    nodes: [
+      {
+        id: 'llm',
+        data: {
+          type: 'llm',
+          model: { name: 'chat', completion_params: { top_p: 0.6, extra: { version: 4 } } },
+        },
+      },
+    ],
+  })
+  expect(model.completion_params.temperature).toBe(0.7)
+})

@@ -95,6 +95,32 @@ async function checkConflict(ui, app, saved) {
   await until('save acknowledged', async () => button('Test Run').isEnabled())
 }
 
+async function exerciseModelSettings({ p, call, button }, { path }, saved) {
+  const modelOf = graph => graph.nodes.find(n => n.data.type === 'llm').data.model
+  const original = modelOf(saved.graph).completion_params
+  assert.equal(original.temperature, undefined, 'use the default Ollama canvas without a temperature override')
+  await button('LLM').click()
+  for (const enabled of [true, false]) {
+    await button('Model Settings').click()
+    const settings = p.getByRole('dialog', { name: 'Model Settings' })
+    const toggle = settings.getByRole('switch', { name: 'Temperature', exact: true })
+    assert.equal(await toggle.isChecked(), !enabled)
+    await toggle.click()
+    await settings.getByRole('button', { name: 'Close' }).click()
+    await submit(p, 'POST', '/' + path, () => button('Save').click())
+    await until('parameter change acknowledged', async () => button('Test Run').isEnabled())
+    const current = await call('GET', path)
+    const model = modelOf(current.graph)
+    if (enabled) {
+      assert.equal(typeof model.completion_params.temperature, 'number')
+      assert.deepEqual(model.completion_params, { ...original, temperature: model.completion_params.temperature })
+    }
+    else {
+      assert.deepEqual(current.graph, saved.graph)
+    }
+  }
+}
+
 async function startFromBlank({ p, call, button, text }, mode) {
   const { id } = await call('POST', 'apps', { name: 'Create ' + mode + ' ' + Date.now(), mode }, 201)
   const path = 'apps/' + id + '/workflows/draft'
@@ -160,6 +186,7 @@ await withBrowser(async (ui) => {
     await switchTo(ui, 'go')
     const saved = await exerciseStudio(ui, app)
     await checkConflict(ui, app, saved)
+    await exerciseModelSettings(ui, app, saved)
     const workflow = await startFromBlank(ui, 'workflow')
     const chat = await startFromBlank(ui, 'advanced-chat')
     await p.goto(versionPath)

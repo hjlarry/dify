@@ -177,7 +177,11 @@ function merge(original: unknown, patch: unknown): unknown {
   }
   if (!isRecord(original) || !isRecord(patch)) return patch
   const changes = Object.entries(patch).map(([key, value]) => [key, merge(original[key], value)])
-  return { ...original, ...Object.fromEntries(changes) }
+  const merged: Data = { ...original, ...Object.fromEntries(changes) }
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) delete merged[key]
+  }
+  return merged
 }
 
 export function applyNodeEdit(graph: Graph, nodeId: string, patch: Data): Graph {
