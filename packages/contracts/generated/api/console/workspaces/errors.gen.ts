@@ -771,4 +771,4 @@ export const post98Errors = {
   pending_invitation_not_found: { status: 404, data: zPendingInvitationNotFoundError },
 }
 
-export const get140Errors = { forbidden: { status: 403, data: zForbiddenError } }
+export const get141Errors = { forbidden: { status: 403, data: zForbiddenError } }

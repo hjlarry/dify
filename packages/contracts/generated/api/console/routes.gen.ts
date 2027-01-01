@@ -2851,6 +2851,10 @@ export const consoleRoutes: ConsoleRoutes = {
         },
       },
       triggers: { get: 'GET /workspaces/current/triggers' },
+      enginePreference: {
+        get: 'GET /workspaces/current/engine-preference',
+        put: 'PUT /workspaces/current/engine-preference',
+      },
     },
     customConfig: {
       get: 'GET /workspaces/custom-config',

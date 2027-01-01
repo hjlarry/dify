@@ -149,6 +149,13 @@ export const zConsoleFeatureResponse = z.object({
     limit: 0,
     size: 0,
   }),
+  enable_workflow_v2_studio: z.boolean().optional(),
+  enable_installed_apps: z.boolean().optional(),
+  enable_api_based_extension: z.boolean().optional(),
+  enable_annotation_reply: z.boolean().optional(),
+  enable_snippets: z.boolean().optional(),
+  enable_app_audio_toggles: z.boolean().optional(),
+  enable_completion_create: z.boolean().optional(),
 })
 
 /**

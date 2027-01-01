@@ -100,7 +100,7 @@ func main() {
 	kb.RegisterGrantMint(mux, b.Console.Inner)
 	b.Console.RegisterKnowledgeMCP(mux, kb.ServeMCP)
 	open.Register(mux)
-	apidocs.Register(mux, cfg.SwaggerEnabled, cfg.SwaggerPath, !cfg.DisableOpenAPI)
+	apidocs.Register(mux, cfg.SwaggerEnabled, cfg.SwaggerPath, !cfg.DisableOpenAPI, b.Console.Auth.Engines != nil)
 	handler := httpserver.ForwardedHeaders(httpserver.BrowserAccess(mux, cfg.Console, b.Console.EnterpriseLicense), cfg.TrustForwarded)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

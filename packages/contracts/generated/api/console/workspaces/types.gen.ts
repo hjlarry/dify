@@ -1872,6 +1872,19 @@ export type PendingInvitationNotFoundError = ErrorResponse & {
   status: 404
 }
 
+export type WorkspaceEnginePreference = {
+  workspace_id: string
+  engine: 'python' | 'go'
+  preference: '' | 'python' | 'go'
+  source: 'default' | 'preference' | 'rollout' | 'override'
+  pending_approvals: number
+}
+
+export type WorkspaceEngineChoice = {
+  workspace_id: string
+  engine: 'python' | 'go'
+}
+
 export type TenantListItemResponse = {
   created_at?: number | null
   current: boolean
@@ -11484,3 +11497,45 @@ export type PostWorkspacesByWorkspaceIdMembersPendingInvitationsRevokeResponses 
 
 export type PostWorkspacesByWorkspaceIdMembersPendingInvitationsRevokeResponse =
   PostWorkspacesByWorkspaceIdMembersPendingInvitationsRevokeResponses[keyof PostWorkspacesByWorkspaceIdMembersPendingInvitationsRevokeResponses]
+
+export type GetWorkspacesCurrentEnginePreferenceData = {
+  body?: never
+  path?: never
+  query?: never
+  url: '/workspaces/current/engine-preference'
+}
+
+export type GetWorkspacesCurrentEnginePreferenceErrors = {
+  default: ErrorResponse
+}
+
+export type GetWorkspacesCurrentEnginePreferenceError =
+  GetWorkspacesCurrentEnginePreferenceErrors[keyof GetWorkspacesCurrentEnginePreferenceErrors]
+
+export type GetWorkspacesCurrentEnginePreferenceResponses = {
+  200: WorkspaceEnginePreference
+}
+
+export type GetWorkspacesCurrentEnginePreferenceResponse =
+  GetWorkspacesCurrentEnginePreferenceResponses[keyof GetWorkspacesCurrentEnginePreferenceResponses]
+
+export type PutWorkspacesCurrentEnginePreferenceData = {
+  body: WorkspaceEngineChoice
+  path?: never
+  query?: never
+  url: '/workspaces/current/engine-preference'
+}
+
+export type PutWorkspacesCurrentEnginePreferenceErrors = {
+  default: ErrorResponse
+}
+
+export type PutWorkspacesCurrentEnginePreferenceError =
+  PutWorkspacesCurrentEnginePreferenceErrors[keyof PutWorkspacesCurrentEnginePreferenceErrors]
+
+export type PutWorkspacesCurrentEnginePreferenceResponses = {
+  200: WorkspaceEnginePreference
+}
+
+export type PutWorkspacesCurrentEnginePreferenceResponse =
+  PutWorkspacesCurrentEnginePreferenceResponses[keyof PutWorkspacesCurrentEnginePreferenceResponses]

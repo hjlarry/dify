@@ -1,0 +1,167 @@
+{
+  "paths": {
+    "/workspaces/current/engine-preference": {
+      "get": {
+        "operationId": "get_current_workspace_engine_preference",
+        "description": "Read the effective backend and pending human approvals as a workspace owner or admin.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceEnginePreference"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "console"
+        ]
+      },
+      "put": {
+        "operationId": "put_current_workspace_engine_preference",
+        "description": "Choose a backend for new requests to the active workspace as its owner or admin. Does not transfer in-flight runs.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceEngineChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceEnginePreference"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "console"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "WorkspaceEngineChoice": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "python",
+              "go"
+            ]
+          }
+        },
+        "required": [
+          "workspace_id",
+          "engine"
+        ]
+      },
+      "WorkspaceEnginePreference": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "python",
+              "go"
+            ]
+          },
+          "preference": {
+            "type": "string",
+            "enum": [
+              "",
+              "python",
+              "go"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "default",
+              "preference",
+              "rollout",
+              "override"
+            ]
+          },
+          "pending_approvals": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "workspace_id",
+          "engine",
+          "preference",
+          "source",
+          "pending_approvals"
+        ]
+      },
+      "ConsoleFeatureResponse": {
+        "properties": {
+          "enable_workflow_v2_studio": {
+            "type": "boolean"
+          },
+          "enable_installed_apps": {
+            "type": "boolean"
+          },
+          "enable_api_based_extension": {
+            "type": "boolean"
+          },
+          "enable_annotation_reply": {
+            "type": "boolean"
+          },
+          "enable_snippets": {
+            "type": "boolean"
+          },
+          "enable_app_audio_toggles": {
+            "type": "boolean"
+          },
+          "enable_completion_create": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

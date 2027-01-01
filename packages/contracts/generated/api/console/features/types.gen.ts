@@ -38,6 +38,13 @@ export type ConsoleFeatureResponse = {
   workflow_max_tree_depth: number | null
   workflow_point_and_talk_enabled: boolean
   workspace_members: LicenseLimitationModel
+  enable_workflow_v2_studio?: boolean
+  enable_installed_apps?: boolean
+  enable_api_based_extension?: boolean
+  enable_annotation_reply?: boolean
+  enable_snippets?: boolean
+  enable_app_audio_toggles?: boolean
+  enable_completion_create?: boolean
 }
 
 export type ErrorResponse = {

@@ -48,6 +48,16 @@ for (const [name, file] of Object.entries(inputs)) {
   document.paths = merge(document.paths, extra[name].paths)
   document.components.schemas = merge(document.components.schemas, extra[name].schemas)
   if (original) assert.deepEqual(document, original, filename)
+  if (name === 'console') {
+    // Keep the 1.21.1 supplement reproducible. Both backends accept a
+    // client with optional workspace feature flags.
+    const overlay = JSON.parse(readFileSync(join(specs, '../workspace_engine.json'), 'utf8'))
+    const { ConsoleFeatureResponse, ...schemas } = overlay.components.schemas
+    // Append after the baseline to preserve the generated operation names.
+    Object.assign(document.paths, overlay.paths)
+    Object.assign(document.components.schemas, schemas)
+    Object.assign(document.components.schemas.ConsoleFeatureResponse.properties, ConsoleFeatureResponse.properties)
+  }
   // The guest passport preflight keeps the 1.21.1 response schema, while
   // standalone Web App login and its status endpoint are retired.
   if (name === 'web') {

@@ -86,7 +86,7 @@ export { get13Errors as 'GET /knowledge-fs/spaces/{control_space_id}/documents/{
 export { get13Errors as 'GET /rag/pipelines/{pipeline_id}/workflows/draft/nodes/{node_id}/last-run' } from './rag/errors.gen.ts'
 export { get13Errors as 'GET /trial-apps/{app_id}/messages/{message_id}/suggested-questions' } from './trial-apps/errors.gen.ts'
 export { get13Errors as 'GET /workspaces/current/evaluation-workflows/{workflow_id}/associated-targets' } from './workspaces/errors.gen.ts'
-export { get140Errors as 'GET /workspaces/{workspace_id}/members/pending-invitations' } from './workspaces/errors.gen.ts'
+export { get141Errors as 'GET /workspaces/{workspace_id}/members/pending-invitations' } from './workspaces/errors.gen.ts'
 export { get14Errors as 'GET /agent/{agent_id}/config/files' } from './agent/errors.gen.ts'
 export { get14Errors as 'GET /apps/{app_id}/agent/config/skills/{name}/inspect' } from './apps/errors.gen.ts'
 export { get14Errors as 'GET /knowledge-fs/spaces/{control_space_id}/documents/{document_id}/revisions/{revision}/chunks/{chunk_id}' } from './knowledge-fs/errors.gen.ts'

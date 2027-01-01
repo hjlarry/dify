@@ -140,6 +140,7 @@ import {
   zGetWorkspacesCurrentEndpointsListPluginResponse,
   zGetWorkspacesCurrentEndpointsListQuery,
   zGetWorkspacesCurrentEndpointsListResponse,
+  zGetWorkspacesCurrentEnginePreferenceResponse,
   zGetWorkspacesCurrentEvaluationWorkflowsByWorkflowIdAssociatedTargetsPath,
   zGetWorkspacesCurrentEvaluationWorkflowsByWorkflowIdAssociatedTargetsResponse,
   zGetWorkspacesCurrentHumanInputV2ChannelProvidersResponse,
@@ -636,6 +637,8 @@ import {
   zPutWorkspacesCurrentAgentsByAgentIdSkillsBody,
   zPutWorkspacesCurrentAgentsByAgentIdSkillsPath,
   zPutWorkspacesCurrentAgentsByAgentIdSkillsResponse,
+  zPutWorkspacesCurrentEnginePreferenceBody,
+  zPutWorkspacesCurrentEnginePreferenceResponse,
   zPutWorkspacesCurrentHumanInputV2ChannelsEmailByChannelIdBody,
   zPutWorkspacesCurrentHumanInputV2ChannelsEmailByChannelIdPath,
   zPutWorkspacesCurrentHumanInputV2ChannelsEmailByChannelIdResponse,
@@ -6572,6 +6575,42 @@ export const triggers = {
   get: get137,
 }
 
+/**
+ * Read the effective backend and pending human approvals as a workspace owner or admin.
+ */
+export const get138 = oc
+  .route({
+    description:
+      'Read the effective backend and pending human approvals as a workspace owner or admin.',
+    inputStructure: 'detailed',
+    method: 'GET',
+    operationId: 'getWorkspacesCurrentEnginePreference',
+    path: '/workspaces/current/engine-preference',
+    tags: ['console'],
+  })
+  .output(zGetWorkspacesCurrentEnginePreferenceResponse)
+
+/**
+ * Choose a backend for new requests to the active workspace as its owner or admin. Does not transfer in-flight runs.
+ */
+export const put26 = oc
+  .route({
+    description:
+      'Choose a backend for new requests to the active workspace as its owner or admin. Does not transfer in-flight runs.',
+    inputStructure: 'detailed',
+    method: 'PUT',
+    operationId: 'putWorkspacesCurrentEnginePreference',
+    path: '/workspaces/current/engine-preference',
+    tags: ['console'],
+  })
+  .input(z.object({ body: zPutWorkspacesCurrentEnginePreferenceBody }))
+  .output(zPutWorkspacesCurrentEnginePreferenceResponse)
+
+export const enginePreference = {
+  get: get138,
+  put: put26,
+}
+
 export const current = {
   agentProvider,
   agentProviders,
@@ -6599,6 +6638,7 @@ export const current = {
   tools: tools5,
   triggerProvider,
   triggers,
+  enginePreference,
 }
 
 export const post94 = oc
@@ -6628,7 +6668,7 @@ export const webappLogo = {
   upload: upload3,
 }
 
-export const get138 = oc
+export const get139 = oc
   .route({
     inputStructure: 'detailed',
     method: 'GET',
@@ -6650,7 +6690,7 @@ export const post95 = oc
   .output(zPostWorkspacesCustomConfigResponse)
 
 export const customConfig = {
-  get: get138,
+  get: get139,
   post: post95,
   webappLogo,
 }
@@ -6691,7 +6731,7 @@ export const switch3 = {
  *
  * Invalid path arguments fail before provider discovery or asset access.
  */
-export const get139 = oc
+export const get140 = oc
   .route({
     description: 'Invalid path arguments fail before provider discovery or asset access.',
     inputStructure: 'detailed',
@@ -6705,7 +6745,7 @@ export const get139 = oc
   .output(zGetWorkspacesByTenantIdModelProvidersByProviderByIconTypeByLangResponse)
 
 export const byLang = {
-  get: get139,
+  get: get140,
 }
 
 export const byIconType = {
@@ -6756,7 +6796,7 @@ export const revoke = {
 /**
  * List pending invitations for the active workspace
  */
-export const get140 = oc
+export const get141 = oc
   .route({
     inputStructure: 'detailed',
     method: 'GET',
@@ -6770,7 +6810,7 @@ export const get140 = oc
   .errors({ forbidden: { status: 403, data: zForbiddenError } })
 
 export const pendingInvitations = {
-  get: get140,
+  get: get141,
   revoke,
 }
 
@@ -6782,7 +6822,7 @@ export const byWorkspaceId = {
   members: members4,
 }
 
-export const get141 = oc
+export const get142 = oc
   .route({
     inputStructure: 'detailed',
     method: 'GET',
@@ -6793,7 +6833,7 @@ export const get141 = oc
   .output(zGetWorkspacesResponse)
 
 export const workspaces = {
-  get: get141,
+  get: get142,
   activate,
   current,
   customConfig,

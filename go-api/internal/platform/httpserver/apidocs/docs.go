@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"embed"
+	"encoding/json"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -15,6 +16,9 @@ import (
 
 //go:embed specs/*.json
 var releases embed.FS
+
+//go:embed workspace_engine.json
+var workspaceEngine []byte
 
 //go:embed swaggerui.zip
 var static []byte
@@ -48,7 +52,7 @@ func missing(w http.ResponseWriter, _ *http.Request) {
 
 // Register keeps the six exact 404 roots and the static files independently
 // of the documentation switch, as in the original blueprint registrations.
-func Register(mux *http.ServeMux, enabled bool, uiPath string, openAPI bool) {
+func Register(mux *http.ServeMux, enabled bool, uiPath string, openAPI, dual bool) {
 	assets, err := zip.NewReader(bytes.NewReader(static), int64(len(static)))
 	if err != nil {
 		panic(err)
@@ -80,8 +84,16 @@ func Register(mux *http.ServeMux, enabled bool, uiPath string, openAPI bool) {
 		}
 		spec := prefix + "/openapi.json"
 		file := "specs/" + strings.ReplaceAll(prefix[1:], "/", "_") + ".json"
+		var extended []byte
+		if dual && prefix == "/console/api" {
+			extended = dualConsoleSpec(file)
+		}
 		mux.HandleFunc("GET "+spec, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
+			if extended != nil {
+				http.ServeContent(w, r, file, time.Time{}, bytes.NewReader(extended))
+				return
+			}
 			http.ServeFileFS(w, r, releases, file)
 		})
 		page := prefix + uiPath
@@ -96,5 +108,38 @@ func Register(mux *http.ServeMux, enabled bool, uiPath string, openAPI bool) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_ = swagger.Execute(w, struct{ Title, URL string }{title, spec})
 		})
+	}
+}
+
+// Keep the reproducible 1.21.1 export intact. The Web generator consumes
+// this same additive overlay, including the optional feature properties.
+func dualConsoleSpec(file string) []byte {
+	base, err := releases.ReadFile(file)
+	if err != nil {
+		panic(err)
+	}
+	var document, overlay map[string]any
+	if err := json.Unmarshal(base, &document); err != nil {
+		panic(err)
+	}
+	if err := json.Unmarshal(workspaceEngine, &overlay); err != nil {
+		panic(err)
+	}
+	addFields(document, overlay)
+	result, err := json.Marshal(document)
+	if err != nil {
+		panic(err)
+	}
+	return result
+}
+
+func addFields(target, fields map[string]any) {
+	for name, field := range fields {
+		if existing, ok := target[name]; ok {
+			// A conflicting leaf in the two embedded files is a build error.
+			addFields(existing.(map[string]any), field.(map[string]any))
+		} else {
+			target[name] = field
+		}
 	}
 }

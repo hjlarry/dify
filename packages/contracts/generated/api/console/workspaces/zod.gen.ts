@@ -1650,6 +1650,19 @@ export const zPendingInvitationNotFoundError = zErrorResponse.and(
   }),
 )
 
+export const zWorkspaceEnginePreference = z.object({
+  workspace_id: z.uuid(),
+  engine: z.enum(['python', 'go']),
+  preference: z.enum(['', 'python', 'go']),
+  source: z.enum(['default', 'preference', 'rollout', 'override']),
+  pending_approvals: z.int().gte(0),
+})
+
+export const zWorkspaceEngineChoice = z.object({
+  workspace_id: z.uuid(),
+  engine: z.enum(['python', 'go']),
+})
+
 /**
  * Meta
  */
@@ -9691,3 +9704,15 @@ export const zPostWorkspacesByWorkspaceIdMembersPendingInvitationsRevokePath = z
  */
 export const zPostWorkspacesByWorkspaceIdMembersPendingInvitationsRevokeResponse =
   zSimpleResultResponse
+
+/**
+ * Success
+ */
+export const zGetWorkspacesCurrentEnginePreferenceResponse = zWorkspaceEnginePreference
+
+export const zPutWorkspacesCurrentEnginePreferenceBody = zWorkspaceEngineChoice
+
+/**
+ * Success
+ */
+export const zPutWorkspacesCurrentEnginePreferenceResponse = zWorkspaceEnginePreference
