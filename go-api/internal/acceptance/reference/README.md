@@ -30,7 +30,7 @@ A wildcard handler, access denial or resource-specific 404 can pass this first c
 
 ## Running all editions
 
-Run `go test -race -count=1 -v -run '^Test(RetainedSurfaceCoverage|ReferenceAdmissions|RetainedDocumentation|ReferenceInventory|WorkerReconciliation|MaintenanceHelp)$' ./internal/acceptance ./cmd/worker` with PostgreSQL tools on PATH. Each edition boots the production API binary against a separate database seeded with a published workflow and an app-scoped personal token before restart. The test verifies the version, the edition, access to the saved app and the complete live definitions of 154 catalog operations. It checks routing for all 1,359 retained method and path pairs per edition. The shared worker binary also receives the group and subcommand help requests. The Cloud and Enterprise checks use loopback service fixtures.
+Run `go test -race -count=1 -v -run '^Test(RetainedSurfaceCoverage|ReferenceAdmissions|RetainedDocumentation|ReferenceInventory|WorkerReconciliation|MaintenanceHelp)$' ./internal/acceptance ./cmd/worker` with PostgreSQL tools on PATH. Each edition boots the production API binary against a separate database seeded with a published workflow and an app-scoped personal token before restart. The test verifies the version, the edition, access to the saved app and the complete live definitions of 154 catalog operations. It checks routing for all 1,391 retained method and path pairs per edition. The shared worker binary also receives the group and subcommand help requests. The Cloud and Enterprise checks use loopback service fixtures.
 
 The anonymous requests detect missing registrations. They cannot establish authorized behavior. For shared dispatchers run the corresponding tests as well, such as `TestConsoleModels`, `TestModelProviderCheckout`, `TestToolCredentialRuntime` and `TestBundledToolCategory` in `internal/provider`, and the OpenAPI and legacy knowledge journeys in `internal/acceptance`.
 
@@ -44,11 +44,11 @@ go test -race -count=1 -v ./internal/acceptance -run '^Test(ReferenceInventory|W
 
 The check joins all 141 task names and 55 schedules to their dispositions and verifies source and test declarations. Run the referenced packages for behavioral evidence. One test can exercise several related paths. These counts do not measure branch coverage or guarantee delivery in a live deployment.
 
-* 110 tasks run through Go workers, including 30 scheduled entries. Postgres row claims, Redis leases and periodic reconciliation replace Celery dispatch and acknowledgement. The three Cloud execution queues share the Go workflow worker pool. It claims by due time and run ID with `SKIP LOCKED`. Per-app concurrency and Cloud quota checks still run at admission. There is no dedicated executor capacity per plan. Lease recovery and polling intervals can differ, for example the log export scanner checks for work every second.
+* 116 tasks run through Go workers, including 33 scheduled entries. Postgres row claims, Redis leases and periodic reconciliation replace Celery dispatch and acknowledgement. The three Cloud execution queues share the Go workflow worker pool. It claims by due time and run ID with `SKIP LOCKED`. Per-app concurrency and Cloud quota checks still run at admission. There is no dedicated executor capacity per plan. Lease recovery and polling intervals can differ, for example the log export scanner checks for work every second.
 * Two tasks use Go workers with the external KnowledgeFS executor. `TestSpaceOperationQueues` checks all 21 scheduled operations against the captured queue, expiry, operation and cadence. Operation readiness depends on the connected runtime, configuration and dependencies.
 * Three workflow history writers persist inline. Trace events are recorded in the originating process with separate export retries and durable Agent collection. The pre-cutover broker must still be drained.
 * Four registrations are drain-only. Two initial-source preview jobs and the draft-variable file deletion task have no live producer in the pinned release. Current previews use KnowledgeFS source jobs. App removal handles draft file cleanup. The legacy `process_trace_tasks` entry point discards obsolete payloads. Drain those deliveries on the original fleet before cutover.
-* The policy removes or defers 21 registrations and four schedules. No Go handler is expected for them.
+* The policy removes or defers 15 registrations and one schedule. No Go handler is expected for them.
 
 ## Maintenance commands
 

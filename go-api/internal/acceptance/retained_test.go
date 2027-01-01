@@ -101,7 +101,7 @@ func TestRetainedSurfaceCoverage(t *testing.T) {
 				}
 				count++
 			}
-			if count != 1359 {
+			if count != 1391 {
 				t.Fatal("review changed route count", count)
 			}
 			t.Logf("%d retained method/path pairs, 154 catalog operations", count)

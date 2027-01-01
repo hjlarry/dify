@@ -108,8 +108,8 @@ go test -race -count=1 -timeout=30m -run '^Test(RetainedSurfaceCoverage|WorkerRe
 go test -count=1 ./knowledge-fs-contract
 ```
 
-- **接口**　[1.21.1 清单](internal/acceptance/testdata/surface/routes.tsv)共 1,754 个方法与路径组合。对保留的 1,359 个组合分别在 Community、Cloud、Enterprise 配置下发出探测请求，并核对 154 个 OpenAPI 目录操作。探测能发现未注册的路由、错误的方法和异常响应，无法证明每个接口的全部业务分支。
-- **后台任务**　[任务清单](internal/acceptance/testdata/surface/workers.tsv)共 141 项，110 项由 Go worker 处理，2 项交给外部 KnowledgeFS 执行，3 项内联写入，1 项在进程内执行，4 项只需在切换前排空，21 项移除或暂缓。[调度清单](internal/acceptance/testdata/surface/schedules.tsv)共 55 项，分别有 30 项归 Go worker、21 项归外部执行器、4 项排除。原有 79 个可直接执行的维护命令保留 78 个，排除了随旧应用模式移除的专用插件安装命令。详见[维护命令核对](internal/acceptance/reference/README.md#maintenance-commands)。
+- **接口**　[1.21.1 清单](internal/acceptance/testdata/surface/routes.tsv)共 1,754 个方法与路径组合。对保留的 1,391 个组合分别在 Community、Cloud、Enterprise 配置下发出探测请求，并核对 154 个 OpenAPI 目录操作。探测能发现未注册的路由、错误的方法和异常响应，无法证明每个接口的全部业务分支。
+- **后台任务**　[任务清单](internal/acceptance/testdata/surface/workers.tsv)共 141 项，116 项由 Go worker 处理，2 项交给外部 KnowledgeFS 执行，3 项内联写入，1 项在进程内执行，4 项只需在切换前排空，15 项移除或暂缓。[调度清单](internal/acceptance/testdata/surface/schedules.tsv)共 55 项，分别有 33 项归 Go worker、21 项归外部执行器、1 项排除。双后端并行期间，共享定时任务由 Python 统一调度，Go worker 消费自己提交的任务。原有 79 个可直接执行的维护命令保留 78 个，排除了随旧应用模式移除的专用插件安装命令。详见[维护命令核对](internal/acceptance/reference/README.md#maintenance-commands)。
 - **工作流**　API 与 worker 使用同一套进程内 Go 引擎。Graphon 0.10.0 的 59 个对照样本全部核对，覆盖 6 个编译拒绝、45 个执行路径、4 个中止边界和 4 个暂停恢复样本。四个中止样本中，Go 都少执行一次旧引擎在中止后仍然发起的调用。旧引擎没有将这次调用计为执行步骤。恢复旧格式的暂停记录时，Go 避免重发已发送的文本前缀。见[差异说明](internal/workflow/parity/README.md)。
 - **性能**　[引擎基准](benchmarks/graphon/README.md)中，五类工作负载各自运行两套引擎，每组预热 20 次、采样 500 次。[记录的 5,000 次采样](benchmarks/graphon/results.json)没有失败。测量不含模型、网络和数据库时间，无法推导线上请求延迟。
 
