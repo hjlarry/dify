@@ -747,6 +747,7 @@
   "studioV2.starter": "從模型和輸出節點開始，編輯後再儲存草稿。",
   "studioV2.unsaved": "有尚未儲存的變更",
   "studioV2.unsupportedInput": "測試執行時須在經典版填寫此類輸入。",
+  "studioV2.versionChanged": "工作區版本已切換。請先儲存變更，再重新載入頁面以開啟對應的編輯器。",
   "tabs.addAll": "全部新增",
   "tabs.allAdded": "所有已新增的",
   "tabs.allTool": "全部",

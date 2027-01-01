@@ -747,6 +747,7 @@
   "studioV2.starter": "모델과 출력부터 시작하세요. 저장하기 전에 초안을 편집할 수 있습니다.",
   "studioV2.unsaved": "저장되지 않은 변경 사항",
   "studioV2.unsupportedInput": "이 입력은 클래식 버전에서 테스트해야 합니다.",
+  "studioV2.versionChanged": "워크스페이스 버전이 변경되었습니다. 변경 사항을 저장한 후 페이지를 새로고침하여 선택한 편집기를 여세요.",
   "tabs.addAll": "모두 추가",
   "tabs.allAdded": "모두 추가됨",
   "tabs.allTool": "전체",

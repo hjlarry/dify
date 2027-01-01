@@ -747,6 +747,7 @@
   "studioV2.starter": "Zacznij od modelu i wyjścia. Możesz edytować szkic przed zapisaniem.",
   "studioV2.unsaved": "Niezapisane zmiany",
   "studioV2.unsupportedInput": "Testy z tym typem danych wymagają wersji klasycznej.",
+  "studioV2.versionChanged": "Zmieniono wersję obszaru roboczego. Zapisz zmiany i odśwież stronę, aby otworzyć wybrany edytor.",
   "tabs.addAll": "Dodaj wszystko",
   "tabs.allAdded": "Wszystko dodane",
   "tabs.allTool": "Wszystkie",

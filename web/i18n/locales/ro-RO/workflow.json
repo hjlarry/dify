@@ -747,6 +747,7 @@
   "studioV2.starter": "Începe cu un model și o ieșire. Poți edita schița înainte de a o salva.",
   "studioV2.unsaved": "Modificări nesalvate",
   "studioV2.unsupportedInput": "Testele cu această intrare necesită versiunea clasică.",
+  "studioV2.versionChanged": "Versiunea spațiului de lucru s-a schimbat. Salvează modificările și reîncarcă pagina pentru a deschide editorul selectat.",
   "tabs.addAll": "Adaugă tot",
   "tabs.allAdded": "Toate adăugate",
   "tabs.allTool": "Toate",

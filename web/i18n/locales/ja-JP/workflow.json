@@ -747,6 +747,7 @@
   "studioV2.starter": "モデルと出力から始めます。下書きは保存前に編集できます。",
   "studioV2.unsaved": "未保存の変更",
   "studioV2.unsupportedInput": "この入力のテスト実行には従来版が必要です。",
+  "studioV2.versionChanged": "ワークスペースのバージョンが切り替わりました。変更を保存してからページを再読み込みすると、選択したエディターが開きます。",
   "tabs.addAll": "すべてを追加する",
   "tabs.allAdded": "すべて追加されました",
   "tabs.allTool": "すべて",

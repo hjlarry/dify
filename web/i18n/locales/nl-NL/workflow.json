@@ -747,6 +747,7 @@
   "studioV2.starter": "Begin met een model en uitvoer. Bewerk het concept voordat je het opslaat.",
   "studioV2.unsaved": "Niet-opgeslagen wijzigingen",
   "studioV2.unsupportedInput": "Voor een test met deze invoer is de klassieke versie vereist.",
+  "studioV2.versionChanged": "De versie van de werkruimte is gewijzigd. Sla je wijzigingen op en laad de pagina opnieuw om de gekozen editor te openen.",
   "tabs.addAll": "Alles toevoegen",
   "tabs.allAdded": "Alles toegevoegd",
   "tabs.allTool": "Alle",

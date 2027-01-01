@@ -747,6 +747,7 @@
   "studioV2.starter": "Bắt đầu với mô hình và đầu ra. Bạn có thể sửa bản nháp trước khi lưu.",
   "studioV2.unsaved": "Thay đổi chưa lưu",
   "studioV2.unsupportedInput": "Cần phiên bản cổ điển để chạy thử với đầu vào này.",
+  "studioV2.versionChanged": "Phiên bản không gian làm việc đã thay đổi. Hãy lưu thay đổi rồi tải lại trang để mở trình chỉnh sửa đã chọn.",
   "tabs.addAll": "Thêm tất cả",
   "tabs.allAdded": "Tất cả đã được thêm vào",
   "tabs.allTool": "Tất cả",

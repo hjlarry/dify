@@ -747,6 +747,7 @@
   "studioV2.starter": "Bir model ve çıktıyla başlayın. Taslağı kaydetmeden önce düzenleyebilirsiniz.",
   "studioV2.unsaved": "Kaydedilmemiş değişiklikler",
   "studioV2.unsupportedInput": "Bu girdiyi test etmek için klasik sürüm gerekir.",
+  "studioV2.versionChanged": "Çalışma alanı sürümü değişti. Seçilen düzenleyiciyi açmak için değişikliklerinizi kaydedip sayfayı yenileyin.",
   "tabs.addAll": "Hepsini ekle",
   "tabs.allAdded": "Hepsi eklendi",
   "tabs.allTool": "Hepsi",

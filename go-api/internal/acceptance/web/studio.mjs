@@ -183,6 +183,45 @@ async function runInClassic({ p, text }, app) {
   await p.getByRole('status').getByText('Success', { exact: true }).waitFor({ timeout: 55_000 })
 }
 
+async function switchDuringEdit({ p, context, call, tenant, text, button }, { id, path }) {
+  const choose = engine => call('PUT', preference, { workspace_id: tenant, engine })
+  await choose('go')
+  await p.clock.setFixedTime(Date.now())
+  await p.goto(web + '/app/' + id + '/workflow')
+  await text('Logic view').waitFor()
+  await button('LLM').click()
+  const prompt = p.getByRole('textbox', { name: /prompt.*system/i })
+  const edit = 'Keep this unsaved prompt when the workspace changes version.'
+  await prompt.fill(edit)
+
+  // Another manager switches versions. Reconnect after the five-minute query
+  // freshness window to fetch the real features from the other upstream.
+  await choose('python')
+  await p.clock.setFixedTime(Date.now() + 6 * 60_000)
+  await context.setOffline(true)
+  const [features] = await Promise.all([
+    p.waitForResponse(r => r.url().endsWith('/console/api/features')),
+    context.setOffline(false),
+  ])
+  assert.equal(features.status(), 200)
+  assert.equal(features.headers()['x-dify-engine'], 'python')
+  const reload = button('Reload Page')
+  await reload.waitFor()
+  assert.equal(await prompt.inputValue(), edit)
+  const [saved] = await Promise.all([
+    p.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/' + path)),
+    button('Save').click(),
+  ])
+  assert.equal(saved.status(), 200)
+  assert.equal(saved.headers()['x-dify-engine'], 'python')
+  await until('cross-version save acknowledged', () => button('Test Run').isEnabled())
+  await p.clock.setFixedTime(Date.now())
+  await Promise.all([p.waitForEvent('load'), reload.click()])
+  await p.locator('.react-flow__node').filter({ hasText: 'dify-local-chat' }).first().waitFor()
+  assert.equal(await text('Logic view').count(), 0)
+  assert.equal(promptOf((await call('GET', path)).graph).text, edit)
+}
+
 // spec: workspace-engine-selection/edit-a-prompt-and-reopen-in-classic
 await withBrowser(async (ui) => {
   const { p, call, tenant } = ui
@@ -206,6 +245,7 @@ await withBrowser(async (ui) => {
     await runInClassic(ui, app)
     await reopenClassic(ui, workflow, workflow.draft)
     await reopenClassic(ui, chat, chat.draft)
+    await switchDuringEdit(ui, app)
     console.log(JSON.stringify({ app: app.id, classic: true, trace: 3, tokens: 7, conflict: 409 }))
   }
   finally {

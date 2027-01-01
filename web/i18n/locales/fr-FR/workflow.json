@@ -747,6 +747,7 @@
   "studioV2.starter": "Commencez avec un modèle et une sortie. Modifiez le brouillon avant de l’enregistrer.",
   "studioV2.unsaved": "Modifications non enregistrées",
   "studioV2.unsupportedInput": "Ce type d’entrée nécessite la version classique pour les tests.",
+  "studioV2.versionChanged": "La version de l’espace de travail a changé. Enregistrez vos modifications, puis rechargez la page pour ouvrir l’éditeur sélectionné.",
   "tabs.addAll": "Ajouter tout",
   "tabs.allAdded": "Tout ajouté",
   "tabs.allTool": "Tous",

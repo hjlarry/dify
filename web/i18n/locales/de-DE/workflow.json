@@ -747,6 +747,7 @@
   "studioV2.starter": "Beginne mit Modell und Ausgabe. Der Entwurf lässt sich vor dem Speichern bearbeiten.",
   "studioV2.unsaved": "Ungespeicherte Änderungen",
   "studioV2.unsupportedInput": "Diese Eingabe erfordert für Testläufe die klassische Version.",
+  "studioV2.versionChanged": "Die Workspace-Version hat sich geändert. Speichere deine Änderungen und lade die Seite neu, um den ausgewählten Editor zu öffnen.",
   "tabs.addAll": "Alles hinzufügen",
   "tabs.allAdded": "Alle hinzugefügt",
   "tabs.allTool": "Alle",

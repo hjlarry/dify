@@ -747,6 +747,7 @@
   "studioV2.starter": "Mulai dengan model dan output. Anda dapat mengedit draf sebelum menyimpan.",
   "studioV2.unsaved": "Perubahan belum disimpan",
   "studioV2.unsupportedInput": "Pengujian dengan input ini memerlukan versi klasik.",
+  "studioV2.versionChanged": "Versi ruang kerja berubah. Simpan perubahan, lalu muat ulang halaman untuk membuka editor yang dipilih.",
   "tabs.addAll": "Tambahkan semua",
   "tabs.allAdded": "Semua ditambahkan",
   "tabs.allTool": "Semua",

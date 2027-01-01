@@ -747,6 +747,7 @@
   "studioV2.starter": "Comece com um modelo e uma saída. Você pode editar o rascunho antes de salvar.",
   "studioV2.unsaved": "Alterações não salvas",
   "studioV2.unsupportedInput": "Esta entrada exige a versão clássica para os testes.",
+  "studioV2.versionChanged": "A versão do espaço de trabalho mudou. Salve as alterações e recarregue a página para abrir o editor selecionado.",
   "tabs.addAll": "Adicionar tudo",
   "tabs.allAdded": "Todos adicionados",
   "tabs.allTool": "Todos",

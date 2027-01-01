@@ -747,6 +747,7 @@
   "studioV2.starter": "Empieza con un modelo y una salida. Puedes editar el borrador antes de guardarlo.",
   "studioV2.unsaved": "Cambios sin guardar",
   "studioV2.unsupportedInput": "Esta entrada requiere la versión clásica para las pruebas.",
+  "studioV2.versionChanged": "La versión del espacio de trabajo ha cambiado. Guarda tus cambios y vuelve a cargar la página para abrir el editor seleccionado.",
   "tabs.addAll": "Agregar todo",
   "tabs.allAdded": "Todo añadido",
   "tabs.allTool": "Todos",

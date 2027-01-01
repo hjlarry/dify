@@ -8000,6 +8000,7 @@ export default interface Resources {
     'studioV2.starter': 'Start with a model and an output. You can edit the draft before saving.'
     'studioV2.unsaved': 'Unsaved changes'
     'studioV2.unsupportedInput': 'This input requires the classic version for test runs.'
+    'studioV2.versionChanged': 'The workspace version changed. Save your changes, then reload to open the selected editor.'
     'tabs.addAll': 'Add all'
     'tabs.allAdded': 'All added'
     'tabs.allTool': 'All'
