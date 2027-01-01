@@ -183,7 +183,7 @@ func (r *ExternalRun) Values(parts []ExternalPart) ([]ExternalOutput, map[string
 			structured = true
 			obj, ok := data.(map[string]any)
 			if !ok {
-				return nil, nil, nil, ErrExternalOutput
+				return nil, nil, nil, &ExternalWireError{Code: "invalid_structured_output"}
 			}
 			for k, val := range obj {
 				if !names[k] {

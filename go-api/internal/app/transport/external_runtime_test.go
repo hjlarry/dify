@@ -493,3 +493,25 @@ func TestExternalPageLeaveBeforeOutput(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestExternalInvalidStructuredOutput(t *testing.T) {
+	for _, test := range []struct{ text, code string }{
+		{`{"text":`, "invalid_structured_output"},
+		{`{"text":"one","text":"two"}`, "ambiguous_output"},
+		{`[1]`, "invalid_structured_output"},
+	} {
+		t.Run(test.code, func(t *testing.T) {
+			f := setup(t)
+			path := externalRuntime(f, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"task":{"id":"done","contextId":"context","status":{"state":"TASK_STATE_COMPLETED"},"artifacts":[{"artifactId":"json","parts":[{"text":%q,"mediaType":"application/json"}]}]}}`, test.text)
+			})
+			id := f.call("POST", path+"/tests", startExternalBody, 202)["invocation_id"].(string)
+			runExternal(f)
+			result := f.call("GET", path+"/tests/"+id, "", 200)
+			if result["error_code"] != test.code || result["outputs"] != nil || result["metadata"].(map[string]any)["external_task_status"] != "completed" {
+				t.Fatal(result)
+			}
+		})
+	}
+}

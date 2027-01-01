@@ -211,7 +211,8 @@ func externalReceipt(doc map[string]any, token, agentEndpoint string) (domain.Ex
 		item := raw.(map[string]any)
 		key := item["artifactId"].(string)
 		if seen[key] || utf8.RuneCountInString(key) > 512 {
-			return receipt, domain.ErrExternalAmbiguous
+			receipt.OutputError = "ambiguous_output"
+			return receipt, nil
 		}
 		seen[key] = true
 		readTrace(item, key)
@@ -320,7 +321,11 @@ func externalParts(receipt *domain.ExternalReceipt, key, name, group string, raw
 			if domain.ExternalMediaType(typ) == "application/json" {
 				obj, err := strictObject([]byte(text))
 				if err != nil {
-					return domain.ErrExternalOutput
+					receipt.OutputError = "invalid_structured_output"
+					if err == domain.ErrExternalAmbiguous {
+						receipt.OutputError = "ambiguous_output"
+					}
+					return nil
 				}
 				p = map[string]any{"data": obj}
 			}

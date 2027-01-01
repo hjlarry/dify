@@ -149,7 +149,7 @@ func strictObject(raw []byte) (map[string]any, error) {
 					return nil, domain.ErrExternalInput
 				}
 				if _, duplicate := result[key]; duplicate {
-					return nil, domain.ErrExternalInput
+					return nil, domain.ErrExternalAmbiguous
 				}
 				value, err := parse(depth + 1)
 				if err != nil {
@@ -175,6 +175,9 @@ func strictObject(raw []byte) (map[string]any, error) {
 		}
 	}
 	value, err := parse(0)
+	if errors.Is(err, domain.ErrExternalAmbiguous) {
+		return nil, err
+	}
 	obj, ok := value.(map[string]any)
 	if err != nil || !ok {
 		return nil, domain.ErrExternalInput

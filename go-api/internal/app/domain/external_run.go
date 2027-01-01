@@ -274,11 +274,13 @@ type ExternalExchange struct {
 
 type ExternalReceipt struct {
 	Task, Context, State string
-	Action               map[string]any
-	CanSupplement        bool
-	Parts                []ExternalPart
-	Trace                []ExternalCarrier
-	Tokens               *int64
+	// A confirmed terminal task may still contain unmappable output.
+	OutputError   string
+	Action        map[string]any
+	CanSupplement bool
+	Parts         []ExternalPart
+	Trace         []ExternalCarrier
+	Tokens        *int64
 }
 
 type ExternalWireError struct {

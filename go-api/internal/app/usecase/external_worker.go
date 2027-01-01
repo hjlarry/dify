@@ -303,7 +303,7 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 			c.Observations = append(c.Observations, carrier.Normalize())
 		}
 	}
-	if v.Owner.Origin == "agent_call" {
+	if v.Owner.Origin == "agent_call" && receipt.OutputError == "" {
 		v.ApplyCallReceipt(receipt)
 	}
 	v.Submission, v.Remote, v.Task = "accepted", receipt.State, receipt.Task
@@ -325,6 +325,11 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 	}
 	switch v.Remote {
 	case "completed":
+		if receipt.OutputError != "" {
+			v.Outputs = nil
+			v.End(now, "failed", receipt.OutputError, "The response did not match the declared outputs.")
+			return
+		}
 		if v.Owner.Origin == "agent_call" {
 			if code := s.stageExternalCallFiles(ctx, c); code != "" {
 				v.End(now, "failed", code, "The Agent file could not be delivered.")
