@@ -6,6 +6,7 @@ import (
 )
 
 type ExternalObservationStore interface {
+	ExternalCallTrace(context.Context, Scope, string, string) (ExternalTraceRecord, View, error)
 	ClaimExternalTrace(context.Context, bool) (*ExternalTraceDelivery, error)
 	ExternalTraceLive(context.Context, *ExternalTraceDelivery) bool
 	FinishExternalTrace(context.Context, *ExternalTraceDelivery, TraceExportResult) error

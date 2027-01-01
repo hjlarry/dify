@@ -48,6 +48,7 @@ type Service struct {
 	Enterprise                             *telemetry.Enterprise
 	CallLimits                             usecase.CallLimits
 	ExternalCalls                          usecase.ExternalCalls
+	ExternalCallTotals                     func(context.Context, string, []string) (map[string]int64, error)
 	AgentShellEnabled                      bool
 	BuilderWorkers                         int
 	ModerationLimits                       moderation.Limits

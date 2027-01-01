@@ -50,9 +50,42 @@ func (s *Service) CallUsage(ctx context.Context, origin domain.CallLogOrigin, re
 			}
 		}
 	}
+	var external []string
+	for id, c := range seen {
+		if c.External && c.Execution == "external:"+id {
+			external = append(external, id)
+		}
+	}
+	if len(external) > 0 && s.ExternalCallTotals != nil {
+		totals, err := s.ExternalCallTotals(ctx, origin.Tenant, external)
+		if err != nil {
+			return view, err
+		}
+		for _, id := range external {
+			c := seen[id]
+			c.Total, c.Reported = totals[id]
+			seen[id] = c
+		}
+	}
 	total := domain.SummarizeCalls(seen)
 	view.Summary = &total
 	return view, nil
+}
+
+func (s *Service) InspectCalls(ctx context.Context, o domain.CallLogOrigin, f domain.CallLogQuery) (domain.CallInspection, error) {
+	result, err := s.Runs.InspectCalls(ctx, o, f)
+	d := result.Detail
+	if err != nil || d == nil || d.TargetKind != "external" || s.ExternalCallTotals == nil {
+		return result, err
+	}
+	totals, err := s.ExternalCallTotals(ctx, o.Tenant, []string{d.ID})
+	if err != nil {
+		return result, err
+	}
+	if total, ok := totals[d.ID]; ok {
+		d.Usage = domain.NewCallUsage(o.Tenant, "external", d.ID, total)
+	}
+	return result, nil
 }
 
 func (s *Service) PublicCallIcon(ctx context.Context, tenant string, icon *domain.CallTargetIcon) *domain.CallTargetIcon {

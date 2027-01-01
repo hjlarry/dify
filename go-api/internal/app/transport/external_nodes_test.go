@@ -14,6 +14,7 @@ import (
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/app/repo"
 	"github.com/langgenius/dify/go-api/internal/app/usecase"
+	"github.com/langgenius/dify/go-api/internal/identity"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
 	"github.com/langgenius/dify/go-api/internal/provider/plugintest"
@@ -43,6 +44,10 @@ func externalHost(t *testing.T, handler http.HandlerFunc) (*fixture, *workflow.S
 		apps: &usecase.Service{Auth: c.Auth, Apps: store, Vault: s.Providers.Vault, PackageStorage: store.Objects}}
 	agent := strings.TrimPrefix(externalRuntime(f, handler), "/external-agents/")
 	s.Runtime.Native.External = f.apps.RunExternalNode
+	f.base, f.client = c.URL, c.Client
+	s.ExternalCallTotals = store.ExternalCallTotals
+	_, tokens := identity.Register(nil, c.Auth.Config, c.Storage, c.Auth.SaaS, c.Auth.Enterprise)
+	workflowtest.RegisterHTTP(c, s, nil, f.apps, tokens)
 	graph := fmt.Sprintf(`{"nodes":[{"id":"start","data":{"type":"start","variables":[{"variable":"input","type":"text-input","required":true,"max_length":100}]}},
  {"id":"task","data":{"type":"agent","title":"Invoke","version":"2","agent_node_kind":"external_a2a","agent_binding":{"binding_type":"roster_agent","agent_id":%q},"agent_task":"Hello {{#start.input#}}"}},
  {"id":"end","data":{"type":"end","outputs":[{"variable":"answer","value_selector":["task","text"]}]}}],

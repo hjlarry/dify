@@ -2,9 +2,7 @@ package repo
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"regexp"
 
 	"github.com/google/uuid"
@@ -43,6 +41,9 @@ func logSummary(r sqlc.PageCallLogsRow) domain.CallLogSummary {
 }
 
 func callUsage(ctx context.Context, q *sqlc.Queries, tenant, call, kind, execution string) (*domain.CallUsage, error) {
+	if kind == "external" {
+		return nil, nil
+	}
 	id, err := uuid.Parse(execution)
 	if err != nil {
 		return nil, nil
@@ -54,8 +55,8 @@ func callUsage(ctx context.Context, q *sqlc.Queries, tenant, call, kind, executi
 	if err != nil {
 		return nil, err
 	}
-	digest := sha256.Sum256([]byte(tenant + ":" + kind + ":" + id.String()))
-	u := &domain.CallUsage{ID: fmt.Sprintf("%x", digest), Source: kind, Prompt: row.PromptTokens, Completion: row.CompletionTokens, Total: row.TotalTokens, Currency: row.Currency}
+	u := domain.NewCallUsage(tenant, kind, id.String(), row.TotalTokens)
+	u.Prompt, u.Completion, u.Currency = &row.PromptTokens, &row.CompletionTokens, row.Currency
 	if row.Cost != "" {
 		u.Cost = &row.Cost
 	}
@@ -346,6 +347,10 @@ func (s Runs) LogBranch(ctx context.Context, o domain.CallLogOrigin) ([]domain.C
 				fact := domain.CallLogUsage{ID: r.CallID, Reported: r.Reported, Total: r.Total, Cost: r.Cost, Currency: r.Currency, Status: r.Status}
 				if id, err := uuid.Parse(optionalValue(r.ExecutionRef)); err == nil {
 					fact.Execution = r.TargetKind + ":" + id.String()
+				}
+				if r.TargetKind == "external" {
+					fact.External = true
+					fact.Reported = false
 				}
 				if r.Nested {
 					fact.ChildAgent = r.Target

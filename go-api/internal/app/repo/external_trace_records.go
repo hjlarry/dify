@@ -15,9 +15,6 @@ import (
 // This runs in the transaction which commits send_started. Re-reading the
 // current switch after a network request could broaden content permission.
 func freezeExternalTargets(ctx context.Context, tx pgx.Tx, v *domain.ExternalRun) error {
-	if v.Owner.Origin == "agent_call" {
-		return nil
-	}
 	var frozen bool
 	err := tx.QueryRow(ctx, `INSERT INTO external_agent_trace_records(invocation_id,tenant_id,agent_id,state,revision,targets_frozen,payload_bytes,diagnostics,created_at,updated_at)
  VALUES($1,$2,$3,CASE WHEN $4 THEN 'collecting' ELSE 'not_requested' END,0,true,0,'[]',now(),now())
@@ -28,6 +25,11 @@ func freezeExternalTargets(ctx context.Context, tx pgx.Tx, v *domain.ExternalRun
 	}
 	if err != nil {
 		return err
+	}
+	// Call capture was frozen by the root. Never inherit asset destinations
+	// or upgrade the root's consent after dispatch.
+	if v.Owner.Origin == "agent_call" {
+		return nil
 	}
 	var source *bool
 	var policy domain.TracePolicy

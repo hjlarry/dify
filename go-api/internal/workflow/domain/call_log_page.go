@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/url"
 	"sort"
@@ -8,6 +10,9 @@ import (
 )
 
 type CallLogQuery struct {
+	StepKey     string
+	Offset      int
+	Revision    *int
 	Call, After string
 	Historical  bool
 	Sequence    int32
@@ -75,7 +80,13 @@ type CallCursor struct {
 	Next    int32
 }
 
+type CallTraceStatus struct {
+	State  string  `json:"state"`
+	Reason *string `json:"reason"`
+}
+
 type CallLogDetail struct {
+	InternalTrace    *CallTraceStatus `json:"internal_trace,omitempty"`
 	PreviousOwner    *CallLinkOwner   `json:"-"`
 	PreviousLocation *CallLogLocation `json:"previous_location,omitempty"`
 	TraceOwner       *CallTraceLink   `json:"-"`
@@ -91,10 +102,15 @@ type CallUsage struct {
 	ID         string  `json:"usage_id"`
 	Source     string  `json:"source"`
 	Total      int64   `json:"total_tokens"`
-	Prompt     int64   `json:"prompt_tokens"`
-	Completion int64   `json:"completion_tokens"`
+	Prompt     *int64  `json:"prompt_tokens"`
+	Completion *int64  `json:"completion_tokens"`
 	Cost       *string `json:"cost"`
 	Currency   *string `json:"currency"`
+}
+
+func NewCallUsage(tenant, kind, execution string, total int64) *CallUsage {
+	digest := sha256.Sum256([]byte(tenant + ":" + kind + ":" + execution))
+	return &CallUsage{ID: hex.EncodeToString(digest[:]), Source: kind, Total: total}
 }
 
 type CallTargetIcon struct {
@@ -105,6 +121,8 @@ type CallTargetIcon struct {
 }
 
 type CallInspection struct {
+	Trace       map[string]any      `json:"trace,omitempty"`
+	Raw         map[string]any      `json:"raw,omitempty"`
 	CallerOwner *CallLinkOwner      `json:"-"`
 	Caller      *CallLogLocation    `json:"caller_location,omitempty"`
 	Summary     *CallUsageSummary   `json:"usage_summary,omitempty"`

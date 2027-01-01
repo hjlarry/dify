@@ -177,6 +177,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	b.Workflows.Personal = b.Apps
 	b.Workflows.Runtime.Native.External = b.Apps.RunExternalNode
 	b.Workflows.ExternalCalls = b.Apps
+	b.Workflows.ExternalCallTotals = appStore.ExternalCallTotals
 	b.Apps.ExternalCallGrant = b.Workflows.ExternalCallGrant
 	b.Apps.ExternalDebug = b.Workflows.Runs.FinishExternalDebug
 	b.Workflows.Telemetry = b.Telemetry

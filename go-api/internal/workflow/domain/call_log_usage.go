@@ -6,7 +6,7 @@ import (
 
 type CallLogUsage struct {
 	ID, Execution, Status, ChildAgent string
-	Reported                          bool
+	Reported, External                bool
 	Total                             int64
 	Cost, Currency                    string
 }
@@ -37,14 +37,20 @@ func SummarizeCalls(calls map[string]CallLogUsage) CallUsageSummary {
 		}
 	}
 	prices := map[string]*big.Rat{}
-	var tokens int64
+	var tokens, external int64
 	for _, fact := range executions {
 		if !fact.Reported {
 			summary.Unknown++
 			continue
 		}
 		summary.Reported++
+		if fact.External {
+			external += fact.Total
+			summary.External = &external
+			continue
+		}
 		tokens += fact.Total
+		summary.Tokens = &tokens
 		if fact.Currency != "" && fact.Cost != "" {
 			price, ok := new(big.Rat).SetString(fact.Cost)
 			if !ok {
@@ -55,9 +61,6 @@ func SummarizeCalls(calls map[string]CallLogUsage) CallUsageSummary {
 			}
 			prices[fact.Currency].Add(prices[fact.Currency], price)
 		}
-	}
-	if summary.Reported > 0 {
-		summary.Tokens = &tokens
 	}
 	for currency, price := range prices {
 		summary.Costs[currency] = price.FloatString(18)
