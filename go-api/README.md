@@ -6,6 +6,8 @@ Use the [full Docker deployment](../docker/README.md#start-dify) for the standal
 
 [中文启动与验收记录](ACCEPTANCE.zh-CN.md) covers installation, observed compatibility, known differences and external services requiring verification.
 
+For a staged migration from a complete Python 1.21.1 database, follow the [dual-backend deployment and rollback guide](../docker/dual-backend.md) **before** running a standalone upgrade. The optional overlay keeps the original Python services running and lets each workspace select its version.
+
 ## Start an isolated installation
 
 Run from `go-api/` in a clean checkout. Use Docker with Compose v2, OpenSSL, registry access and a free loopback port for each of Web and API. Give each test deployment a distinct Compose project name and empty volumes.

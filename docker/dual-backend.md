@@ -58,6 +58,11 @@ Check the pending approval count and finish outstanding approvals in their
 original runtime. Open event streams continue on the selected upstream.
 The switch does not move running jobs or translate suspended execution state.
 
+An open workflow keeps its current editor when workspace features refresh.
+If another manager switched versions, a banner asks the author to save
+before reloading. New requests, including saves, use the current upstream.
+Resolve any draft conflict before reloading.
+
 The gateway makes a bodyless request to the private Go resolver. An unknown
 owner, invalid response or routing timeout (50 ms read timeout) selects
 Python. The actual upstream authenticates the request again. A failed

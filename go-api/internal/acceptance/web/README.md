@@ -34,13 +34,25 @@ isolated run. The browser blocks external sites. The check creates a published w
 a workspace choice in the browser, and invokes the same workflow from a
 separate client on each backend. A third, anonymous browser context keeps
 the same WebApp session across both switches. It checks the passport
-preflight, execution route and rendered result for each engine. The test
-returns to the starting version.
+preflight, execution route and rendered result for each engine. In the Go
+editor it renames an output from `echo` to `reply`, saves, and reloads. The
+original key must still return `echo` until publication, then only `reply`.
+Start on Python to also verify the new output after switching back. The
+test returns to the starting version.
 
 ```sh
 node internal/acceptance/web/dual.mjs
+node internal/acceptance/web/approvals.mjs
 node internal/acceptance/web/capabilities.mjs
 ```
+
+For `approvals.mjs` run both workers, including the classic
+`workflow_based_app_execution` queue. It publishes the original v1 approval
+fixture once on Python. On each runtime it starts a new run with the same
+key, checks the waiting count in settings, cancels the switch and submits
+the form. The run must succeed on its original runtime and the count must
+return to its starting value before the test switches versions. This does
+not transfer a paused run between runtimes.
 
 To exercise workspace isolation, pass the ID of a second disposable workspace
 managed by the same test account to `node internal/acceptance/web/dual.mjs "$CONTROL_WORKSPACE_ID"`.
@@ -77,10 +89,47 @@ keeps the local changes until the author chooses to reload. The default
 Ollama model starts without a temperature override. The test turns that
 setting on and off and verifies the entire graph is restored. It also
 creates, tests and publishes a workflow and a chatflow from blank drafts.
+Each confirmation must send a single publish request, close the dialog and
+produce a separate published version with the saved draft's graph hash.
 All three drafts must open in classic with the same graph and hash, and
 the classic editor must render the saved prompts and variable chips. The
 test also runs the edited three-node draft from the classic canvas, checks
 that Python handled the request and waits for a successful result.
+
+Finally, another manager changes the workspace version while a prompt is
+unsaved. The test advances the browser clock past the query freshness
+window, reconnects and waits for the real features response from Python.
+The same editor must retain the edit, save through Python and open the
+classic canvas on explicit reload. The test reads back the saved prompt.
+
+### Original Cucumber checks on a running gateway
+
+Use an isolated copy of the [E2E workspace](../../../../e2e/AGENTS.md#commands).
+The tests create, publish and delete fixtures. Set `E2E_BASE_URL` and
+`E2E_API_URL` to the loopback gateway origin. Set `E2E_ADMIN_EMAIL`,
+`E2E_ADMIN_NAME` and `E2E_ADMIN_PASSWORD` for its disposable owner. Enable
+`NEXT_PUBLIC_ENABLE_AGENT_V2=true` on Web. The fake model must be reachable
+from the plugin daemon. For a native daemon on the same host, set
+`E2E_FAKE_MODEL_HOST` and `E2E_FAKE_MODEL_PLUGIN_HOST` to `127.0.0.1`.
+
+Run these commands from the repository root, one at a time. Invoke Cucumber
+directly to use the existing gateway and workers. Run the first command
+on classic and the second after switching the same workspace to Go.
+
+```sh
+pnpm -C e2e exec cucumber-js --config cucumber.config.ts
+pnpm -C e2e exec cucumber-js --config cucumber.config.ts \
+  --tags 'not @axe and not @prepared and not @external-model and not @external-tool and not @cloud-catalog-runtime and not @classic-editor'
+```
+
+For a workspace with the [prepared fixtures](../../../../e2e/AGENTS.md#tags-and-external-runtime),
+use `--tags '@prepared'` on classic and `--tags '@prepared and not @classic-editor'`
+on Go. Reuse the same fixtures when switching. Run the separate accessibility
+suite with `--tags '@axe'` on each version. The `@classic-editor` tag
+covers template code editing, Agent node panels, route sorting and undo.
+It leaves the default suite unchanged. Standalone Go uses the classic
+canvas and runs those scenarios too. See the [acceptance results](../../../ACCEPTANCE.zh-CN.md#按工作区灰度上线)
+for the two deployment modes.
 
 ## Upgrade a populated copy
 
