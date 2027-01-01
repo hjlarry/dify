@@ -11,8 +11,21 @@ import (
 
 func bindTestInputs(ctx context.Context, tx pgx.Tx, v *domain.ExternalRun) error {
 	ids, _ := v.Job["input_lease_ids"].([]string)
+	// A worker reloads the previous attempt from its JSON snapshot.
+	if saved, ok := v.Job["input_lease_ids"].([]any); ok {
+		for _, value := range saved {
+			id, ok := value.(string)
+			if !ok || uuid.Validate(id) != nil {
+				return domain.ErrExternalGone
+			}
+			ids = append(ids, id)
+		}
+	}
+	if v.RetryOf != "" && len(ids)+1 != len(v.Parts) {
+		return domain.ErrExternalGone
+	}
 	bound := make([]string, 0, len(ids))
-	for _, id := range ids {
+	for index, id := range ids {
 		var file, owner string
 		err := tx.QueryRow(ctx, `SELECT file_id::text,coalesce(invocation_id::text,'') FROM external_agent_file_leases
   WHERE id=$1 AND tenant_id=$2 AND owner_id=$3 AND agent_id=$4 AND page_session_id=$5 AND purpose='input'
@@ -23,6 +36,12 @@ func bindTestInputs(ctx context.Context, tx pgx.Tx, v *domain.ExternalRun) error
 		}
 		if err != nil {
 			return err
+		}
+		if v.RetryOf != "" {
+			ref, _ := v.Parts[index+1]["fileRef"].(map[string]any)
+			if owner != v.RetryOf || ref["file_id"] != file {
+				return domain.ErrExternalGone
+			}
 		}
 		if owner == "" || owner == v.ID {
 			_, err = tx.Exec(ctx, `UPDATE external_agent_file_leases SET invocation_id=$1,expires_at=created_at+interval '24 hours'
@@ -43,7 +62,9 @@ func bindTestInputs(ctx context.Context, tx pgx.Tx, v *domain.ExternalRun) error
 		if err != nil {
 			return err
 		}
-		v.Parts = append(v.Parts, map[string]any{"fileRef": map[string]any{"file_id": file, "kind": "upload"}})
+		if v.RetryOf == "" {
+			v.Parts = append(v.Parts, map[string]any{"fileRef": map[string]any{"file_id": file, "kind": "upload"}})
+		}
 		bound = append(bound, id)
 	}
 	v.Job["input_lease_ids"] = bound

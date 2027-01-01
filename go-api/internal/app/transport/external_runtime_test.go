@@ -255,7 +255,16 @@ func TestExternalTimeout(t *testing.T) {
 	path := externalRuntime(f, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
+		case "/input.txt":
+			w.Header().Set("Content-Type", "text/plain")
+			fmt.Fprint(w, "example")
 		case "/api/message:send":
+			var msg struct {
+				Message struct{ Parts []map[string]any }
+			}
+			if err := json.NewDecoder(r.Body).Decode(&msg); err != nil || len(msg.Message.Parts) != 2 || msg.Message.Parts[1]["raw"] != "ZXhhbXBsZQ==" {
+				t.Error("retry must preserve exactly one input file", err)
+			}
 			if sends.Add(1) == 2 {
 				fmt.Fprint(w, `{"message":{"messageId":"reply","role":"ROLE_AGENT","contextId":"new","parts":[{"text":"ok"}]}}`)
 			} else {
@@ -272,6 +281,12 @@ func TestExternalTimeout(t *testing.T) {
 		}
 	}) + "/tests"
 	raw := strings.TrimSuffix(startExternalBody, "}") + `,"policy":{"wait_seconds":60,"on_timeout":"cancel_and_retry","additional_retries":1,"retry_interval_seconds":1}}`
+	var endpoint string
+	if err := f.db.QueryRow(t.Context(), "SELECT endpoint FROM external_agent_connection_revisions WHERE tenant_id=$1", f.tenant).Scan(&endpoint); err != nil {
+		t.Fatal(err)
+	}
+	input := f.call("POST", strings.TrimSuffix(path, "/tests")+"/test-files/paste-link", `{"page_session_id":"page-1","url":"`+endpoint+`/input.txt"}`, 201)
+	raw = strings.TrimSuffix(raw, "}") + fmt.Sprintf(`,"input_lease_ids":[%q]}`, input["lease_id"])
 	for i := range 2 {
 		id := f.call("POST", path, strings.ReplaceAll(raw, "request-1", fmt.Sprint("timeout-", i)), 202)["invocation_id"].(string)
 		runExternal(f)

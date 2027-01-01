@@ -271,6 +271,17 @@ func (s *Store) FinishExternal(ctx context.Context, c *domain.ExternalCommand) e
 			}
 			v.Version = version
 		}
+		if c.Retry != nil && v.Owner.Origin == "overview_test" {
+			// Give the retry its own leases. A revoked part invalidates the
+			// whole batch without leaving a partially bound child behind.
+			err = pgx.BeginFunc(ctx, tx, func(nested pgx.Tx) error { return bindTestInputs(ctx, nested, c.Retry) })
+			if errors.Is(err, domain.ErrExternalGone) {
+				c.Retry = nil
+				v.End(time.Now().UTC(), "failed", "file_lease_expired", "The test input lease is absent or expired.")
+			} else if err != nil {
+				return err
+			}
+		}
 		if err := publishExternalCallFiles(ctx, tx, c); err != nil {
 			return err
 		}

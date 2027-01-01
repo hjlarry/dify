@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"time"
 
@@ -385,7 +386,7 @@ func (s *Service) ExecuteExternal(ctx context.Context, c *domain.ExternalCommand
 		if v.Cancel == "confirmed" && v.CancelTrigger == "timeout" && now.Before(v.Logical) {
 			c.Retry = &domain.ExternalRun{
 				ID: uuid.NewString(), Message: uuid.NewString(), RetryOf: v.ID, Sequence: v.Sequence + 1, Owner: v.Owner, Agent: v.Agent, Caller: v.Caller, Identity: v.Identity,
-				Parts: v.Parts, Fields: v.Fields, Policy: v.Policy, Generation: v.Generation, Job: v.Job, Asset: v.Asset, Tracing: v.Tracing, Revision: v.Revision,
+				Parts: v.Parts, Fields: v.Fields, Policy: v.Policy, Generation: v.Generation, Job: maps.Clone(v.Job), Asset: v.Asset, Tracing: v.Tracing, Revision: v.Revision,
 				Started: now, Logical: v.Logical, State: "waiting", Submission: "prepared", Remote: "unknown", Cancel: "none",
 			}
 			v.State = "ended"
