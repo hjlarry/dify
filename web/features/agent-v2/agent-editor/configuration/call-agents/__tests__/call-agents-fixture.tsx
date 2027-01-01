@@ -5,6 +5,7 @@ import type {
   CallTargetListItem,
 } from '@dify/contracts/api/console/agent/types.gen'
 import type { Locator } from 'vite-plus/test/browser'
+import type { ConsoleQueryTestOptions } from '@/test/console/query-data'
 import type { HeldRequest } from '@/test/fake-api'
 import { zAgentAppComposerResponse } from '@dify/contracts/api/console/agent/zod.gen'
 import { createInstance } from 'i18next'
@@ -228,6 +229,7 @@ export async function setup(
   savedCandidates: AgentCallCandidateRef[] = [],
   canReadReferences = true,
   placement: 'top' | 'bottom' = 'bottom',
+  features?: ConsoleQueryTestOptions['features'],
 ) {
   const i18n = createInstance()
   await i18n.init({
@@ -242,6 +244,7 @@ export async function setup(
     interpolation: { escapeValue: false },
   })
   const { queryClient, wrapper: QueryProvider } = createConsoleQueryWrapper({
+    features,
     currentWorkspace: { role: canReadReferences ? 'owner' : 'editor' },
     accountProfile: { id: '11111111-1111-4111-8111-111111111111' },
   })

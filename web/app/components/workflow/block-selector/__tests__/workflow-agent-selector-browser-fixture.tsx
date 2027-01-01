@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import type { EditorResource } from '@/app/components/workflow/editor-resource/resource'
 import type { NodeDefault } from '@/app/components/workflow/types'
+import type { ConsoleQueryTestOptions } from '@/test/console/query-data'
 import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import { page } from 'vite-plus/test/browser'
@@ -94,6 +95,7 @@ export async function setup(
     appId: 'workflow-app',
     mode: 'workflow',
   },
+  features?: ConsoleQueryTestOptions['features'],
 ) {
   await page.viewport(1100, 750)
   onTestFinished(() => void vi.useRealTimers())
@@ -110,6 +112,7 @@ export async function setup(
     interpolation: { escapeValue: false },
   })
   const { queryClient, wrapper: QueryProvider } = createConsoleQueryWrapper({
+    features,
     currentWorkspace: { role: 'owner' },
   })
   onTestFinished(() => queryClient.clear())

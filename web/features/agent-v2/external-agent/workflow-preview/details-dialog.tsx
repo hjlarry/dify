@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { LoadingPlaceholder } from '@/app/components/base/loading-placeholder'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { toExternalAgentOverview } from '../model'
 import { ExternalAgentOverviewContent } from '../overview/content'
 import { ExternalAgentIdentity } from '../overview/identity'
@@ -32,12 +33,16 @@ export function ExternalAgentDetailsDialogContent({ agentId }: { agentId: string
 
 function ExternalAgentDetails({ agentId }: { agentId: string }) {
   const { t } = useTranslation(['agentRoster'])
+  const feature = useQuery(workspaceFeatureOptions('enable_external_agents'))
   const query = useQuery(
     consoleQuery.externalAgents.byAgentId.get.queryOptions({
+      enabled: feature.data === true,
       input: { params: { agent_id: agentId } },
       select: toExternalAgentOverview,
     }),
   )
+  if (!feature.isPending && !feature.data)
+    return <p role="status">{t(($) => $['external.workflow.unavailable'])}</p>
   if (query.isPending) return <LoadingPlaceholder className="h-60" />
   if (query.isError)
     return (

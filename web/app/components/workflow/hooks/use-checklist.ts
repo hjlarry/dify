@@ -43,6 +43,7 @@ import {
 import { toExternalAgentOverview } from '@/features/agent-v2/external-agent/model'
 import { isExternalAgentWorkflowPreviewData } from '@/features/agent-v2/external-agent/workflow-preview/types'
 import { getExternalAgentNodeIssues } from '@/features/agent-v2/external-agent/workflow-preview/validation'
+import { useExternalAgentCapabilities } from '@/features/agent-v2/use-external-agent-capabilities'
 import { deploymentEditionAtom } from '@/features/system-features/state'
 import { IndexingType as IndexMethodEnum } from '@/models/datasets'
 import { consoleClient, consoleQuery } from '@/service/console'
@@ -320,6 +321,9 @@ export const useChecklist = (
   const resource = useAtomValue(editorResourceAtom)
 
   const map = useNodesAvailableVarList(nodes, connections)
+  const externalCapabilities = useExternalAgentCapabilities(
+    nodes.some((node) => isExternalAgentWorkflowPreviewData(node.data)),
+  )
   const externalAgentIds = useMemo(
     () => [
       ...new Set(
@@ -348,14 +352,9 @@ export const useChecklist = (
       ]),
     )
   const externalAgents = useQueries({
-    queries: externalAgentQueries,
+    queries: externalCapabilities.supported ? externalAgentQueries : [],
     combine: combineExternalAgents,
   })
-  const externalCapabilities = useQuery(
-    consoleQuery.externalAgents.capabilities.get.queryOptions({
-      enabled: nodes.some((node) => isExternalAgentWorkflowPreviewData(node.data)),
-    }),
-  )
   const inlineAgentNodes = useMemo(
     () =>
       nodes.filter(
@@ -532,7 +531,8 @@ export const useChecklist = (
         const { issues, variableIssues } = getExternalAgentNodeIssues(
           node.data,
           agent?.overview,
-          externalCapabilities.data?.enabled ?? (externalCapabilities.isError ? false : undefined),
+          externalCapabilities.data?.enabled ??
+            (externalCapabilities.isPending ? undefined : false),
           map[node.id]!.availableVars,
           externalCapabilities.data?.input_file_modes,
           agent?.error,
@@ -827,7 +827,7 @@ export const useChecklist = (
     inlineAgentConfigurationIssues,
     externalAgents,
     externalCapabilities.data,
-    externalCapabilities.isError,
+    externalCapabilities.isPending,
     inlineAgentToolPresentation.toolDisplayNameById,
     getToolMessage,
     resourceKind,
@@ -1079,10 +1079,14 @@ export const useChecklistBeforePublish = ({
       if (node && isExternalAgentWorkflowPreviewData(node.data)) {
         let errorMessage: string | undefined
         try {
-          const capabilities = await queryClient.query(
-            consoleQuery.externalAgents.capabilities.get.queryOptions(),
+          const features = await queryClient.query(
+            consoleQuery.features.get.queryOptions({ staleTime: 'static' }),
           )
-          const agentId = node.data.agent_binding?.agent_id
+          const supported = features.enable_external_agents !== false
+          const capabilities = supported
+            ? await queryClient.query(consoleQuery.externalAgents.capabilities.get.queryOptions())
+            : undefined
+          const agentId = supported && node.data.agent_binding?.agent_id
           const agent = agentId
             ? await safe(
                 queryClient.query(
@@ -1097,9 +1101,9 @@ export const useChecklistBeforePublish = ({
           const validation = getExternalAgentNodeIssues(
             node.data,
             agent?.data,
-            capabilities.enabled,
+            capabilities?.enabled ?? false,
             map[node.id]!.availableVars,
-            capabilities.input_file_modes,
+            capabilities?.input_file_modes,
             agent?.error,
           )
           errorMessage = getExternalAgentValidationMessages(validation, t)[0]

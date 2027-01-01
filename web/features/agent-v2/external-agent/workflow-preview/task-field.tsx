@@ -1,9 +1,8 @@
 import type { ComponentProps } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AgentTaskField } from '@/app/components/workflow/nodes/agent-v2/components/agent-task-field'
-import { consoleQuery } from '@/service/console'
+import { useExternalAgentCapabilities } from '@/features/agent-v2/use-external-agent-capabilities'
 import {
   filterExternalAgentTaskVariables,
   isExternalAgentTaskVariableSupported,
@@ -20,9 +19,7 @@ export function ExternalAgentTaskField({
   'id' | 'readOnly' | 'value' | 'outputs' | 'onChange' | 'outputEditHandle' | 'onOutputsChange'
 > & { inputModes?: readonly string[] }) {
   const { t } = useTranslation(['agentRoster'])
-  const { data: capabilities } = useQuery(
-    consoleQuery.externalAgents.capabilities.get.queryOptions(),
-  )
+  const { data: capabilities } = useExternalAgentCapabilities()
   const fileModes = capabilities?.input_file_modes
   const variableRules = useMemo<SharedTaskFieldProps['variableRules']>(() => {
     if (!inputModes || !fileModes) return undefined

@@ -16,6 +16,7 @@ import { getExternalAgentOverviewPath } from '@/features/agent-v2/external-agent
 import useTimestamp from '@/hooks/use-timestamp'
 import { consoleQuery } from '@/service/console'
 import { getHttpErrorStatus, isTransientHttpError } from '@/service/http-error'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { useWorkflowConfig } from '../config-context'
 import { CallAgentDetailsContent } from './details-content'
 import { callAgentCardOptions } from './queries'
@@ -155,8 +156,10 @@ function PublishedCallAgentDetails({ parentAgentId, target }: CallAgentDetailsDi
 function ExternalCallAgentDetails({ agentId }: { agentId: string }) {
   const { t } = useTranslation(['agentRoster'])
   const canManage = useAtomValue(isCurrentWorkspaceManagerAtom)
+  const feature = useQuery(workspaceFeatureOptions('enable_external_agents'))
   const external = useQuery(
     consoleQuery.externalAgents.byAgentId.get.queryOptions({
+      enabled: feature.data === true,
       input: { params: { agent_id: agentId } },
       select: toExternalAgentOverview,
       retry: false,
@@ -164,6 +167,8 @@ function ExternalCallAgentDetails({ agentId }: { agentId: string }) {
     }),
   )
 
+  if (!feature.isPending && !feature.data)
+    return <p role="status">{t(($) => $['external.workflow.unavailable'])}</p>
   if (external.isError || !external.data) return <CallAgentDetailsStatus query={external} />
   const { agent, skills, version, defaultInputFormats, defaultOutputFormats } = external.data
 

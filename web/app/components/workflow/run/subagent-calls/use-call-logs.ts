@@ -9,6 +9,7 @@ import { skipToken, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { isUnansweredRequest } from '@/service/client-error'
 import { consoleQuery } from '@/service/console'
 import { isTransientHttpError } from '@/service/http-error'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { mergeCallStatus, normalizeId } from '../../hooks/preview-call-status'
 
 const workflowNodeCallLogs =
@@ -81,10 +82,13 @@ export function useCallAgent(call: CallLogSummary | undefined) {
       retry: false,
     }),
   )
+  const { data: supported } = useQuery(workspaceFeatureOptions('enable_external_agents'))
   const { data: externalAgent } = useQuery(
     consoleQuery.externalAgents.byAgentId.get.queryOptions({
       input:
-        call?.target_kind === 'external' ? { params: { agent_id: call.target_id } } : skipToken,
+        supported && call?.target_kind === 'external'
+          ? { params: { agent_id: call.target_id } }
+          : skipToken,
       select: ({ asset }) => asset,
       meta: { errorToast: false },
       retry: false,

@@ -28,6 +28,19 @@ async function openActions(name: string) {
     .click()
 }
 
+// spec: workspace-engine-selection/open-a-workspace-without-retired-features
+it('opens a saved External Agents link on the Dify roster when the workspace omits External Agents', async () => {
+  await setup({
+    pageOwner: true,
+    searchParams: '?agent_type=external',
+    features: { enable_external_agents: false },
+  })
+  await expect.poll(() => requests.difyList.mock.calls).toHaveLength(1)
+  await expect.element(page.getByRole('tab', { name: /external agents/i })).not.toBeInTheDocument()
+  expect(requests.capabilities).not.toHaveBeenCalled()
+  expect(requests.list).not.toHaveBeenCalled()
+})
+
 it('tabs from the active roster tab to filters and reaches More actions right after each card link', async () => {
   server.assets[0] = {
     ...server.assets[0]!,

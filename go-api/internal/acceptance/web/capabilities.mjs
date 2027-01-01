@@ -12,7 +12,7 @@ await withBrowser(async ({ p, call, tenant, text }) => {
     const { pathname, searchParams } = new URL(r.url())
     if (pathname.endsWith('/trace-config'))
       providers.add(searchParams.get('tracing_provider'))
-    if (/^\/console\/api\/.*\b(installed-apps|trial-apps|snippets|annotations|annotation-setting|api-based-extension)\b/.test(pathname))
+    if (/^\/console\/api\/.*\b(installed-apps|trial-apps|external-agents|snippets|annotations|annotation-setting|api-based-extension)\b/.test(pathname))
       unavailable.push(pathname)
   }
   const visit = async (path, engine, destination = path) => {
@@ -42,7 +42,7 @@ await withBrowser(async ({ p, call, tenant, text }) => {
     p.on('request', inspect)
     for (const route of ['/', '/apps', '/datasets', '/integrations/custom-endpoint', path + '/configuration', path + '/logs', path + '/access-point', path + '/overview'])
       await visit(route, 'go')
-    for (const link of ['/published-apps', '/installed/retired', '/snippets', '/snippets/retired/orchestrate'])
+    for (const link of ['/published-apps', '/installed/retired', '/snippets', '/snippets/retired/orchestrate', '/external-agent/retired/overview'])
       await visit(link, 'go', '/apps')
     await visit(path + '/annotations', 'go', path + '/logs')
     await visit(config, 'go')

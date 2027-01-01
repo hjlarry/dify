@@ -1543,6 +1543,33 @@ describe('useWorkflowRunValidation', () => {
     ).toBeVisible()
   })
 
+  // spec: workspace-engine-selection/open-a-workspace-without-retired-features
+  it('blocks a saved External Agent despite cached capabilities when the workspace omits the API', async () => {
+    const queryClient = createChecklistQueryClient()
+    seedFeatures(queryClient, { enable_external_agents: false })
+    const graph = buildExternalAgentTaskGraph({
+      agent: createExternalAgentAsset({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
+      outputType: VarType.string,
+    })
+    const { wrapper } = createChecklistWrapper(graph, { queryClient })
+    const { result } = renderHook(
+      () => ({ run: useWorkflowRunValidation(), publish: useChecklistBeforePublish() }),
+      { wrapper },
+    )
+    const warning = 'agentRoster.external.workflow.unavailable'
+    await waitFor(() =>
+      expect(result.current.run.warningNodes).toContainEqual(
+        expect.objectContaining({ id: 'external-agent', errorMessages: [warning] }),
+      ),
+    )
+    await act(async () => {
+      expect(await result.current.publish.handleCheckBeforePublish()).toBe(false)
+    })
+    const node = graph.nodes.find((node) => node.id === 'external-agent')!
+    expect(await screen.findByText(`[${node.data.title}] ${warning}`)).toBeVisible()
+    expect(getExternalAgentDetail).not.toHaveBeenCalled()
+  })
+
   it.each([
     { status: 404, message: 'unconnected' },
     { status: 403, message: 'detailUnavailable' },

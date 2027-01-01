@@ -406,6 +406,7 @@ export const consoleRoutes: RouteObject = {
     },
     {
       path: 'external-agent',
+      middleware: requireWorkspaceFeature('enable_external_agents'),
       lazy: {
         Component: () =>
           import('./console/external-agent/external-agent-layout').then((m) => m.Component),

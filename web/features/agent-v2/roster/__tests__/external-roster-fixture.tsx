@@ -7,6 +7,7 @@ import type { GetWorkspacesCurrentSummaryResponse } from '@dify/contracts/api/co
 import type { Mock } from 'vite-plus/test'
 import type { Locale } from '@/i18n/locale'
 import type { ConsoleClient } from '@/service/console'
+import type { ConsoleQueryTestOptions } from '@/test/console/query-data'
 import { createDialogHandle } from '@langgenius/dify-ui/dialog'
 import { ORPCError } from '@orpc/client'
 import { createInstance } from 'i18next'
@@ -45,6 +46,7 @@ export async function createRosterFixture({
   role = 'owner',
   searchParams = '',
   pageOwner = false,
+  features,
   workspacePermissionKeys = [],
   plan,
 }: {
@@ -53,6 +55,7 @@ export async function createRosterFixture({
   role?: 'owner' | 'editor' | 'normal' | 'dataset_operator'
   searchParams?: string
   pageOwner?: boolean
+  features?: ConsoleQueryTestOptions['features']
   workspacePermissionKeys?: string[]
   plan?: GetWorkspacesCurrentSummaryResponse['plan']
 } = {}) {
@@ -65,6 +68,7 @@ export async function createRosterFixture({
     interpolation: { escapeValue: false },
   })
   const { queryClient, wrapper: QueryProvider } = createConsoleQueryWrapper({
+    features,
     systemFeatures: { deployment_edition: deploymentEdition },
     currentWorkspace: { role, id: '99999999-9999-4999-8999-999999999999', plan },
     accountProfile: { id: '11111111-1111-4111-8111-111111111111' },

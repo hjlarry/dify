@@ -22,7 +22,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@langgenius/dify-ui/dialog'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useImperativeHandle, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -30,6 +30,7 @@ import { v4 as uuid4 } from 'uuid'
 import { useExternalAgentConnectionAnalytics } from '@/features/agent-v2/external-agent/connection-analytics'
 import { stringValue } from '@/features/agent-v2/external-agent/model'
 import { getExternalAgentOverviewPath } from '@/features/agent-v2/external-agent/routes'
+import { useExternalAgentCapabilities } from '@/features/agent-v2/use-external-agent-capabilities'
 import { consoleQuery } from '@/service/console'
 import { getHttpErrorStatus, getRequestErrorMessage } from '@/service/http-error'
 import { ExternalAgentDetailsForm } from './external-agent-details-form'
@@ -105,7 +106,7 @@ function ConnectExternalAgentModal({
   const endpointRef = useRef<HTMLInputElement>(null)
   const sessionRef = useRef<{ pending: boolean }>(null)
   const [recovery, setRecovery] = useState<CreateRecovery>()
-  const capabilities = useQuery(consoleQuery.externalAgents.capabilities.get.queryOptions())
+  const capabilities = useExternalAgentCapabilities()
   const executionEnabled = capabilities.data?.enabled === true
   const create = useMutation(
     consoleQuery.externalAgents.post.mutationOptions({ meta: { errorToast: false }, retry: false }),

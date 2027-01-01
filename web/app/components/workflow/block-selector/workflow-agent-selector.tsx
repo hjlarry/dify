@@ -17,6 +17,7 @@ import { SearchInputClear } from '@/app/components/base/search-input'
 import { useSearchInput } from '@/app/components/base/search-input/use-search-input'
 import { editorAppIdAtom } from '@/app/components/workflow/editor-resource/state'
 import { ExternalAgentOptions } from '@/features/agent-v2/external-agent/workflow-preview/agent-options'
+import { useExternalAgentCapabilities } from '@/features/agent-v2/use-external-agent-capabilities'
 import { CompactTagFilter } from '@/features/tag-management/tag-filter'
 import { consoleQuery } from '@/service/console'
 import { AgentSelectorContent } from './agent-selector-content'
@@ -72,13 +73,8 @@ export function WorkflowAgentSelectorContent({
     }
   }
   const tagPortalRef = useRef<HTMLDivElement>(null)
-  const capabilities = useQuery(
-    consoleQuery.externalAgents.capabilities.get.queryOptions({
-      enabled: Boolean(onSelectExternal),
-    }),
-  )
-  const canShowExternal = Boolean(onSelectExternal && capabilities.data?.enabled)
-  const isExternalAvailabilityPending = Boolean(onSelectExternal) && capabilities.isPending
+  const capabilities = useExternalAgentCapabilities(Boolean(onSelectExternal))
+  const canShowExternal = capabilities.data?.enabled === true
   const source = selectedSource === 'external' && !canShowExternal ? 'all' : selectedSource
   const showExternal = canShowExternal && source !== 'dify'
   const agentsQuery = useInfiniteQuery(
@@ -107,8 +103,7 @@ export function WorkflowAgentSelectorContent({
   const isKeywordCurrent = search.trim() === keyword
   const isDifyEmpty =
     agentsQuery.isSuccess && !agentsQuery.isPlaceholderData && difyAgents.length === 0
-  const showDifyEmpty =
-    isKeywordCurrent && isDifyEmpty && !showExternal && !isExternalAvailabilityPending
+  const showDifyEmpty = isKeywordCurrent && isDifyEmpty && !showExternal && !capabilities.isPending
 
   const selectDifyAgent = (agent: AgentInviteOptionResponse) => {
     if (!agent.active_config_snapshot_id) return
@@ -168,7 +163,7 @@ export function WorkflowAgentSelectorContent({
             : t(($) => $['roster.loadMore'])}
         </Button>
       )}
-      {source === 'all' && isExternalAvailabilityPending && !hasSearched && (
+      {source === 'all' && capabilities.isPending && !hasSearched && (
         <WorkflowAgentSelectorSkeleton />
       )}
       {showExternal && onSelectExternal && (

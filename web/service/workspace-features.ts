@@ -2,6 +2,7 @@ import { consoleQuery } from './console'
 
 export type ClassicFeature =
   | 'enable_installed_apps'
+  | 'enable_external_agents'
   | 'enable_api_based_extension'
   | 'enable_snippets'
   | 'enable_annotation_reply'

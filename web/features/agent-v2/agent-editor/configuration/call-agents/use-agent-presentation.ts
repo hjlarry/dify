@@ -2,6 +2,7 @@ import type { CallTargetIdentity } from '@dify/contracts/api/console/agent/types
 import { skipToken, useQuery } from '@tanstack/react-query'
 import { toExternalAgentListItem } from '@/features/agent-v2/external-agent/model'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 
 export function useCallAgentPresentation({ kind, id }: CallTargetIdentity, name?: string | null) {
   // The candidate catalog owns eligibility. Roster reads only supply presentation details.
@@ -12,9 +13,10 @@ export function useCallAgentPresentation({ kind, id }: CallTargetIdentity, name?
       meta: { errorToast: false },
     }),
   ).data
+  const { data: supported } = useQuery(workspaceFeatureOptions('enable_external_agents'))
   const external = useQuery(
     consoleQuery.externalAgents.byAgentId.get.queryOptions({
-      input: kind === 'external' && name ? { params: { agent_id: id } } : skipToken,
+      input: supported && kind === 'external' && name ? { params: { agent_id: id } } : skipToken,
       select: ({ asset }) => toExternalAgentListItem(asset),
       meta: { errorToast: false },
     }),

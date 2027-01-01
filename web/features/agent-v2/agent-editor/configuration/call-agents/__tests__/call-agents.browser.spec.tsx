@@ -21,6 +21,17 @@ vi.unmock('react-i18next')
 
 const fake = setupCallAgentsApi()
 
+// spec: workspace-engine-selection/open-a-workspace-without-retired-features
+it('keeps the editor and picker on Dify agents without preloading external connections', async () => {
+  const { add, picker } = await setup([], true, 'bottom', { enable_external_agents: false })
+  await add.click()
+  await expect.element(picker.getByText(publishedAgent.name)).toBeVisible()
+  await expect.element(picker.getByText(externalAgent.name)).not.toBeInTheDocument()
+  await expect.element(picker.getByRole('tab', { name: 'External' })).not.toBeInTheDocument()
+  expect(fake.console.externalAgents.capabilities.get).not.toHaveBeenCalled()
+  expect(fake.console.externalAgents.byAgentId.get).not.toHaveBeenCalled()
+})
+
 function useDebounceClock() {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
   onTestFinished(() => {

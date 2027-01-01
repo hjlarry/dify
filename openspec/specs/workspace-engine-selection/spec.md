@@ -55,8 +55,9 @@ The console SHALL refresh its view after a switch and suppress unsupported contr
 
 #### Scenario: Open a workspace without retired features
 
-- **WHEN** the selected runtime does not provide installed or trial apps, API extensions, annotation replies, snippets, application audio controls, similar responses or text generator creation
+- **WHEN** the selected runtime does not provide installed or trial apps, External Agents, API extensions, annotation replies, snippets, application audio controls, similar responses or text generator creation
 - **THEN** the console omits their entry points and does not fetch their unavailable resources
+- **AND** a saved link to the External Agents tab opens the Dify agent list when External Agents are unavailable
 
 ### Requirement: Edit and trace compatible workflow drafts
 

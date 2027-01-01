@@ -21,6 +21,15 @@ import {
 // boundary: restore real translations so this fixture's I18nextProvider supplies rendered labels.
 vi.mock('react-i18next', async (importOriginal) => importOriginal())
 
+// spec: workspace-engine-selection/open-a-workspace-without-retired-features
+it('shows Dify agents without requesting external resources in an unsupported workspace', async () => {
+  const { picker } = await setup(undefined, { enable_external_agents: false })
+  await expect.element(picker.getByRole('button', { name: /Research Agent/ })).toBeVisible()
+  await expect.element(picker.getByRole('tab', { name: 'External' })).not.toBeInTheDocument()
+  expect(fake.console.externalAgents.capabilities.get).not.toHaveBeenCalled()
+  expect(mocks.fetchExternal).not.toHaveBeenCalled()
+})
+
 it('filters the active source while sharing the search and avoiding Dify requests on External', async () => {
   const { picker, advanceDebounce } = await setup()
   const search = picker.getByRole('searchbox', { name: 'Search agents', exact: true })

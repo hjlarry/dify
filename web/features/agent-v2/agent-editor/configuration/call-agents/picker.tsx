@@ -5,13 +5,14 @@ import type {
 import type { Ref } from 'react'
 import type { AgentSelectorSource } from '@/app/components/workflow/block-selector/agent-selector-content'
 import { Button } from '@langgenius/dify-ui/button'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useDebouncedValue } from 'foxact/use-debounced-value'
 import { startTransition, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SearchInput } from '@/app/components/base/search-input'
 import { AgentSelectorContent } from '@/app/components/workflow/block-selector/agent-selector-content'
 import { WorkflowAgentSelectorSkeleton } from '@/app/components/workflow/block-selector/workflow-agent-selector-skeleton'
+import { useExternalAgentCapabilities } from '@/features/agent-v2/use-external-agent-capabilities'
 import { consoleQuery } from '@/service/console'
 import { keepPreviousDataForKey } from '@/service/query-placeholder'
 import { useWorkflowConfig } from '../config-context'
@@ -99,7 +100,9 @@ export function CallAgentPicker({
   onConnectExternal?: () => void
 }) {
   const { t } = useTranslation(['agentRoster', 'common'])
-  const [source, setSource] = useState<AgentSelectorSource>('all')
+  const capabilities = useExternalAgentCapabilities()
+  const [selectedSource, setSelectedSource] = useState<AgentSelectorSource>('all')
+  const source = capabilities.supported ? selectedSource : 'dify'
   const [search, setSearch] = useState(initialSearch)
   const keyword = useDebouncedValue(search.trim(), 300)
   const isSearching = search.trim() !== keyword
@@ -150,7 +153,6 @@ export function CallAgentPicker({
   )
   const hasResults = available.data !== undefined && !available.isPlaceholderData
   const items = available.data?.pages.flatMap((page) => page.items) ?? []
-  const capabilities = useQuery(consoleQuery.externalAgents.capabilities.get.queryOptions())
   const showConnect =
     (variant === 'mention' || source !== 'dify') &&
     capabilities.data?.enabled &&
@@ -164,9 +166,11 @@ export function CallAgentPicker({
     <AgentSelectorContent
       source={source}
       onSourceChange={
-        variant === 'configure' ? (next) => startTransition(() => setSource(next)) : setSource
+        variant === 'configure'
+          ? (next) => startTransition(() => setSelectedSource(next))
+          : setSelectedSource
       }
-      showSourceTabs
+      showSourceTabs={capabilities.supported}
       listClassName="max-h-62 min-h-0"
       search={
         <SearchInput

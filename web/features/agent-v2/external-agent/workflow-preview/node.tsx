@@ -3,6 +3,7 @@ import { skipToken, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import AppIcon from '@/app/components/base/app-icon'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { toExternalAgentOverview } from '../model'
 import { ExternalAgentBadge } from './external-badge'
 
@@ -12,10 +13,11 @@ export function ExternalAgentWorkflowPreviewNode({
   data: ExternalAgentWorkflowPreviewNodeData
 }) {
   const { t } = useTranslation(['workflow', 'agentRoster'])
+  const { data: supported } = useQuery(workspaceFeatureOptions('enable_external_agents'))
   const agentId = data.agent_binding?.agent_id
   const query = useQuery(
     consoleQuery.externalAgents.byAgentId.get.queryOptions({
-      input: agentId ? { params: { agent_id: agentId } } : skipToken,
+      input: supported && agentId ? { params: { agent_id: agentId } } : skipToken,
       select: toExternalAgentOverview,
     }),
   )

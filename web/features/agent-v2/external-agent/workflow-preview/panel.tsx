@@ -28,6 +28,7 @@ import { useCreateInlineAgentBinding } from '@/app/components/workflow/nodes/age
 import { useWorkflowStore } from '@/app/components/workflow/store/workflow'
 import { consoleQuery } from '@/service/console'
 import { isNotFoundError } from '@/service/http-error'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { toExternalAgentOverview } from '../model'
 import { ExternalAgentField } from './agent-field'
 import { externalAgentDefaultWaitLimit, getExternalAgentDeclaredOutputs } from './defaults'
@@ -64,10 +65,11 @@ export function ExternalAgentWorkflowPreviewPanel({
   const [outputEditHandle] = useState(() => createPopoverHandle<AgentOutputEditTarget>())
   const [isStartingFromScratch, setIsStartingFromScratch] = useState(false)
   const [hasStartFromScratchError, setHasStartFromScratchError] = useState(false)
+  const { data: supported } = useQuery(workspaceFeatureOptions('enable_external_agents'))
   const agentId = data.agent_binding?.agent_id
   const agent = useQuery(
     consoleQuery.externalAgents.byAgentId.get.queryOptions({
-      input: agentId ? { params: { agent_id: agentId } } : skipToken,
+      input: supported && agentId ? { params: { agent_id: agentId } } : skipToken,
       select: toExternalAgentOverview,
     }),
   )

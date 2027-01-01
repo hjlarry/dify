@@ -2,11 +2,13 @@ import type { ExternalAgentGuideEntryPoint } from './external-agent-guide/analyt
 import { Badge } from '@langgenius/dify-ui/badge'
 import { createDialogHandle, DialogTrigger } from '@langgenius/dify-ui/dialog'
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@langgenius/dify-ui/tabs'
+import { useQuery } from '@tanstack/react-query'
 import { defaultRateLimit, useQueryStates } from 'nuqs'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDocLink } from '@/context/i18n'
 import useDocumentTitle from '@/hooks/use-document-title'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { DifyRoster } from './dify-roster'
 import { ExternalRoster } from './external-roster'
 import { rosterTabQueryParsers } from './query-params'
@@ -15,7 +17,10 @@ export default function RosterPage() {
   const { t } = useTranslation(['agentRoster', 'navigation'])
   const docLink = useDocLink()
   const [tabQuery, setTabQuery] = useQueryStates(rosterTabQueryParsers)
-  const type = tabQuery.agent_type
+  const { data: externalAgentsEnabled } = useQuery(
+    workspaceFeatureOptions('enable_external_agents'),
+  )
+  const type = externalAgentsEnabled ? tabQuery.agent_type : 'dify'
   const titleId = useId()
   const [guideDialog] = useState(() => createDialogHandle<ExternalAgentGuideEntryPoint>())
   const title = t(($) => $['roster.title'])
@@ -95,10 +100,12 @@ export default function RosterPage() {
           <TabsTab value="dify" className="py-2 text-[13px]/4 uppercase">
             {t(($) => $['roster.tabs.dify'])}
           </TabsTab>
-          <TabsTab value="external" className="gap-1 py-2 text-[13px]/4 uppercase">
-            {t(($) => $['roster.tabs.external'])}
-            <Badge size="xs">{t(($) => $['menus.status'], { ns: 'navigation' })}</Badge>
-          </TabsTab>
+          {externalAgentsEnabled && (
+            <TabsTab value="external" className="gap-1 py-2 text-[13px]/4 uppercase">
+              {t(($) => $['roster.tabs.external'])}
+              <Badge size="xs">{t(($) => $['menus.status'], { ns: 'navigation' })}</Badge>
+            </TabsTab>
+          )}
           <TabsIndicator />
         </TabsList>
       </div>
