@@ -137,7 +137,7 @@ func TestEngineRouteAdmission(t *testing.T) {
 func TestEngineWorkspaceFeatures(t *testing.T) {
 	f, jar, _ := dualFixture(t)
 	d := payload(f.expect("GET", "/console/api/features", "", jar, 200))
-	for _, k := range []string{"enable_installed_apps", "enable_external_agents", "enable_api_based_extension", "enable_annotation_reply", "enable_snippets", "enable_app_audio_toggles", "enable_completion_create"} {
+	for _, k := range []string{"enable_installed_apps", "enable_api_based_extension", "enable_annotation_reply", "enable_snippets", "enable_app_audio_toggles", "enable_completion_create"} {
 		if d[k] != false {
 			t.Error(k, d[k])
 		}
@@ -145,13 +145,17 @@ func TestEngineWorkspaceFeatures(t *testing.T) {
 	if v := d["app_tracing_providers"]; !reflect.DeepEqual(v, []any{"langfuse", "langsmith"}) {
 		t.Errorf("unexpected tracing providers: %v", v)
 	}
+	if d["enable_external_agents"] != true {
+		t.Error("external agent routes are supported", d["enable_external_agents"])
+	}
 	if d["enable_workflow_v2_studio"] != true {
 		t.Error("dual studio", d["enable_workflow_v2_studio"])
 	}
 	single := fixture(t)
 	legacy := single.setup()
 	single.expect("GET", enginePath, "", legacy, 404)
-	if v := payload(single.expect("GET", "/console/api/features", "", legacy, 200))["enable_workflow_v2_studio"]; v != false {
-		t.Fatal(v)
+	features := payload(single.expect("GET", "/console/api/features", "", legacy, 200))
+	if features["enable_workflow_v2_studio"] != false || features["enable_external_agents"] != true {
+		t.Fatal("standalone features", features["enable_workflow_v2_studio"], features["enable_external_agents"])
 	}
 }

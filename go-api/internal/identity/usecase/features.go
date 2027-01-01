@@ -151,7 +151,7 @@ func (c *Console) WorkspaceFeatures(ctx context.Context, tenant string) (fields,
 		// The lightweight studio needs a classic editor to fall back to.
 		"enable_workflow_v2_studio":  c.Engines != nil,
 		"enable_installed_apps":      false,
-		"enable_external_agents":     false,
+		"enable_external_agents":     true,
 		"enable_api_based_extension": false,
 		"enable_annotation_reply":    false,
 		"enable_snippets":            false,

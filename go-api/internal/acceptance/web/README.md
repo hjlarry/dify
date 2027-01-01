@@ -44,7 +44,14 @@ test returns to the starting version.
 node internal/acceptance/web/dual.mjs
 node internal/acceptance/web/approvals.mjs
 node internal/acceptance/web/capabilities.mjs
+node internal/acceptance/web/external-agents.mjs
 ```
+
+For `external-agents.mjs`, use an owner or admin in a disposable workspace.
+The test switches Go → Python → Go, verifies the selected tab and the actual
+backend serving capabilities and the roster, then restores the preference.
+With a connected test asset it also verifies the same overview and monitoring
+pages on both backends. It never dispatches a task to the remote Agent.
 
 For `approvals.mjs` run both workers, including the classic
 `workflow_based_app_execution` queue. It publishes the original v1 approval

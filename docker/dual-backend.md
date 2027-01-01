@@ -58,12 +58,32 @@ through completion, including retries and cancellation.
 | Legacy knowledge indexing and maintenance | Go worker, `go_knowledge_jobs` | Python worker, Celery |
 | Asynchronous workflows and message tasks | Go worker, `go_workflow_jobs` and `go_message_tasks` | Python worker, Celery |
 | Agent Calls | Go worker, `go_agent_call_jobs` | Python worker, Celery recovery |
+| External Agent requests | Go worker, `external_agent_commands` with `go_ready` and `go_leased` | Classic External Agent worker with `ready` and `leased` |
 
 Both backends store Agent Call history in `agent_calls`. A new Go call reserves
 its wakeup in the same transaction and keeps the classic `next_poll_at` in the
 future until completion. Never reset this column to move work across engines.
 The classic scheduler continues to handle shared periodic jobs. KnowledgeFS
 runs as a separate service in both configurations.
+
+### External Agents
+
+The existing Web client can use External Agents on either backend. The
+workspace feature `enable_external_agents` advertises the routes. Execution
+uses the separate `EXTERNAL_AGENTS_ENABLED` setting, off by default in
+1.21.1. Set it consistently on both APIs and workers before enabling calls.
+Use the same tenant keys and storage. Never copy credentials into a workflow
+DSL or edit job states to transfer work. To disable new admissions while
+finishing pending jobs, set `EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED=true`
+and leave the original consumers online until their jobs finish.
+
+On a shared database, confirm that all 17 existing External Agent tables
+are present before applying 024 and that outstanding calls on an older Go
+worker have finished before applying 025. The [migration notes](../go-api/migrations/README.md)
+describe how the separate recovery table avoids taking classic jobs.
+Use the [browser check](../go-api/internal/acceptance/web/README.md) to
+open the same asset and its monitoring page across a switch. A successful
+capabilities response alone does not establish remote provider availability.
 
 ## Switch and verify
 
