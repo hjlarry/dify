@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { api, web, submit, until } from './client.mjs'
 
-export async function createWorkflow({ p, call, text, button, input }) {
+export async function createWorkflow({ p, call, text, button, input }, { compact = false } = {}) {
   await text('Studio').first().click()
   const blank = text('Create from Blank').first()
   const create = button('Create').first()
@@ -16,7 +16,9 @@ export async function createWorkflow({ p, call, text, button, input }) {
   assert.ok(id)
   await p.waitForURL('**/app/' + id + '/workflow*')
   await text('User Input').last().click()
-  await text('Select Next Step').last().click()
+  // Selecting the entry node can open the block selector immediately.
+  if (!compact)
+    await text('Select Next Step').last().click()
   await text('LLM').last().click()
   const prompt = p.locator('[contenteditable=true]:visible').last()
   await prompt.click()
@@ -40,7 +42,10 @@ export async function createWorkflow({ p, call, text, button, input }) {
       && end?.outputs?.[0]?.variable === 'answer' && end.outputs[0].value_selector?.[1] === 'text'
   })
   await p.reload()
-  await p.locator('.react-flow__node').filter({ hasText: 'dify-local-chat' }).first().waitFor()
+  if (compact)
+    await p.locator('[data-schematic-node]').filter({ hasText: 'LLM' }).first().waitFor()
+  else
+    await p.locator('.react-flow__node').filter({ hasText: 'dify-local-chat' }).first().waitFor()
   await text('Publish').last().click()
   await text('Not published yet').first().waitFor()
   await submit(p, 'POST', '/workflows/publish', () => text('Publish').last().click())

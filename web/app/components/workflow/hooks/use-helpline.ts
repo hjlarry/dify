@@ -1,6 +1,7 @@
 import type { Node } from '../types'
-import { useCallback } from 'react'
+import { use, useCallback } from 'react'
 import { useStoreApi } from 'reactflow'
+import { SchematicModeContext } from '../schematic/context'
 import { useWorkflowStore } from '../store/workflow'
 import { BlockEnum, isTriggerNode } from '../types'
 
@@ -127,10 +128,13 @@ export const useHelpline = () => {
   const store = useStoreApi()
   const workflowStore = useWorkflowStore()
 
-  // Check if a node is an entry node (Start or Trigger)
-  const isEntryNode = useCallback((node: Node): boolean => {
-    return isTriggerNode(node.data.type) || node.data.type === BlockEnum.Start
-  }, [])
+  const schematic = use(SchematicModeContext)
+  const isEntryNode = useCallback(
+    (node: Node): boolean => {
+      return !schematic && (isTriggerNode(node.data.type) || node.data.type === BlockEnum.Start)
+    },
+    [schematic],
+  )
 
   // Get the actual alignment position of a node (accounting for wrapper offset)
   const getNodeAlignPosition = useCallback(
@@ -208,6 +212,7 @@ export const useHelpline = () => {
   )
 
   return {
+    getNodeAlignPosition,
     handleSetHelpline,
   }
 }

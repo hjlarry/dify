@@ -92,6 +92,7 @@ export const useWorkflowInit = () => {
 
       setData(initialData)
       workflowStore.setState({
+        syncedWorkflowFeatures: res.features,
         envSecrets: (initialData.environment_variables || [])
           .filter((env) => env.value_type === 'secret')
           .reduce(

@@ -8,19 +8,13 @@ When('I open the publish panel', async function (this: DifyWorld) {
 
 When('I publish the app', async function (this: DifyWorld) {
   const page = this.getPage()
-  const publishPanel = page
-    .getByRole('dialog')
-    .or(page.getByRole('alertdialog', { name: 'Publish' }))
+  const publishPanel = page.getByRole('dialog')
   await publishPanel.getByRole('button', { name: 'Publish', exact: true }).click()
-  await expect(page.getByRole('alertdialog', { name: 'Publish' })).toBeHidden()
 })
 
 Then('the app should be marked as published', async function (this: DifyWorld) {
   const page = this.getPage()
-  const logicView = page.getByRole('heading', { name: 'Logic view', exact: true })
-  const published = (await logicView.isVisible())
-    ? page.getByText('Published', { exact: true })
-    : page.getByRole('button', { name: 'Published' })
+  const published = page.getByRole('button', { name: 'Published' })
   await expect(published).toBeVisible({ timeout: 30_000 })
 
   const appId = this.createdAppIds.at(-1)

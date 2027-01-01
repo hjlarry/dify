@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Node } from '../types'
+import type { Edge, Node } from '../types'
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing'
 import { page, userEvent } from 'vite-plus/test/browser'
 import { EventEmitterContextProvider } from '@/context/event-emitter-provider'
@@ -15,9 +15,19 @@ import ScrollToSelectedNodeButton from '../header/scroll-to-selected-node-button
 import codeNode from '../nodes/code/default'
 import llmNode from '../nodes/llm/default'
 import Panel from '../panel'
+import conditional from '../schematic/__tests__/fixtures/conditional.json'
+import iteration from '../schematic/__tests__/fixtures/iteration.json'
+import { SchematicModeContext } from '../schematic/context'
 import { BlockEnum, ControlMode, PromptRole } from '../types'
+import { toGraphEdges, toGraphNodes } from '../utils/published-workflow'
+import { initialEdges, initialNodes } from '../utils/workflow-init'
 import { CanvasNodesCatalogProbe } from './canvas-nodes-catalog-probe'
-import { createNode, createStartNode } from './fixtures'
+import {
+  createNode,
+  createNodeTracing,
+  createStartNode,
+  createWorkflowRunningData,
+} from './fixtures'
 import { renderWorkflowBrowserComponent } from './workflow-browser-test-env'
 
 const fake = setupFakeApi({
@@ -53,6 +63,8 @@ async function renderEditor({
   mode = 'workflow',
   viewportWidth = 1400,
   nodes = [],
+  edges = [],
+  schematic = false,
   queryClient,
   children,
 }: {
@@ -60,6 +72,8 @@ async function renderEditor({
   mode?: 'workflow' | 'advanced-chat'
   viewportWidth?: number
   nodes?: Node[]
+  edges?: Edge[]
+  schematic?: boolean
   children?: ReactNode
 } = {}) {
   const { NavigationProvider } = createTestNavigation({ url: `/app/${TEST_APP_ID}/workflow` })
@@ -68,7 +82,7 @@ async function renderEditor({
     <DatasetsDetailProvider nodes={nodes}>
       <Workflow
         nodes={nodes}
-        edges={[]}
+        edges={edges}
         viewport={{ x: 0, y: 0, zoom: 1 }}
         sidePanel={
           <Panel
@@ -88,7 +102,9 @@ async function renderEditor({
     <NavigationProvider>
       <NuqsTestingAdapter>
         <EventEmitterContextProvider>
-          <div style={{ width: '100vw', height: '100vh' }}>{editor}</div>
+          <SchematicModeContext value={schematic}>
+            <div style={{ width: '100vw', height: '100vh' }}>{editor}</div>
+          </SchematicModeContext>
         </EventEmitterContextProvider>
       </NuqsTestingAdapter>
     </NavigationProvider>,
@@ -112,7 +128,7 @@ async function renderEditor({
           },
         ],
       },
-      historyStore: { nodes, edges: [] },
+      historyStore: { nodes, edges },
     },
   )
   // Even a toolbar-only test must let the mount request reach this test's fake before teardown.
@@ -215,67 +231,188 @@ it('scrolls to a node added outside the viewport after the canvas loads', async 
   await expect.element(target).toBeInViewport({ ratio: 1 })
 })
 
-it('keeps the expanded LLM chat prompt editor visible inside the node panel without collapsing', async () => {
-  const screen = await renderEditor({
-    nodes: [
-      createNode({
-        id: 'review-llm',
-        position: { x: 140, y: 140 },
-        data: {
-          ...llmNode.defaultValue,
-          type: BlockEnum.LLM,
-          title: 'Review LLM',
-          model: {
-            ...llmNode.defaultValue.model,
-            provider: 'openai',
-            name: 'gpt-4o',
-            mode: 'chat',
-          },
-          prompt_template: [
-            {
-              id: 'sys-1',
-              role: PromptRole.system,
-              text: 'You are a helpful reviewer.',
-            },
-          ],
-        },
-      }),
+function renderSchematic(graph: typeof conditional | typeof iteration) {
+  const nodes = toGraphNodes(graph)
+  const edges = toGraphEdges(graph)
+  return renderEditor({
+    schematic: true,
+    nodes: initialNodes(nodes, edges),
+    edges: initialEdges(edges, nodes),
+  })
+}
+
+// spec: workspace-engine-selection/work-directly-on-the-compact-canvas
+it('uses equal cards on the editable canvas and routes the IF and ELSE arms in separate rows', async () => {
+  const screen = await renderSchematic(conditional)
+  const canvas = screen.getByRole('region', { name: 'app.types.workflow' })
+  const card = (title: string) =>
+    canvas
+      .getByText(title, { exact: true })
+      .element()
+      .closest<HTMLElement>('[data-schematic-node]')!
+  const box = (title: string) => card(title).getBoundingClientRect()
+  await expect.element(canvas.getByText('IF/ELSE', { exact: true })).toBeVisible()
+  await expect
+    .poll(() => canvas.element().querySelectorAll('.react-flow__edge-path').length)
+    .toBe(6)
+  for (const node of conditional.nodes) {
+    const step = card(node.data.title)
+    expect([step.offsetWidth, step.offsetHeight]).toEqual([184, 64])
+  }
+  expect(box('LLM').left).toBeCloseTo(box('LLM 2').left)
+  expect(box('LLM').bottom).toBeLessThan(box('LLM 2').top)
+  expect(box('Template').top).toBeCloseTo(box('LLM').top)
+  for (const path of canvas.element().querySelectorAll('.react-flow__edge-path'))
+    expect(path.getAttribute('d')).not.toMatch(/[CQ]/)
+  const labels = canvas.element().querySelector('.react-flow__edgelabel-renderer')
+  expect(labels?.textContent).toContain('IF')
+  expect(labels?.textContent).toContain('ELSE')
+  expect(card('LLM').textContent).not.toContain('gpt-4o')
+  await canvas.getByText('LLM', { exact: true }).click()
+  await expect
+    .element(screen.getByRole('region', { name: 'LLM workflow.panel.nodePanel', exact: true }))
+    .toBeVisible()
+})
+
+// spec: workspace-engine-selection/trace-a-run-in-the-existing-editor
+it('keeps the last result on each compact step while the test panel is open', async () => {
+  const { store } = await renderSchematic(conditional)
+  const trace = createWorkflowRunningData({
+    tracing: [
+      createNodeTracing({ node_id: conditional.nodes[0]!.id, status: 'succeeded' }),
+      createNodeTracing({ node_id: conditional.nodes[1]!.id, status: 'running' }),
+      createNodeTracing({ node_id: conditional.nodes[1]!.id, status: 'failed' }),
     ],
   })
-
-  await screen.getByText('Review LLM', { exact: true }).click()
-  const panel = screen.getByRole('region', { name: 'Review LLM workflow.panel.nodePanel' })
-  const settingsTabPanel = panel.getByRole('tabpanel')
-  const expand = panel.getByRole('button', { name: 'share.chat.expand' })
-  const collapse = panel.getByRole('button', { name: 'share.chat.collapse' })
-  const promptText = panel.getByText('You are a helpful reviewer.', { exact: true })
-  await expect.element(promptText).toBeVisible()
-  await expand.click()
-  await expect.element(collapse).toBeVisible()
-  await expect.element(promptText).toBeVisible()
-
-  await expect
-    .poll(() => {
-      const areaBounds = settingsTabPanel.element().getBoundingClientRect()
-      const collapseBounds = collapse.element().getBoundingClientRect()
-      const promptBounds = promptText.element().getBoundingClientRect()
-      const editorBox = promptText.element().closest<HTMLElement>('[contenteditable="true"]')
-      const editorHeight = editorBox?.parentElement?.getBoundingClientRect().height ?? 0
-      return (
-        editorHeight > 200 &&
-        collapseBounds.top >= areaBounds.top &&
-        collapseBounds.right <= areaBounds.right &&
-        promptBounds.height > 0 &&
-        promptBounds.top >= areaBounds.top &&
-        promptBounds.bottom <= areaBounds.bottom
-      )
-    })
-    .toBe(true)
-
-  await collapse.click()
-  await expect.element(expand).toBeVisible()
-  await expect.element(promptText).toBeVisible()
+  store.setState({ workflowRunningData: trace, showDebugAndPreviewPanel: true })
+  const canvas = page.getByRole('region', { name: 'app.types.workflow' })
+  const step = (title: string) =>
+    canvas.getByText(title, { exact: true }).element().closest('[data-schematic-node]')
+  await expect.poll(() => step('Start')?.getAttribute('data-status')).toBe('succeeded')
+  expect(step('LLM')?.getAttribute('data-status')).toBe('failed')
+  expect(step('LLM 2')?.hasAttribute('data-status')).toBe(false)
+  store.setState({ showDebugAndPreviewPanel: false })
+  await expect.poll(() => step('LLM')?.hasAttribute('data-status')).toBe(false)
 })
+
+it('allows undo and redo when dragging a step from the first grid row', async () => {
+  const screen = await renderEditor({
+    schematic: true,
+    nodes: [
+      createStartNode({ id: 'drag-start', position: { x: 0, y: 0 }, data: { variables: [] } }),
+    ],
+  })
+  const canvas = screen.getByRole('region', { name: 'app.types.workflow' })
+  const step = canvas.getByText('Start', { exact: true })
+  const undo = screen.getByRole('button', { name: 'workflow.common.undo' })
+  const redo = screen.getByRole('button', { name: 'workflow.common.redo' })
+  await expect.element(step).toBeVisible()
+  const top = () => step.element().getBoundingClientRect().top
+  const start = top()
+  await userEvent.dragAndDrop(step, canvas, { targetPosition: { x: 630, y: 540 } })
+  await expect.element(undo).toBeEnabled()
+  const moved = top()
+  expect(moved).toBeGreaterThan(start + 40)
+  await undo.click()
+  await expect.poll(top).toBeCloseTo(start)
+  await redo.click()
+  await expect.poll(top).toBeCloseTo(moved)
+})
+
+// spec: workspace-engine-selection/inspect-and-edit-a-container
+it('opens children only in the iteration dialog, with the regular node panel', async () => {
+  const screen = await renderSchematic(iteration)
+  const canvas = screen.getByRole('region', { name: 'app.types.workflow' })
+  const container = canvas.getByText('Iteration', { exact: true })
+  await expect.element(container).toBeVisible()
+  expect(canvas.element().querySelectorAll('[data-schematic-node]')).toHaveLength(4)
+  await expect.element(canvas.getByText('Template', { exact: true })).not.toBeInTheDocument()
+  await container.click()
+  const dialog = page.getByRole('dialog', { name: 'Iteration' })
+  await expect.element(dialog).toBeVisible()
+  await dialog.getByText('Template', { exact: true }).click()
+  await expect
+    .element(dialog.getByRole('region', { name: 'Template workflow.panel.nodePanel' }))
+    .toBeVisible()
+  // Moving focus in a modal can scroll the React Flow wrapper independently
+  // of its viewport transform, pushing the first child into the top corner.
+  const flow = dialog.getByTestId('rf__wrapper').element()
+  flow.scrollBy(100, 100)
+  expect([flow.scrollLeft, flow.scrollTop]).toEqual([0, 0])
+  await dialog.getByRole('button', { name: 'workflow.common.configure' }).click()
+  await expect
+    .element(dialog.getByRole('region', { name: 'Iteration workflow.panel.nodePanel' }))
+    .toBeVisible()
+  await userEvent.keyboard('{Escape}')
+  await expect.element(dialog).not.toBeInTheDocument()
+  await expect.element(container).toBeVisible()
+})
+
+it.each([false, true])(
+  'keeps the expanded LLM chat prompt editor visible inside the node panel (compact: %s)',
+  async (schematic) => {
+    const screen = await renderEditor({
+      schematic,
+      nodes: [
+        createNode({
+          id: 'review-llm',
+          position: { x: 140, y: 140 },
+          data: {
+            ...llmNode.defaultValue,
+            type: BlockEnum.LLM,
+            title: 'Review LLM',
+            model: {
+              ...llmNode.defaultValue.model,
+              provider: 'openai',
+              name: 'gpt-4o',
+              mode: 'chat',
+            },
+            prompt_template: [
+              {
+                id: 'sys-1',
+                role: PromptRole.system,
+                text: 'You are a helpful reviewer.',
+              },
+            ],
+          },
+        }),
+      ],
+    })
+
+    await screen.getByText('Review LLM', { exact: true }).click()
+    const panel = screen.getByRole('region', { name: 'Review LLM workflow.panel.nodePanel' })
+    const settingsTabPanel = panel.getByRole('tabpanel')
+    const expand = panel.getByRole('button', { name: 'share.chat.expand' })
+    const collapse = panel.getByRole('button', { name: 'share.chat.collapse' })
+    const promptText = panel.getByText('You are a helpful reviewer.', { exact: true })
+    await expect.element(promptText).toBeVisible()
+    await expand.click()
+    await expect.element(collapse).toBeVisible()
+    await expect.element(promptText).toBeVisible()
+
+    await expect
+      .poll(() => {
+        const areaBounds = settingsTabPanel.element().getBoundingClientRect()
+        const collapseBounds = collapse.element().getBoundingClientRect()
+        const promptBounds = promptText.element().getBoundingClientRect()
+        const editorBox = promptText.element().closest<HTMLElement>('[contenteditable="true"]')
+        const editorHeight = editorBox?.parentElement?.getBoundingClientRect().height ?? 0
+        return (
+          editorHeight > 200 &&
+          collapseBounds.top >= areaBounds.top &&
+          collapseBounds.right <= areaBounds.right &&
+          promptBounds.height > 0 &&
+          promptBounds.top >= areaBounds.top &&
+          promptBounds.bottom <= areaBounds.bottom
+        )
+      })
+      .toBe(true)
+
+    await collapse.click()
+    await expect.element(expand).toBeVisible()
+    await expect.element(promptText).toBeVisible()
+  },
+)
 
 it('places comments in bottom-bar padding and keeps a mode button clickable over the draft', async () => {
   const screen = await renderEditor()

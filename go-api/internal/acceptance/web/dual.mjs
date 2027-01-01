@@ -69,25 +69,29 @@ async function runEcho(context, token, engine, output = 'echo') {
   }
 }
 
-// spec: workspace-engine-selection/edit-a-prompt-and-reopen-in-classic
 async function checkPublishedOutput({ p, button, context }, id, token) {
   const path = '/apps/' + id + '/workflows/'
   await p.goto(web + '/app/' + id + '/workflow')
-  await button('Output').click()
-  const name = p.getByRole('textbox', { name: /start\.query/ })
+  const output = p.locator('[data-schematic-node="end"]')
+  await output.click()
+  const name = p.getByPlaceholder('Variable name', { exact: true }).first()
   assert.equal(await name.inputValue(), 'echo')
-  await name.fill('reply')
-  await submit(p, 'POST', path + 'draft', () => button('Save').click())
+  await submit(p, 'POST', path + 'draft', async () => {
+    await name.fill('reply')
+    await name.blur()
+  })
   await p.reload()
-  await button('Output').click()
+  await output.click()
+  await name.waitFor()
   assert.equal(await name.inputValue(), 'reply')
   await runEcho(context, token, 'go')
 
   await button('Publish').click()
-  const dialog = p.getByRole('alertdialog')
+  const dialog = p.getByRole('dialog')
   await submit(p, 'POST', path + 'publish', () =>
-    dialog.getByRole('button', { name: 'Publish' }).click())
-  await dialog.waitFor({ state: 'hidden' })
+    dialog.getByRole('button', { name: 'Publish Update', exact: true }).click())
+  await dialog.getByRole('button', { name: 'Published', exact: true }).waitFor()
+  await p.keyboard.press('Escape')
   await runEcho(context, token, 'go', 'reply')
   await p.goto(web + '/apps?settings=workspace-version')
 }

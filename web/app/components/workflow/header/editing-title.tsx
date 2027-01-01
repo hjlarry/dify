@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useStore } from '@/app/components/workflow/store/workflow'
 import { useFormatTimeFromNow } from '@/hooks/use-format-time-from-now'
 import useTimestamp from '@/hooks/use-timestamp'
+import { DraftConflict } from '../schematic/conflict'
 
 function EditingTitle({ saveStatus }: { saveStatus?: ReactNode }) {
   const { t } = useTranslation(['workflow'])
@@ -11,6 +12,9 @@ function EditingTitle({ saveStatus }: { saveStatus?: ReactNode }) {
   const draftUpdatedAt = useStore((state) => state.draftUpdatedAt)
   const publishedAt = useStore((state) => state.publishedAt)
   const isSyncingWorkflowDraft = useStore((s) => s.isSyncingWorkflowDraft)
+
+  const conflict = useStore((s) => s.draftConflict)
+  if (conflict) return <DraftConflict />
 
   return (
     <div

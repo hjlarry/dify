@@ -1,7 +1,7 @@
 import type { EdgeProps } from 'reactflow'
 import type { Edge, OnSelectBlock } from './types'
 import { intersection } from 'es-toolkit/array'
-import { memo, useMemo, useState } from 'react'
+import { memo, use, useMemo, useState } from 'react'
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, Position } from 'reactflow'
 import BlockSelector from './block-selector'
 import { NESTED_ELEMENT_Z_INDEX } from './constants'
@@ -10,6 +10,8 @@ import { useAvailableBlocks } from './hooks/use-available-blocks'
 import { useEdgeAccessibleLabel } from './hooks/use-edge-accessible-label'
 import { useNodesInteractions } from './hooks/use-nodes-interactions'
 import { ErrorHandleTypeEnum } from './nodes/_base/components/error-handle/types'
+import { BranchPill } from './schematic/branch-pill'
+import { SchematicAddContext, SchematicRoutesContext } from './schematic/context'
 import { NodeRunningStatus } from './types'
 import { getEdgeColor } from './utils/edge'
 
@@ -27,19 +29,23 @@ const CustomEdge = ({
   selected,
 }: EdgeProps) => {
   const edgeAccessibleLabelRef = useEdgeAccessibleLabel(source, target, sourceHandleId)
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX: sourceX - 8,
-    sourceY,
-    sourcePosition: Position.Right,
-    targetX: targetX + 8,
-    targetY,
-    targetPosition: Position.Left,
-    curvature: 0.16,
-  })
+  const route = use(SchematicRoutesContext)?.get(id)
+  const [edgePath, labelX, labelY] = route
+    ? ([route.path, route.label.x, route.label.y] as const)
+    : getBezierPath({
+        sourceX: sourceX - 8,
+        sourceY,
+        sourcePosition: Position.Right,
+        targetX: targetX + 8,
+        targetY,
+        targetPosition: Position.Left,
+        curvature: 0.16,
+      })
   const [open, setOpen] = useState(false)
   const [isTriggerHovered, setIsTriggerHovered] = useState(false)
   const [isTriggerFocused, setIsTriggerFocused] = useState(false)
-  const { handleNodeAdd } = useNodesInteractions()
+  const interactions = useNodesInteractions()
+  const handleNodeAdd = use(SchematicAddContext) ?? interactions.handleNodeAdd
   const { availablePrevBlocks } = useAvailableBlocks(
     (data as Edge['data'])!.targetType,
     (data as Edge['data'])?.isInIteration || (data as Edge['data'])?.isInLoop,
@@ -124,8 +130,21 @@ const CustomEdge = ({
             strokeDasharray: data._isTemp ? '8 8' : undefined,
           }}
         />
+        {route && (
+          <path
+            aria-hidden
+            pointerEvents="none"
+            transform={`translate(${route.end.x - 7} ${route.end.y})`}
+            d="M -8 -4 L 0 0 L -8 4 Z"
+            fill={linearGradientId ? getEdgeColor(_targetRunningStatus) : stroke}
+            opacity={data._dimmed ? 0.3 : data._waitingRun ? 0.7 : 1}
+          />
+        )}
       </g>
       <EdgeLabelRenderer>
+        {route && !isTriggerVisible && sourceHandleId && (
+          <BranchPill source={source} handle={sourceHandleId} position={route.label} />
+        )}
         <div
           className="nopan nodrag transition-opacity duration-150"
           style={{

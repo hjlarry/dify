@@ -1,4 +1,4 @@
-@workflows @authenticated @core @classic-editor
+@workflows @authenticated @core
 Feature: Published workflow version isolation
   Scenario: Visitors receive draft changes only after the author publishes an update
     Given a template workflow returning "E2EPublishedResult" has been published

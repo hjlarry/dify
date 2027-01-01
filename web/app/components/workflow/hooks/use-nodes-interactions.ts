@@ -16,7 +16,7 @@ import type { RAGPipelineVariables } from '@/models/pipeline'
 import { useQuery } from '@tanstack/react-query'
 import { produce } from 'immer'
 import { useAtomValue } from 'jotai'
-import { useRef, useState } from 'react'
+import { use, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getConnectedEdges, getOutgoers, useReactFlow } from 'reactflow'
 import {
@@ -54,8 +54,9 @@ import { CUSTOM_LOOP_START_NODE } from '../nodes/loop-start/constants'
 import { useNodeLoopInteractions } from '../nodes/loop/use-interactions'
 import { getTransferredToolData } from '../nodes/tool/authorization-config'
 import { CUSTOM_NOTE_NODE } from '../note-node/constants'
+import { SchematicModeContext } from '../schematic/context'
 import { useWorkflowStore } from '../store/workflow'
-import { BlockEnum, ControlMode, isTriggerNode } from '../types'
+import { BlockEnum, ControlMode } from '../types'
 import {
   isClipboardEdgeStructurallyValid,
   isClipboardNodeStructurallyValid,
@@ -83,15 +84,6 @@ import { useNodesMetaData } from './use-nodes-meta-data'
 import { useNodesSyncDraft } from './use-nodes-sync-draft'
 import { useNodesReadOnly, useWorkflow, useWorkflowReadOnly } from './use-workflow'
 import { useWorkflowHistory, WorkflowHistoryEvent } from './use-workflow-history'
-
-// Entry node deletion restriction has been removed to allow empty workflows
-
-// Entry node (Start/Trigger) wrapper offsets for alignment
-// Must match the values in use-helpline.ts
-const ENTRY_NODE_WRAPPER_OFFSET = {
-  x: 0,
-  y: 21, // Adjusted based on visual testing feedback
-} as const
 
 function needsPendingInlineAgentBinding(defaultValue?: unknown) {
   if (!defaultValue || typeof defaultValue !== 'object' || !('agent_binding' in defaultValue))
@@ -177,6 +169,7 @@ const isNoteLinkClickTarget = (target: EventTarget | null, node: Node) => {
 }
 
 export const useNodesInteractions = () => {
+  const schematic = use(SchematicModeContext)
   const { t } = useTranslation(['workflow'] as const)
   const isChatflow = useAtomValue(isChatflowAtom)
   const resourceKind = useAtomValue(editorResourceKindAtom)
@@ -193,11 +186,11 @@ export const useNodesInteractions = () => {
   const { getAfterNodesInSameBranch } = useWorkflow()
   const { getNodesReadOnly } = useNodesReadOnly()
   const { getWorkflowReadOnly } = useWorkflowReadOnly()
-  const { handleSetHelpline } = useHelpline()
+  const { handleSetHelpline, getNodeAlignPosition } = useHelpline()
   const { handleNodeIterationChildDrag, handleNodeIterationChildrenCopy } =
     useNodeIterationInteractions()
   const { handleNodeLoopChildDrag, handleNodeLoopChildrenCopy } = useNodeLoopInteractions()
-  const dragNodeStartPosition = useRef({ x: 0, y: 0 })
+  const dragNodeStartPositionRef = useRef<Node['position'] | null>(null)
   const { nodesMap: nodesMetaDataMap } = useNodesMetaData()
 
   const { saveStateToHistory, undo, redo } = useWorkflowHistory()
@@ -239,15 +232,8 @@ export const useNodesInteractions = () => {
 
     if (getNodesReadOnly()) return
 
-    if (node.type === CUSTOM_ITERATION_START_NODE || node.type === CUSTOM_NOTE_NODE) {
-      return
-    }
-
-    if (node.type === CUSTOM_LOOP_START_NODE || node.type === CUSTOM_NOTE_NODE) {
-      return
-    }
-
-    dragNodeStartPosition.current = {
+    if (node.type === CUSTOM_ITERATION_START_NODE || node.type === CUSTOM_LOOP_START_NODE) return
+    dragNodeStartPositionRef.current = {
       x: node.position.x,
       y: node.position.y,
     }
@@ -274,23 +260,11 @@ export const useNodesInteractions = () => {
     const newNodes = produce(nodes, (draft) => {
       const currentNode = draft.find((n) => n.id === node.id)!
 
-      // Check if current dragging node is an entry node
-      const isCurrentEntryNode = isTriggerNode(node.data.type) || node.data.type === BlockEnum.Start
-
-      // X-axis alignment with offset consideration
+      // Match the point the guide used, including the classic entry wrapper.
+      const anchor = getNodeAlignPosition(node)
       if (showVerticalHelpLineNodesLength > 0) {
-        const targetNode = showVerticalHelpLineNodes[0]
-        const isTargetEntryNode =
-          isTriggerNode(targetNode!.data.type) || targetNode!.data.type === BlockEnum.Start
-
-        // Calculate the wrapper position needed to align the inner nodes
-        // Target inner position = target.position + target.offset
-        // Current inner position should equal target inner position
-        // So: current.position + current.offset = target.position + target.offset
-        // Therefore: current.position = target.position + target.offset - current.offset
-        const targetOffset = isTargetEntryNode ? ENTRY_NODE_WRAPPER_OFFSET.x : 0
-        const currentOffset = isCurrentEntryNode ? ENTRY_NODE_WRAPPER_OFFSET.x : 0
-        currentNode.position.x = targetNode!.position.x + targetOffset - currentOffset
+        const target = getNodeAlignPosition(showVerticalHelpLineNodes[0]!)
+        currentNode.position.x = target.x - (anchor.x - node.position.x)
       } else if (restrictPosition.x !== undefined) {
         currentNode.position.x = restrictPosition.x
       } else if (restrictLoopPosition.x !== undefined) {
@@ -299,15 +273,9 @@ export const useNodesInteractions = () => {
         currentNode.position.x = node.position.x
       }
 
-      // Y-axis alignment with offset consideration
       if (showHorizontalHelpLineNodesLength > 0) {
-        const targetNode = showHorizontalHelpLineNodes[0]
-        const isTargetEntryNode =
-          isTriggerNode(targetNode!.data.type) || targetNode!.data.type === BlockEnum.Start
-
-        const targetOffset = isTargetEntryNode ? ENTRY_NODE_WRAPPER_OFFSET.y : 0
-        const currentOffset = isCurrentEntryNode ? ENTRY_NODE_WRAPPER_OFFSET.y : 0
-        currentNode.position.y = targetNode!.position.y + targetOffset - currentOffset
+        const target = getNodeAlignPosition(showHorizontalHelpLineNodes[0]!)
+        currentNode.position.y = target.y - (anchor.y - node.position.y)
       } else if (restrictPosition.y !== undefined) {
         currentNode.position.y = restrictPosition.y
       } else if (restrictLoopPosition.y !== undefined) {
@@ -324,19 +292,15 @@ export const useNodesInteractions = () => {
 
     if (getNodesReadOnly()) return
 
-    const { x, y } = dragNodeStartPosition.current
-    if (!(x === node.position.x && y === node.position.y)) {
-      setHelpLineHorizontal()
-      setHelpLineVertical()
-      handleSyncWorkflowDraft()
-
-      if (x !== 0 && y !== 0) {
-        // selecting a note will trigger a drag stop event with x and y as 0
-        saveStateToHistory(WorkflowHistoryEvent.NodeDragStop, {
-          nodeId: node.id,
-        })
-      }
-    }
+    const start = dragNodeStartPositionRef.current
+    dragNodeStartPositionRef.current = null
+    setHelpLineHorizontal()
+    setHelpLineVertical()
+    if (!start || (start.x === node.position.x && start.y === node.position.y)) return
+    if (!schematic || node.type === CUSTOM_NOTE_NODE) handleSyncWorkflowDraft()
+    // Zero is a valid grid coordinate. Note selection can also emit drag-stop.
+    if (node.type !== CUSTOM_NOTE_NODE)
+      saveStateToHistory(WorkflowHistoryEvent.NodeDragStop, { nodeId: node.id })
   }
 
   const handleNodeEnter: NodeMouseHandler = (_, node) => {

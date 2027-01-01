@@ -37,6 +37,9 @@ export type WorkflowDraftSliceShape = {
   setBackupDraft: (backupDraft?: WorkflowDraftSliceShape['backupDraft']) => void
   debouncedSyncWorkflowDraft: DebouncedFunc
   syncWorkflowDraftHash: string
+  syncedWorkflowFeatures?: Record<string, unknown>
+  syncedWorkflowGraph?: { nodes: unknown[]; edges: unknown[] }
+  draftConflict?: boolean
   syncedAgentBindings: Record<string, string>
   syncWorkflowDraftIsEmpty: boolean | undefined
   setSyncWorkflowDraftHash: (hash: string, graph?: { nodes: unknown[]; edges: unknown[] }) => void
@@ -68,6 +71,8 @@ export const createWorkflowDraftSlice: StateCreator<WorkflowDraftSliceShape> = (
     setSyncWorkflowDraftHash: (syncWorkflowDraftHash, graph) =>
       set(() => ({
         syncWorkflowDraftHash,
+        syncedWorkflowGraph: graph,
+        draftConflict: false,
         ...(graph && { syncedAgentBindings: getAgentBindings(graph.nodes) }),
         syncWorkflowDraftIsEmpty: graph
           ? graph.nodes.length === 0 && graph.edges.length === 0

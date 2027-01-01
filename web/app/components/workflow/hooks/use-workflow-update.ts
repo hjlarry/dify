@@ -1,12 +1,14 @@
 import type { WorkflowDataUpdater } from '../types'
-import { useCallback } from 'react'
+import { use, useCallback } from 'react'
 import { useReactFlow } from 'reactflow'
 import { useEventEmitterContextContext } from '@/context/event-emitter'
 import { WORKFLOW_DATA_UPDATE } from '../constants'
+import { SchematicModeContext } from '../schematic/context'
 import { initialEdges, initialNodes } from '../utils/workflow-init'
 
 export const useWorkflowUpdate = () => {
   const reactflow = useReactFlow()
+  const schematic = use(SchematicModeContext)
   const { eventEmitter } = useEventEmitterContextContext()
 
   const handleUpdateWorkflowCanvas = useCallback(
@@ -27,6 +29,7 @@ export const useWorkflowUpdate = () => {
       })
 
       if (
+        !schematic &&
         viewport &&
         typeof viewport.x === 'number' &&
         typeof viewport.y === 'number' &&
@@ -34,7 +37,7 @@ export const useWorkflowUpdate = () => {
       )
         reactflow.setViewport(viewport)
     },
-    [eventEmitter, reactflow],
+    [eventEmitter, reactflow, schematic],
   )
 
   return {

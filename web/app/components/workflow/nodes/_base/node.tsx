@@ -3,7 +3,7 @@ import type { NodeProps } from '@/app/components/workflow/types'
 import { cn } from '@langgenius/dify-ui/cn'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
-import { useMemo, useRef } from 'react'
+import { use, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import BlockIcon from '@/app/components/workflow/block-icon'
 import { ToolType } from '@/app/components/workflow/block-selector/types'
@@ -25,6 +25,9 @@ import useInspectVarsCrud from '../../hooks/use-inspect-vars-crud'
 import { useNodePluginInstallation } from '../../hooks/use-node-plugin-installation'
 import { useToolIconSources } from '../../hooks/use-tool-icon'
 import { useNodesReadOnly } from '../../hooks/use-workflow'
+import { SchematicCard } from '../../schematic/card'
+import { SchematicModeContext } from '../../schematic/context'
+import { SchematicPorts } from '../../schematic/ports'
 import AddVariablePopupWithPosition from './components/add-variable-popup-with-position'
 import EntryNodeContainer from './components/entry-node-container'
 import { StartNodeTypeEnum } from './components/entry-node-container.types'
@@ -48,6 +51,7 @@ type BaseNodeProps = NodeProps & {
 
 const BaseNode = ({ id, data, children }: BaseNodeProps) => {
   const { t } = useTranslation(['workflow', 'plugin', 'workflowLogic'])
+  const schematic = use(SchematicModeContext)
   const nodeRef = useRef<HTMLDivElement>(null)
   const { nodesReadOnly } = useNodesReadOnly()
 
@@ -128,6 +132,44 @@ const BaseNode = ({ id, data, children }: BaseNodeProps) => {
     return null
   }, [data._loopIndex, data._runningStatus, t])
 
+  const overlay = (
+    <>
+      {pluginInstallLocked && (
+        <button
+          type="button"
+          disabled
+          aria-label={t(($) => $.installPlugin, { ns: 'plugin' })}
+          className="pointer-events-auto absolute inset-0 z-30 rounded-2xl border-0 bg-workflow-block-parma-bg opacity-80 backdrop-blur-[2px]"
+        />
+      )}
+      {!pluginInstallLocked && (data._dimmed || pluginDimmed) && (
+        <div
+          className="pointer-events-none absolute inset-0 z-20 rounded-2xl bg-workflow-block-parma-bg opacity-50 transition-opacity"
+          data-testid="workflow-node-install-overlay"
+        />
+      )}
+    </>
+  )
+  const controls = (
+    <>
+      {data._showAddVariablePopup && <AddVariablePopupWithPosition nodeId={id} />}
+      {!data._runningStatus && !nodesReadOnly && !data._isCandidate && (
+        <NodeControl id={id} data={data} pluginInstallLocked={pluginInstallLocked} />
+      )}
+    </>
+  )
+
+  if (schematic) {
+    return (
+      <SchematicCard id={id} data={data} selected={showSelectedBorder} toolIcons={toolIcons}>
+        {overlay}
+        {controls}
+        <SchematicPorts id={id} data={data} />
+        {editors.length > 0 && <NodeEditorAvatars editors={editors} maxVisible={1} />}
+      </SchematicCard>
+    )
+  }
+
   const nodeContent = (
     <div
       className={cn(
@@ -144,20 +186,7 @@ const BaseNode = ({ id, data, children }: BaseNodeProps) => {
         height: isContainerNode(data.type) ? data.height : 'auto',
       }}
     >
-      {pluginInstallLocked && (
-        <button
-          type="button"
-          disabled
-          aria-label={t(($) => $.installPlugin, { ns: 'plugin' })}
-          className="pointer-events-auto absolute inset-0 z-30 rounded-2xl border-0 bg-workflow-block-parma-bg opacity-80 backdrop-blur-[2px]"
-        />
-      )}
-      {!pluginInstallLocked && (data._dimmed || pluginDimmed) && (
-        <div
-          className="pointer-events-none absolute inset-0 z-20 rounded-2xl bg-workflow-block-parma-bg opacity-50 transition-opacity"
-          data-testid="workflow-node-install-overlay"
-        />
-      )}
+      {overlay}
       {data.type === BlockEnum.DataSource && (
         <div className="absolute -inset-0.5 -top-5.5 z-[-1] rounded-[18px] bg-node-data-source-bg p-0.5 backdrop-blur-[6px]">
           <div className="flex h-5 items-center px-2.5 system-2xs-semibold-uppercase text-text-tertiary">
@@ -181,12 +210,9 @@ const BaseNode = ({ id, data, children }: BaseNodeProps) => {
           data._isBundled && 'shadow-lg!',
         )}
       >
-        {data._showAddVariablePopup && <AddVariablePopupWithPosition nodeId={id} />}
+        {controls}
         {data.type === BlockEnum.Iteration && <NodeResizer nodeId={id} nodeData={data} />}
         {data.type === BlockEnum.Loop && <NodeResizer nodeId={id} nodeData={data} />}
-        {!data._runningStatus && !nodesReadOnly && !data._isCandidate && (
-          <NodeControl id={id} data={data} pluginInstallLocked={pluginInstallLocked} />
-        )}
         {data.type !== BlockEnum.StartPlaceholder && !data._isCandidate && (
           <NodeTargetHandle
             id={id}

@@ -56,6 +56,7 @@ export const useWorkflowRefreshDraft = () => {
               options?.preserveViewport ? { ...graph, viewport: undefined } : graph,
             )
           }
+          workflowStore.setState({ syncedWorkflowFeatures: response.features })
           setSyncWorkflowDraftHash(response.hash, response.graph)
           setEnvSecrets(
             (response.environment_variables || [])

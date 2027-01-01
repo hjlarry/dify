@@ -1,8 +1,10 @@
 import type { ReactFlowProps } from 'reactflow'
 import { cn } from '@langgenius/dify-ui/cn'
-import { useRef, useState } from 'react'
+import { use, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import ReactFlow from 'reactflow'
+import { SchematicModeContext } from '../schematic/context'
+import { SchematicLayout } from '../schematic/layout'
 import { useWorkflowHotkeys } from './use-workflow-hotkeys'
 
 export function WorkflowCanvas({
@@ -18,6 +20,7 @@ export function WorkflowCanvas({
   ...props
 }: Omit<ReactFlowProps, 'panOnScroll' | 'zoomOnScroll' | 'zoomOnPinch'>) {
   const canvasRef = useRef<HTMLDivElement>(null)
+  const schematic = use(SchematicModeContext)
   const { t } = useTranslation(['app'])
   const [canvasHasFocus, setCanvasHasFocus] = useState(false)
   useWorkflowHotkeys(canvasRef, canvasHasFocus)
@@ -35,7 +38,7 @@ export function WorkflowCanvas({
     canvasRef.current?.focus({ preventScroll: true })
   }
 
-  return (
+  const canvas = (
     <ReactFlow
       {...props}
       panOnScroll
@@ -95,5 +98,10 @@ export function WorkflowCanvas({
         onMoveStart?.(event, viewport)
       }}
     />
+  )
+  return schematic && props.nodes ? (
+    <SchematicLayout seed={props.nodes}>{canvas}</SchematicLayout>
+  ) : (
+    canvas
   )
 }

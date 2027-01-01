@@ -35,80 +35,107 @@ async function cloneClassic(ui, seed) {
   return { id: app.id, path, draft }
 }
 
+const cards = p => p.locator('[data-schematic-node]')
+const modelCard = p => cards(p).filter({ hasText: 'LLM' }).first()
+const prompt = p => p.locator('[contenteditable="true"][role="textbox"]:visible').first()
+const workflowURL = app => web + '/app/' + app.id + '/workflow'
+
+async function openPrompt(p, app) {
+  await p.goto(workflowURL(app))
+  await modelCard(p).click()
+  await prompt(p).waitFor()
+}
+
+async function replacePrompt(p, value) {
+  const editor = prompt(p)
+  await editor.click()
+  await p.keyboard.press('ControlOrMeta+a')
+  await p.keyboard.press('Backspace')
+  await until('cleared prompt', async () => (await editor.innerText()).trim() === '')
+  await p.keyboard.type(value)
+  await editor.blur()
+  await until('edited prompt', async () => await editor.innerText() === value)
+}
+
+async function editPrompt({ p, call }, { path }, value) {
+  await submit(p, 'POST', '/' + path, () => replacePrompt(p, value))
+  await until('prompt autosaved', async () => promptOf((await call('GET', path)).graph).text === value)
+  return call('GET', path)
+}
+
+// spec: workspace-engine-selection/work-directly-on-the-compact-canvas
 async function exerciseStudio(ui, app) {
-  const { id, draft, path } = app
-  const { p, button, call, text } = ui
+  const { p } = ui
+  const { draft } = app
   const next = 'Reply with hello world. Keep it short.'
-  await p.goto(web + '/app/' + id + '/workflow')
-  await text('Logic view').waitFor()
-  await button('LLM').click()
-  const prompt = p.getByRole('textbox', { name: /prompt.*system/i })
-  assert.equal(await prompt.inputValue(), promptOf(draft.graph).text)
-  await prompt.fill(next)
-  assert.ok(await button('Test Run').isDisabled())
-  const update = await submit(p, 'POST', '/' + path, () => button('Save').click())
-  assert.notEqual(update.hash, draft.hash)
-  const saved = await call('GET', path)
-  assert.equal(saved.hash, update.hash)
+  await openPrompt(p, app)
+  const sizes = await cards(p).evaluateAll(steps => steps.map(step => [step.offsetWidth, step.offsetHeight]))
+  assert.deepEqual(sizes, [[184, 64], [184, 64], [184, 64]])
+  assert.equal(await cards(p).filter({ hasText: 'dify-local-chat' }).count(), 0)
+  assert.equal(await prompt(p).innerText(), promptOf(draft.graph).text)
+  const saved = await editPrompt(ui, app, next)
+  assert.notEqual(saved.hash, draft.hash)
   const expected = structuredClone(draft.graph)
   promptOf(expected).text = next
   assert.deepEqual(saved.graph, expected)
   for (const field of ['features', 'conversation_variables', 'environment_variables'])
     assert.deepEqual(saved[field], draft[field], field)
-
-  await button('Test Run').click()
-  const panel = p.getByRole('complementary', { name: 'Test Run' })
-  await panel.getByRole('button', { name: 'Test Run' }).click()
-  await panel.getByRole('status').getByText('Success').waitFor({ timeout: 45_000 })
-  assert.match(await panel.getByRole('status').textContent(), /Total Tokens7/)
-  assert.equal(await panel.locator('summary').count(), 3)
-  const step = panel.locator('details').filter({ hasText: 'LLM' })
-  await step.locator('summary').click()
-  await step.getByText('Input', { exact: true }).waitFor()
-  await step.getByText('Output', { exact: true }).waitFor()
-  assert.match(await step.innerText(), /hello world/)
-  assert.equal(await p.locator('.react-flow__node').filter({ hasText: 'Success' }).count(), 3)
   return saved
 }
 
+// spec: workspace-engine-selection/trace-a-run-in-the-existing-editor
+async function runDraft({ p, text, button }, app, engine) {
+  const [run] = await Promise.all([
+    p.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/' + app.path + '/run')),
+    button(/^Test Run\b/).click(),
+  ])
+  assert.equal(run.status(), 200)
+  assert.equal(run.headers()['x-dify-engine'], engine)
+  await text('DETAIL').click()
+  await p.getByRole('status').getByText('Success', { exact: true }).waitFor({ timeout: 55_000 })
+  if (engine === 'go') {
+    await p.locator('dl').getByText('7 tokens', { exact: true }).waitFor()
+    await until('three completed steps', async () => await p.locator('[data-schematic-node][data-status="succeeded"]').count() === 3)
+    await p.getByText(/^tracing$/i).click()
+    await text('LLM').last().click()
+    await until('LLM output in the trace', async () => /"text":\s*"hello\s+world"/.test(await p.locator('body').innerText()))
+  }
+}
+
 async function checkConflict(ui, app, saved) {
-  const { p, call, button, text, expectDraftConflict } = ui
+  const { p, call, button, expectDraftConflict } = ui
   const { path, id } = app
-  await button('LLM').click()
-  const prompt = p.getByRole('textbox', { name: /prompt.*system/i })
-  await prompt.fill('Keep this local edit')
+  await openPrompt(p, app)
   const graph = structuredClone(saved.graph)
   const other = 'Reply with hello world. Edited by another author.'
   promptOf(graph).text = other
   const { features, conversation_variables, hash } = saved
   await call('POST', path, { graph, features, conversation_variables, hash })
   expectDraftConflict(id)
-  await submit(p, 'POST', '/' + path, () => button('Save').click(), 409)
-  await text('Resolve conflict').waitFor()
-  assert.equal(await prompt.inputValue(), 'Keep this local edit')
+  await submit(p, 'POST', '/' + path, () => replacePrompt(p, 'Keep this local edit'), 409)
+  await button('Resolve conflict').waitFor()
+  assert.equal(await prompt(p).innerText(), 'Keep this local edit')
   assert.equal(promptOf((await call('GET', path)).graph).text, other)
   await button('Resolve conflict').click()
   await button('Discard changes and reload').click()
-  await until('newer draft reloaded', async () => await prompt.inputValue() === other)
-  await prompt.fill(promptOf(saved.graph).text)
-  await submit(p, 'POST', '/' + path, () => button('Save').click())
-  await until('save acknowledged', async () => button('Test Run').isEnabled())
+  await button('Resolve conflict').waitFor({ state: 'hidden' })
+  await modelCard(p).click()
+  await until('newer draft reloaded', async () => await prompt(p).innerText() === other)
+  const restored = await editPrompt(ui, app, promptOf(saved.graph).text)
+  assert.deepEqual(restored.graph, saved.graph)
 }
 
 async function exerciseModelSettings({ p, call, button }, { path }, saved) {
   const modelOf = graph => graph.nodes.find(n => n.data.type === 'llm').data.model
   const original = modelOf(saved.graph).completion_params
   assert.equal(original.temperature, undefined, 'use the default Ollama canvas without a temperature override')
-  await button('LLM').click()
+  await button('Model Settings').click()
+  const toggle = p.getByText('Temperature', { exact: true }).first()
+    .locator('xpath=ancestor::*[.//*[@role="switch"]][1]').getByRole('switch').first()
   for (const enabled of [true, false]) {
-    await button('Model Settings').click()
-    const settings = p.getByRole('dialog', { name: 'Model Settings' })
-    const toggle = settings.getByRole('switch', { name: 'Temperature', exact: true })
+    await toggle.waitFor()
     assert.equal(await toggle.isChecked(), !enabled)
-    await toggle.click()
-    await settings.getByRole('button', { name: 'Close' }).click()
-    await submit(p, 'POST', '/' + path, () => button('Save').click())
-    await until('parameter change acknowledged', async () => button('Test Run').isEnabled())
+    await submit(p, 'POST', '/' + path, () => toggle.click())
     const current = await call('GET', path)
     const model = modelOf(current.graph)
     if (enabled) {
@@ -119,98 +146,56 @@ async function exerciseModelSettings({ p, call, button }, { path }, saved) {
       assert.deepEqual(current.graph, saved.graph)
     }
   }
+  await p.keyboard.press('Escape')
 }
 
-async function startFromBlank({ p, call, button, text }, mode) {
-  const { id } = await call('POST', 'apps', { name: 'Create ' + mode + ' ' + Date.now(), mode }, 201)
+async function startChatflow(ui) {
+  const { p, call, button } = ui
+  const { id } = await call('POST', 'apps', { name: 'Create chatflow ' + Date.now(), mode: 'advanced-chat' }, 201)
   const path = 'apps/' + id + '/workflows/draft'
-  const publishPath = 'apps/' + id + '/workflows/publish'
-  let writes = 0
-  let publications = 0
-  const count = (request) => {
-    if (request.method() !== 'POST')
-      return
-    if (request.url().endsWith('/' + path))
-      writes++
-    if (request.url().endsWith('/' + publishPath))
-      publications++
-  }
-  p.on('request', count)
-  await p.goto(web + '/app/' + id + '/workflow')
-  await text('Logic view').waitFor()
-  await button('Create').click()
-  await button('LLM').click()
-  const prompt = p.getByRole('textbox', { name: /prompt.*user/i })
-  const value = await prompt.inputValue()
-  assert.match(value, mode === 'workflow' ? /#\d+\.query#/ : /#sys\.query#/)
-  await prompt.fill('Reply with hello world. ' + value)
-  assert.equal(writes, 0)
-  await submit(p, 'POST', '/' + path, () => button('Save').click())
-  await button('Test Run').click()
-  const panel = p.getByRole('complementary', { name: 'Test Run' })
-  await panel.getByRole('textbox', { name: /query/i }).fill('hello')
-  await panel.getByRole('button', { name: 'Test Run' }).click()
-  await panel.getByRole('status').getByText('Success').waitFor({ timeout: 45_000 })
-  assert.match(await panel.innerText(), /hello world/)
+  const app = { id, path }
+  await openPrompt(p, app)
+  const draft = await editPrompt(ui, app, 'Reply with hello world.')
+  const memory = draft.graph.nodes.find(n => n.data.type === 'llm').data.memory
+  assert.match(memory.query_prompt_template, /{{#sys\.query#}}/)
+  assert.match(memory.query_prompt_template, /{{#sys\.files#}}/)
   await button('Publish').click()
-  const confirm = p.getByRole('alertdialog')
-  await submit(p, 'POST', '/' + publishPath, () =>
-    confirm.getByRole('button', { name: 'Publish' }).click())
-  await confirm.waitFor({ state: 'hidden' })
-  const draft = await call('GET', path)
-  const published = await call('GET', publishPath)
+  const publish = p.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true })
+  await submit(p, 'POST', '/workflows/publish', () => publish.click())
+  const published = await call('GET', 'apps/' + id + '/workflows/publish')
   assert.notEqual(published.id, draft.id)
-  assert.equal(published.hash, draft.hash)
-  assert.equal(publications, 1)
-  assert.equal(writes, 1)
-  p.off('request', count)
-  return { id, path, draft }
+  assert.deepEqual(published.graph, draft.graph)
+  return { ...app, draft }
 }
 
-async function reopenClassic({ p, call, text }, app, saved) {
+async function reopenClassic({ p, call }, app) {
   const classic = await call('GET', app.path)
-  assert.deepEqual(classic.graph, saved.graph)
-  assert.equal(classic.hash, saved.hash)
-  await p.goto(web + '/app/' + app.id + '/workflow')
-  const llm = p.locator('.react-flow__node').filter({ hasText: 'dify-local-chat' }).first()
-  await llm.click()
-  // Lexical renders variable selectors as chips rather than raw template text.
-  const [literal, reference] = promptOf(saved.graph).text.split('{{#')
-  const editor = p.locator('[contenteditable=true]:visible').filter({ hasText: literal.trim() }).first()
-  await editor.waitFor()
-  if (reference) {
-    assert.match(reference, /^(?:sys|\d+)\.query#}}$/)
-    await editor.getByText('query', { exact: true }).waitFor()
-  }
-  assert.equal(await text('Logic view').count(), 0)
+  assert.deepEqual(classic.graph, app.draft.graph)
+  assert.equal(classic.hash, app.draft.hash)
+  await p.goto(workflowURL(app))
+  await p.locator('.react-flow__node').filter({ hasText: 'dify-local-chat' }).first().click()
+  assert.equal(await cards(p).count(), 0)
+  const value = promptOf(app.draft.graph).text
+  await p.locator('[contenteditable=true]:visible').filter({ hasText: value }).first().waitFor()
+  if (app.draft.graph.nodes.some(n => n.data.type === 'answer'))
+    await p.locator('[contenteditable=true]:visible').getByText('query', { exact: true }).first().waitFor()
 }
 
-async function runInClassic({ p, text }, app) {
-  const [run] = await Promise.all([
-    p.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/' + app.path + '/run')),
-    p.getByRole('button', { name: /^Test Run\b/ }).click(),
-  ])
-  assert.equal(run.status(), 200)
-  assert.equal(run.headers()['x-dify-engine'], 'python')
-  await text('DETAIL').click()
-  await p.getByRole('status').getByText('Success', { exact: true }).waitFor({ timeout: 55_000 })
-}
-
-async function switchDuringEdit({ p, context, call, tenant, text, button }, { id, path }) {
+// spec: workspace-engine-selection/keep-editing-during-a-version-switch
+async function switchDuringEdit(ui, app) {
+  const { p, context, call, tenant, button } = ui
   const choose = engine => call('PUT', preference, { workspace_id: tenant, engine })
   await choose('go')
-  await p.clock.setFixedTime(Date.now())
-  await p.goto(web + '/app/' + id + '/workflow')
-  await text('Logic view').waitFor()
-  await button('LLM').click()
-  const prompt = p.getByRole('textbox', { name: /prompt.*system/i })
-  const edit = 'Keep this unsaved prompt when the workspace changes version.'
-  await prompt.fill(edit)
+  // The shared editor debounces autosave against the clock. Keep time moving.
+  await p.clock.install({ time: Date.now() })
+  await openPrompt(p, app)
+  const edit = 'Keep the same editor when the workspace changes version.'
+  await replacePrompt(p, edit)
 
   // Another manager switches versions. Reconnect after the five-minute query
   // freshness window to fetch the real features from the other upstream.
   await choose('python')
-  await p.clock.setFixedTime(Date.now() + 6 * 60_000)
+  await p.clock.setSystemTime(Date.now() + 6 * 60_000)
   await context.setOffline(true)
   const [features] = await Promise.all([
     p.waitForResponse(r => r.url().endsWith('/console/api/features')),
@@ -220,19 +205,21 @@ async function switchDuringEdit({ p, context, call, tenant, text, button }, { id
   assert.equal(features.headers()['x-dify-engine'], 'python')
   const reload = button('Reload Page')
   await reload.waitFor()
-  assert.equal(await prompt.inputValue(), edit)
+  assert.equal(await prompt(p).innerText(), edit)
+  assert.equal(await cards(p).count(), 3)
+  const final = 'Still editable after a switch.'
   const [saved] = await Promise.all([
-    p.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/' + path)),
-    button('Save').click(),
+    p.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/' + app.path)
+      && promptOf(r.request().postDataJSON().graph).text === final),
+    replacePrompt(p, final),
   ])
   assert.equal(saved.status(), 200)
   assert.equal(saved.headers()['x-dify-engine'], 'python')
-  await until('cross-version save acknowledged', () => button('Test Run').isEnabled())
-  await p.clock.setFixedTime(Date.now())
+  await p.clock.setSystemTime(Date.now())
   await Promise.all([p.waitForEvent('load'), reload.click()])
   await p.locator('.react-flow__node').filter({ hasText: 'dify-local-chat' }).first().waitFor()
-  assert.equal(await text('Logic view').count(), 0)
-  assert.equal(promptOf((await call('GET', path)).graph).text, edit)
+  assert.equal(await cards(p).count(), 0)
+  assert.equal(promptOf((await call('GET', app.path)).graph).text, final)
 }
 
 // spec: workspace-engine-selection/edit-a-prompt-and-reopen-in-classic
@@ -248,16 +235,20 @@ await withBrowser(async (ui) => {
     await p.goto(versionPath)
     await switchTo(ui, 'go')
     const saved = await exerciseStudio(ui, app)
+    await runDraft(ui, app, 'go')
     await checkConflict(ui, app, saved)
     await exerciseModelSettings(ui, app, saved)
-    const workflow = await startFromBlank(ui, 'workflow')
-    const chat = await startFromBlank(ui, 'advanced-chat')
+    await p.goto(web + '/apps')
+    const id = await createWorkflow(ui, { compact: true })
+    const path = 'apps/' + id + '/workflows/draft'
+    const workflow = { id, path, draft: await call('GET', path) }
+    const chat = await startChatflow(ui)
     await p.goto(versionPath)
     await switchTo(ui, 'python')
-    await reopenClassic(ui, app, saved)
-    await runInClassic(ui, app)
-    await reopenClassic(ui, workflow, workflow.draft)
-    await reopenClassic(ui, chat, chat.draft)
+    await reopenClassic(ui, { ...app, draft: saved })
+    await runDraft(ui, app, 'python')
+    await reopenClassic(ui, workflow)
+    await reopenClassic(ui, chat)
     await switchDuringEdit(ui, app)
     console.log(JSON.stringify({ app: app.id, classic: true, trace: 3, tokens: 7, conflict: 409 }))
   }

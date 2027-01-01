@@ -4,25 +4,19 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { lazy, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router'
+import { SchematicModeContext } from '@/app/components/workflow/schematic/context'
 import { consoleQuery } from '@/service/console'
 
 const WorkflowApp = lazy(() => import('@/app/components/workflow-app'))
-const LogicStudio = lazy(() => import('@/features/workflow-v2'))
 
 export function Component() {
   const { appId = '' } = useParams()
   const { data } = useSuspenseQuery(consoleQuery.features.get.queryOptions())
 
-  return (
-    <WorkflowSession
-      key={appId}
-      appId={appId}
-      logicEnabled={data.enable_workflow_v2_studio === true}
-    />
-  )
+  return <WorkflowSession key={appId} logicEnabled={data.enable_workflow_v2_studio === true} />
 }
 
-function WorkflowSession({ appId, logicEnabled }: { appId: string; logicEnabled: boolean }) {
+function WorkflowSession({ logicEnabled }: { logicEnabled: boolean }) {
   const { t } = useTranslation(['workflow'])
   // A background features refresh must not unmount an editor with unsaved changes
   // or an active run. A reload or opening another app starts a new session.
@@ -41,7 +35,9 @@ function WorkflowSession({ appId, logicEnabled }: { appId: string; logicEnabled:
         </Alert>
       )}
       <div className="min-h-0 flex-1 overflow-x-auto">
-        {logicView ? <LogicStudio appId={appId} /> : <WorkflowApp />}
+        <SchematicModeContext value={logicView}>
+          <WorkflowApp />
+        </SchematicModeContext>
       </div>
     </div>
   )

@@ -1,6 +1,8 @@
 import { useTimeout } from '@langgenius/dify-ui/use-timeout'
-import { useCallback } from 'react'
+import { use, useCallback } from 'react'
 import { useReactFlow } from 'reactflow'
+import { SchematicModeContext } from '../schematic/context'
+import { arrangeNodes } from '../schematic/graph'
 import { useWorkflowStore } from '../store/workflow'
 import { getLayoutByELK, getLayoutForChildNodes } from '../utils/elk-layout'
 import { useCollaborativeWorkflow } from './use-collaborative-workflow'
@@ -15,6 +17,7 @@ import {
 } from './use-workflow-organize.helpers'
 
 export const useWorkflowOrganize = () => {
+  const schematic = use(SchematicModeContext)
   const workflowStore = useWorkflowStore()
   const collaborativeWorkflow = useCollaborativeWorkflow()
   const reactflow = useReactFlow()
@@ -28,6 +31,12 @@ export const useWorkflowOrganize = () => {
 
     workflowStore.setState({ nodeAnimation: true })
     const { nodes, edges, setNodes } = collaborativeWorkflow.getState()
+    if (schematic) {
+      setNodes(arrangeNodes(nodes, edges), false)
+      saveStateToHistory(WorkflowHistoryEvent.LayoutOrganize)
+      void reactflow.fitView({ maxZoom: 1, padding: 0.2 })
+      return
+    }
     const parentNodes = getLayoutContainerNodes(nodes)
 
     const childLayoutEntries = await Promise.all(
@@ -62,6 +71,7 @@ export const useWorkflowOrganize = () => {
       handleSyncWorkflowDraft()
     })
   }, [
+    schematic,
     getNodesReadOnly,
     handleSyncWorkflowDraft,
     reactflow,

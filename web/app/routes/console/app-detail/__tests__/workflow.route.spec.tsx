@@ -1,18 +1,20 @@
 import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Suspense } from 'react'
+import { Suspense, use } from 'react'
+import { SchematicModeContext } from '@/app/components/workflow/schematic/context'
 import { seedFeatures } from '@/test/console/query-data'
 import { renderWithConsoleQuery } from '@/test/console/render'
 import { createTestNavigation } from '@/test/navigation'
 import { Component as WorkflowRoute } from '../workflow.route'
 
 vi.mock('@/app/components/workflow-app', () => ({
-  default: () => <input aria-label="Classic editor" />,
-}))
-vi.mock('@/features/workflow-v2', () => ({
-  default: () => <input aria-label="Logic editor" />,
+  default: function Editor() {
+    const schematic = use(SchematicModeContext)
+    return <input aria-label={schematic ? 'Logic editor' : 'Classic editor'} />
+  },
 }))
 
+// spec: workspace-engine-selection/keep-editing-during-a-version-switch
 it.each([
   { initial: true, current: 'Logic editor', next: 'Classic editor' },
   { initial: false, current: 'Classic editor', next: 'Logic editor' },

@@ -1,4 +1,5 @@
 import type { WorkflowFeaturesConfigPayload } from '@dify/contracts/api/console/apps/types.gen'
+import type { Features } from '@/app/components/base/features/types'
 import type {
   SyncDraftCallback,
   SyncDraftOptions,
@@ -6,9 +7,10 @@ import type {
 } from '@/app/components/workflow/hooks-store/store'
 import { safe } from '@orpc/client'
 import { skipToken, useQuery } from '@tanstack/react-query'
+import { isEqual } from 'es-toolkit/predicate'
 import { produce } from 'immer'
 import { useAtomValue } from 'jotai'
-import { useCallback, useEffect, useRef } from 'react'
+import { use, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStoreApi } from 'reactflow'
 import { useFeaturesStore } from '@/app/components/base/features/hooks'
@@ -26,6 +28,8 @@ import {
   isAgentV2NodeData,
   needsInlineAgentBindingCreation,
 } from '@/app/components/workflow/nodes/agent-v2/types'
+import { SchematicModeContext } from '@/app/components/workflow/schematic/context'
+import { serializeSchematicGraph } from '@/app/components/workflow/schematic/draft'
 import { useWorkflowStore } from '@/app/components/workflow/store/workflow'
 import { BlockEnum } from '@/app/components/workflow/types'
 import { normalizeWorkflowNodes } from '@/app/components/workflow/utils/normalize-workflow-nodes'
@@ -34,7 +38,23 @@ import { hydratePendingExternalAgentBindings } from '@/features/agent-v2/externa
 import { useSerialAsyncCallback } from '@/hooks/use-serial-async-callback'
 import { isAppDeletingOrDeleted } from '@/service/app-deletion'
 import { consoleClient, consoleQuery } from '@/service/console'
+import { buildInitialFeatures } from '../utils'
 import { useWorkflowRefreshDraft } from './use-workflow-refresh-draft'
+
+function serializeFeatures(features: Features): WorkflowFeaturesConfigPayload {
+  return {
+    opening_statement: features.opening?.enabled ? features.opening?.opening_statement || '' : '',
+    suggested_questions: features.opening?.enabled
+      ? features.opening?.suggested_questions || []
+      : [],
+    suggested_questions_after_answer: features.suggested,
+    text_to_speech: features.text2speech,
+    speech_to_text: features.speech2text,
+    retriever_resource: features.citation,
+    sensitive_word_avoidance: features.moderation,
+    file_upload: features.file,
+  }
+}
 
 const shouldSkipDraftSync = (appId: string | undefined, isWorkflowDataLoaded: boolean) =>
   !appId || !isWorkflowDataLoaded || isAppDeletingOrDeleted(appId)
@@ -48,6 +68,7 @@ const useNodesSyncDraftBase = ({
 }: ReturnType<typeof useNodesReadOnly>) => {
   const { t } = useTranslation(['workflow'] as const)
   const store = useStoreApi()
+  const schematic = use(SchematicModeContext)
   const workflowStore = useWorkflowStore()
   const collaborativeWorkflow = useCollaborativeWorkflow()
   const featuresStore = useFeaturesStore()
@@ -63,8 +84,9 @@ const useNodesSyncDraftBase = ({
   // A preview locks local edits, but this tab may still be asked to save a peer's graph.
   const isSyncBlocked = useCallback(
     (options?: SyncDraftOptions) =>
-      isCollaborationEnabled && options?.forceLocal ? getDraftReadOnly() : getNodesReadOnly(),
-    [isCollaborationEnabled, getDraftReadOnly, getNodesReadOnly],
+      workflowStore.getState().draftConflict ||
+      (isCollaborationEnabled && options?.forceLocal ? getDraftReadOnly() : getNodesReadOnly()),
+    [isCollaborationEnabled, getDraftReadOnly, getNodesReadOnly, workflowStore],
   )
   const isMountedRef = useRef(false)
   const emptySyncPendingRef = useRef(false)
@@ -100,10 +122,15 @@ const useNodesSyncDraftBase = ({
         .map((node) => node.id),
     )
     const [x, y, zoom] = transform
-    const { conversationVariables, syncWorkflowDraftHash, isWorkflowDataLoaded } =
-      workflowStore.getState()
+    const {
+      conversationVariables,
+      syncWorkflowDraftHash,
+      syncedWorkflowGraph,
+      isWorkflowDataLoaded,
+      draftConflict,
+    } = workflowStore.getState()
 
-    if (!appId || shouldSkipDraftSync(appId, isWorkflowDataLoaded)) return null
+    if (!appId || draftConflict || shouldSkipDraftSync(appId, isWorkflowDataLoaded)) return null
 
     const features = featuresStore!.getState().features
     const producedNodes = produce(nodes, (draft) => {
@@ -128,38 +155,32 @@ const useNodesSyncDraftBase = ({
         })
       },
     )
-    const featuresPayload: WorkflowFeaturesConfigPayload = {
-      opening_statement: features.opening?.enabled ? features.opening?.opening_statement || '' : '',
-      suggested_questions: features.opening?.enabled
-        ? features.opening?.suggested_questions || []
-        : [],
-      suggested_questions_after_answer: features.suggested,
-      text_to_speech: features.text2speech,
-      speech_to_text: features.speech2text,
-      retriever_resource: features.citation,
-      sensitive_word_avoidance: features.moderation,
-      file_upload: features.file,
+    const featuresPayload = serializeFeatures(features)
+    const { syncedWorkflowFeatures, fileUploadConfig } = workflowStore.getState()
+    if (schematic && syncedWorkflowFeatures) {
+      // The full editor fills absent settings with defaults. Keep the exact
+      // values (including unknown keys) when the author only edited the graph.
+      const initial = serializeFeatures(
+        buildInitialFeatures(syncedWorkflowFeatures, fileUploadConfig),
+      )
+      for (const key of Object.keys(featuresPayload)) {
+        if (isEqual(featuresPayload[key], initial[key])) delete featuresPayload[key]
+      }
     }
-
+    const normalized = normalizeWorkflowNodes(producedNodes, appMode)
     return {
       appId,
       params: {
-        graph: {
-          nodes: normalizeWorkflowNodes(producedNodes, appMode),
-          edges: producedEdges,
-          viewport: {
-            x,
-            y,
-            zoom,
-          },
-        },
-        features: featuresPayload,
+        graph: schematic
+          ? serializeSchematicGraph(syncedWorkflowGraph, normalized, producedEdges, appMode)
+          : { nodes: normalized, edges: producedEdges, viewport: { x, y, zoom } },
+        features: schematic ? { ...syncedWorkflowFeatures, ...featuresPayload } : featuresPayload,
         conversation_variables: conversationVariables,
         hash: syncWorkflowDraftHash,
         ...(isCollaborationEnabled ? { _is_collaborative: true } : {}),
       },
     }
-  }, [store, featuresStore, workflowStore, isCollaborationEnabled, appMode, appId])
+  }, [store, featuresStore, workflowStore, isCollaborationEnabled, appMode, appId, schematic])
 
   const syncWorkflowDraftWhenPageClose = useCallback(() => {
     if (getNodesReadOnly()) return
@@ -311,7 +332,11 @@ const useNodesSyncDraftBase = ({
           if (shouldSkipDraftSync(appId, isWorkflowDataLoaded)) return null
 
           const isDraftNotSync = isDefined && error.code === 'draft_workflow_not_sync'
-          if (isDraftNotSync && !notRefreshWhenSyncError) handleRefreshWorkflowDraft(true)
+          if (isDraftNotSync && schematic) {
+            // A hash-only refresh would let the next autosave replace the other author's draft.
+            workflowStore.getState().debouncedSyncWorkflowDraft.cancel?.()
+            workflowStore.setState({ draftConflict: true })
+          } else if (isDraftNotSync && !notRefreshWhenSyncError) handleRefreshWorkflowDraft(true)
           // A conflict reloads the draft; a caller that passes `onError` presents other failures.
           if (!isDraftNotSync && !callback?.onError) reportRequestError(error)
           callback?.onError?.(error)
@@ -337,6 +362,7 @@ const useNodesSyncDraftBase = ({
       getNodesReadOnly,
       getPostParams,
       handleRefreshWorkflowDraft,
+      schematic,
       isCollaborationEnabled,
       t,
       appId,

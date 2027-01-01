@@ -16,16 +16,11 @@ When('I run the workflow', async function (this: DifyWorld) {
 
   await expect(testRunButton).toBeVisible({ timeout: 15_000 })
   await testRunButton.click()
-  if (await page.getByRole('heading', { name: 'Logic view', exact: true }).isVisible()) {
-    const panel = page.getByRole('complementary', { name: 'Test Run' })
-    await panel.getByRole('button', { name: 'Test Run', exact: true }).click()
-  }
 })
 
 Then('the workflow run should succeed', async function (this: DifyWorld) {
   const page = this.getPage()
-  if (!(await page.getByRole('heading', { name: 'Logic view', exact: true }).isVisible()))
-    await page.getByText('DETAIL', { exact: true }).click()
+  await page.getByText('DETAIL', { exact: true }).click()
   await expect(page.getByRole('status').getByText('Success', { exact: true })).toBeVisible({
     timeout: 55_000,
   })

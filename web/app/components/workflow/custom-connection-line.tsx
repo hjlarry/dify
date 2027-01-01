@@ -1,9 +1,11 @@
 import type { ConnectionLineComponentProps } from 'reactflow'
-import { memo } from 'react'
-import { getBezierPath, Position } from 'reactflow'
+import { memo, use } from 'react'
+import { getBezierPath, getSmoothStepPath, Position } from 'reactflow'
+import { SchematicModeContext } from './schematic/context'
 
 const CustomConnectionLine = ({ fromX, fromY, toX, toY }: ConnectionLineComponentProps) => {
-  const [edgePath] = getBezierPath({
+  const path = use(SchematicModeContext) ? getSmoothStepPath : getBezierPath
+  const [edgePath] = path({
     sourceX: fromX,
     sourceY: fromY,
     sourcePosition: Position.Right,

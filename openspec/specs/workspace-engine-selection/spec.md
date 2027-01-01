@@ -60,7 +60,21 @@ The console SHALL refresh its view after a switch and suppress unsupported contr
 
 ### Requirement: Edit and trace compatible workflow drafts
 
-The new studio SHALL display workflow structure and execution progress and preserve the original workflow representation when saving supported edits. A change SHALL NOT silently replace a newer draft.
+The new version SHALL use the existing workflow and chatflow editor with a compact canvas. Changing the presentation SHALL preserve the original workflow representation. A change SHALL NOT silently replace a newer draft.
+
+#### Scenario: Work directly on the compact canvas
+
+- **WHEN** an author opens an existing workflow in the new version
+- **THEN** they see equal-sized steps aligned in rows and columns, joined by orthogonal connectors with short branch labels
+- **AND** configuration details remain in the existing editor panels
+- **AND** the author can select, move, connect and insert steps on the canvas and use the existing undo, test and publish controls
+
+#### Scenario: Inspect and edit a container
+
+- **WHEN** an author opens an iteration or loop on the compact canvas
+- **THEN** the container occupies one step on the parent canvas and a dialog shows its internal graph
+- **AND** the author can configure the container and its children with the existing editor, with the same permissions as on the parent canvas
+- **AND** closing the dialog returns to the parent canvas without losing edits
 
 #### Scenario: Edit a prompt and reopen in classic
 
@@ -68,8 +82,13 @@ The new studio SHALL display workflow structure and execution progress and prese
 - **THEN** the saved prompt is visible in classic and the draft can still run
 - **AND** unedited nodes, edges, container relationships, comments, viewport and unknown fields are preserved
 
-#### Scenario: Inspect a run with unsupported editors
+#### Scenario: Keep editing during a version switch
 
-- **WHEN** a draft contains a node without a new editor
-- **THEN** the author can inspect it without overwriting its configuration and can see how to edit it in classic
-- **AND** a test run shows the active steps, results, failures and available usage information
+- **WHEN** another manager changes the workspace version while an author has an open editor
+- **THEN** the open editor retains its current canvas, edits and run state until the author reloads or opens another application
+- **AND** the author is notified of the change
+
+#### Scenario: Trace a run in the existing editor
+
+- **WHEN** an author tests the draft on the compact canvas
+- **THEN** the run shows the active steps, results, failures and available usage information

@@ -4,7 +4,7 @@ import type { BlockDefaultValue } from '../../../block-selector/types'
 import type { Node } from '../../../types'
 import { cn } from '@langgenius/dify-ui/cn'
 import { useAtomValue } from 'jotai'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, use, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Handle, Position } from 'reactflow'
 import { isChatflowAtom } from '@/app/components/workflow/editor-resource/state'
@@ -13,6 +13,7 @@ import BlockSelector from '../../../block-selector'
 import { useAvailableBlocks } from '../../../hooks/use-available-blocks'
 import { useNodesInteractions } from '../../../hooks/use-nodes-interactions'
 import { useNodesReadOnly } from '../../../hooks/use-workflow'
+import { SchematicAddContext } from '../../../schematic/context'
 import { useStore, useWorkflowStore } from '../../../store/workflow'
 import { BlockEnum, NodeRunningStatus } from '../../../types'
 import { getNodeCatalogType } from '../../../utils/node'
@@ -49,7 +50,8 @@ export const NodeTargetHandle = ({
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const preserveOutsideFocusRef = useRef(false)
-  const { handleNodeAdd } = useNodesInteractions()
+  const interactions = useNodesInteractions()
+  const handleNodeAdd = use(SchematicAddContext) ?? interactions.handleNodeAdd
   const { nodesReadOnly } = useNodesReadOnly()
   const connected = data._connectedTargetHandleIds?.includes(handleId)
   const { availablePrevBlocks } = useAvailableBlocks(
@@ -152,7 +154,8 @@ export const NodeSourceHandle = memo(
     const setShouldAutoOpenStartNodeSelector = useStore((s) => s.setShouldAutoOpenStartNodeSelector)
     const setHasSelectedStartNode = useStore((s) => s.setHasSelectedStartNode)
     const workflowStoreApi = useWorkflowStore()
-    const { handleNodeAdd } = useNodesInteractions()
+    const interactions = useNodesInteractions()
+    const handleNodeAdd = use(SchematicAddContext) ?? interactions.handleNodeAdd
     const { nodesReadOnly } = useNodesReadOnly()
     const { availableNextBlocks } = useAvailableBlocks(
       getNodeCatalogType(data),

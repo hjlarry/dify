@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from '@langgenius/dify-ui/alert-dialog'
 import { cn } from '@langgenius/dify-ui/cn'
+import { Dialog } from '@langgenius/dify-ui/dialog'
 import { useQuery } from '@tanstack/react-query'
 import { isEqual } from 'es-toolkit/predicate'
 import { setAutoFreeze } from 'immer'
@@ -23,6 +24,7 @@ import { useAtomValue } from 'jotai'
 import {
   memo,
   Suspense,
+  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -81,6 +83,7 @@ import { useWorkflowRefreshDraft } from './hooks/use-workflow-refresh-draft'
 import { useWorkflowSearch } from './hooks/use-workflow-search'
 import CustomNode from './nodes'
 import useMatchSchemaType from './nodes/_base/components/variable/use-match-schema-type'
+import { isContainerNode } from './nodes/_base/node.helpers'
 import CustomDataSourceEmptyNode from './nodes/data-source-empty'
 import { CUSTOM_DATA_SOURCE_EMPTY_NODE } from './nodes/data-source-empty/constants'
 import CustomIterationStartNode from './nodes/iteration-start'
@@ -94,6 +97,9 @@ import Control from './operator/control'
 import { WorkflowLocalStorageBridge } from './persistence/local-storage-bridge'
 import PointAndTalk from './point-and-talk'
 import { PointAndTalkToolbarContext } from './point-and-talk/toolbar'
+import { ContainerDialog } from './schematic/container-dialog'
+import { SchematicModeContext } from './schematic/context'
+import { arrangeNodes, parentOf } from './schematic/graph'
 import { WorkflowCanvas } from './shortcuts/workflow-canvas'
 import CustomSimpleNode from './simple-node'
 import { CUSTOM_SIMPLE_NODE } from './simple-node/constants'
@@ -156,7 +162,11 @@ export const Workflow = memo(
     const store = useStoreApi()
     const collaborativeWorkflow = useCollaborativeWorkflow()
     const [isMouseOverCanvas, setIsMouseOverCanvas] = useState(false)
-    const [nodes, setNodes] = useNodesState(originalNodes)
+    const schematic = use(SchematicModeContext)
+    const [initialNodes] = useState(() =>
+      schematic ? arrangeNodes(originalNodes, originalEdges) : originalNodes,
+    )
+    const [nodes, setNodes] = useNodesState(initialNodes)
     const [edges, setEdges] = useEdgesState(originalEdges)
     const controlMode = useStore((s) => s.controlMode)
     const nodeAnimation = useStore((s) => s.nodeAnimation)
@@ -204,7 +214,15 @@ export const Workflow = memo(
     }, [setWorkflowCanvasHeight, setWorkflowCanvasWidth])
 
     const { setShowConfirm, setNodes: setNodesInStore } = workflowStore.getState()
-    const currentNodes = useNodes()
+    const currentNodes = useNodes<Node['data']>()
+    const [containerId, setContainerId] = useState<string>()
+    // A search result or a direct node link can also select a hidden child.
+    const nestedSelection =
+      schematic && currentNodes.find((node) => node.data.selected && parentOf(node))
+    const openContainerId = nestedSelection ? parentOf(nestedSelection) : containerId
+    const container = openContainerId
+      ? currentNodes.find((node) => node.id === openContainerId)
+      : undefined
     const setNodesOnlyChangeWithData = useCallback(
       (nodes: Node[]) => {
         const nodesData = nodes.map((node) => ({
@@ -220,7 +238,7 @@ export const Workflow = memo(
       [setNodesInStore, workflowStore],
     )
     useEffect(() => {
-      setNodesOnlyChangeWithData(currentNodes as Node[])
+      setNodesOnlyChangeWithData(currentNodes)
     }, [currentNodes, setNodesOnlyChangeWithData])
     useEffect(() => {
       return collaborationManager.onGraphImport(
@@ -321,10 +339,10 @@ export const Workflow = memo(
 
       if (document.visibilityState === 'visible') {
         collaborationManager.emitGraphViewState(true)
-        const { isListening, workflowRunningData } = workflowStore.getState()
+        const { isListening, workflowRunningData, draftConflict } = workflowStore.getState()
         const status = workflowRunningData?.result?.status
         // Avoid resetting UI state when user comes back while a run is active or listening for triggers
-        if (isListening || status === WorkflowRunningStatus.Running) return
+        if (draftConflict || isListening || status === WorkflowRunningStatus.Running) return
 
         // While this tab was hidden the canvas was frozen (rAF paused), but the CRDT doc kept
         // receiving remote edits. Restore from the CRDT instead of the DB draft — the DB may
@@ -425,6 +443,7 @@ export const Workflow = memo(
       handleNodeEnter,
       handleNodeLeave,
       handleNodeClick,
+      handleNodeAdd,
       handleNodeSelect,
       handleNodeConnect,
       handleNodeConnectStart,
@@ -433,7 +452,15 @@ export const Workflow = memo(
       handleHistoryBack,
       handleHistoryForward,
     } = useNodesInteractions()
-    const handleNodeKeyDown = useNodeKeyboardInteractions(handleNodeSelect)
+    const handleNodeKeyDown = useNodeKeyboardInteractions((id, cancel) => {
+      handleNodeSelect(id, cancel)
+      if (
+        schematic &&
+        !cancel &&
+        isContainerNode(store.getState().nodeInternals.get(id)?.data.type)
+      )
+        setContainerId(id)
+    })
     const { handleEdgeEnter, handleEdgeLeave, handleEdgesChange, handleEdgeContextMenu } =
       useEdgesInteractions()
     const {
@@ -447,7 +474,7 @@ export const Workflow = memo(
 
     useOnViewportChange({
       onEnd: () => {
-        handleSyncWorkflowDraft()
+        if (!schematic) handleSyncWorkflowDraft()
       },
     })
 
@@ -575,6 +602,7 @@ export const Workflow = memo(
     return (
       <div
         id="workflow-container"
+        data-schematic={schematic || undefined}
         className={cn(
           'relative isolate h-full w-full min-w-(--workflow-min-width,60rem) overflow-hidden',
           workflowReadOnly && 'workflow-panel-animation',
@@ -595,7 +623,15 @@ export const Workflow = memo(
             onNodeDragStop={handleNodeDragStop}
             onNodeMouseEnter={handleNodeEnter}
             onNodeMouseLeave={handleNodeLeave}
-            onNodeClick={handleNodeClick}
+            onNodeClick={(event, node) => {
+              handleNodeClick(event, node)
+              if (
+                schematic &&
+                controlMode !== ControlMode.Comment &&
+                isContainerNode(node.data.type)
+              )
+                setContainerId(node.id)
+            }}
             onNodeContextMenu={handleNodeContextMenu}
             onConnect={handleNodeConnect}
             onConnectStart={handleNodeConnectStart}
@@ -610,8 +646,9 @@ export const Workflow = memo(
             onPaneContextMenu={handlePaneContextMenu}
             onSelectionContextMenu={handleSelectionContextMenu}
             connectionLineComponent={CustomConnectionLine}
-            defaultViewport={viewport}
-            fitView={!viewport}
+            defaultViewport={schematic ? undefined : viewport}
+            fitView={schematic || !viewport}
+            fitViewOptions={schematic ? { maxZoom: 1, padding: 0.2 } : undefined}
             multiSelectionKeyCode={null}
             deleteKeyCode={null}
             nodesDraggable={!nodesReadOnly && controlMode !== ControlMode.Comment}
@@ -661,13 +698,44 @@ export const Workflow = memo(
           <div className="@container/variable-inspect isolate min-w-100 [grid-area:bottom]">
             <Operator handleRedo={handleHistoryForward} handleUndo={handleHistoryBack} />
           </div>
-          {sidePanel ? (
+          {sidePanel && !container ? (
             <div className="isolate mt-14 mb-1 flex min-h-0 [grid-area:side-panel]">
               {sidePanel}
             </div>
           ) : null}
         </div>
         {children}
+        {schematic && (
+          <Dialog
+            open={!!container}
+            onOpenChange={(open) => {
+              if (open || !container) return
+              workflowStore.getState().flushPendingPrompts()
+              handleNodeSelect(container.id, true)
+              setContainerId(undefined)
+            }}
+          >
+            {container && (
+              <ContainerDialog
+                key={container.id}
+                container={container}
+                sidePanel={sidePanel}
+                add={handleNodeAdd}
+                select={handleNodeSelect}
+                nodesConnectable={!nodesReadOnly}
+                onConnect={handleNodeConnect}
+                isValidConnection={isValidConnection}
+                onEdgeMouseEnter={handleEdgeEnter}
+                onEdgeMouseLeave={handleEdgeLeave}
+                onEdgesChange={handleEdgesChange}
+                onEdgeContextMenu={handleEdgeContextMenu}
+                onNodeContextMenu={handleNodeContextMenu}
+                undo={handleHistoryBack}
+                redo={handleHistoryForward}
+              />
+            )}
+          </Dialog>
+        )}
         {pointAndTalkActive && (
           <PointAndTalk
             appId={resource.appId}
@@ -739,8 +807,9 @@ const WorkflowHistoryStoreInitializer = ({
 }: WorkflowWithDefaultContextProps) => {
   const workflowStore = useWorkflowStore()
   const initializedWorkflowHistory = useStore((state) => state.initializedWorkflowHistory)
+  const schematic = use(SchematicModeContext)
   const [initialWorkflowHistory] = useState<WorkflowHistoryState>(() => ({
-    nodes,
+    nodes: schematic ? arrangeNodes(nodes, edges) : nodes,
     edges,
     workflowHistoryEvent: undefined,
     workflowHistoryEventMeta: undefined,
