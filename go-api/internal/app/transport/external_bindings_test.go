@@ -83,7 +83,11 @@ func TestExternalWorkflowBindings(t *testing.T) {
 	if id, epoch := boundExternal(t, copy, 1); id != first || epoch == initial || epoch == "" {
 		t.Fatal(copy)
 	}
-	cross := f.importDSL(strings.ReplaceAll(raw, f.tenant, uuid.NewString()), "Cross", "", 200)["app_id"].(string)
+	foreign := f.importDSL(strings.ReplaceAll(raw, f.tenant, uuid.NewString()), "Cross", "", 200)
+	if foreign["status"] != "completed-with-warnings" || !strings.Contains(externalJSON(foreign["warnings"]), "external_agent_unconnected") || !strings.Contains(externalJSON(foreign["warnings"]), "workflow.graph.nodes.task.data.agent_binding") {
+		t.Fatal(foreign)
+	}
+	cross := foreign["app_id"].(string)
 	crossPath := "/apps/" + cross + "/workflows"
 	copy = f.call("GET", crossPath+"/draft", "", 200)
 	if id, epoch := boundExternal(t, copy, 1); id != "" || epoch != "" {

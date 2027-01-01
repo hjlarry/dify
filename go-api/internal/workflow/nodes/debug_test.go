@@ -79,7 +79,7 @@ func TestStrictDebugInputs(t *testing.T) {
 	inputs := engine.Fields{"source": "value", "a.#s.query#": "selected", "s.query": "legacy", "#n.key#": nil}
 	bindings := []nodes.DebugInput{
 		{Path: engine.Selector{"up", "value"}, Key: "a.source", Local: "source"},
-		{Path: engine.Selector{"s", "query"}, Key: "a.#s.query#", Local: "#s.query#", AllowNull: true},
+		{Path: engine.Selector{"s", "query"}, Key: "a.#s.query#", Local: "#s.query#", AgentV2: true},
 		{Path: engine.Selector{"env", "token"}, Key: "a.secret", Local: "secret"},
 		{Path: engine.Selector{"n", "key"}, Key: "a.#n.key#", Local: "#n.key#"},
 	}

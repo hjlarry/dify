@@ -255,7 +255,7 @@ func TestExternalSingleStepWait(t *testing.T) {
 	p := run.Principal{Tenant: f.tenant, App: req.Target.App, User: f.account, Role: "account"}
 	pgtest.Exec(t, f.db, "UPDATE workflows SET version='draft' WHERE app_id=$1", p.App)
 	pgtest.Exec(t, f.db, "UPDATE workflow_agent_node_bindings SET workflow_version='draft' WHERE app_id=$1", p.App)
-	r := workflow.Request{Target: run.Target{Principal: p, Draft: true}, Origin: "debugger", Inputs: engine.Fields{"task.#start.input#": "Ada"}}
+	r := workflow.Request{Target: run.Target{Principal: p, Draft: true}, Origin: "debugger", Inputs: engine.Fields{"start.input": "Ada"}}
 	raw, err := s.SingleNode(ctx, r, "task")
 	if err != nil {
 		t.Fatal(err)

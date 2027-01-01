@@ -15,9 +15,9 @@ import (
 // DebugInput maps a local editor field (also accepted with the node prefix)
 // to a selector the node actually reads. Never accept arbitrary pool keys.
 type DebugInput struct {
-	Path                engine.Selector
-	Key, Local          string
-	Required, AllowNull bool
+	Path              engine.Selector
+	Key, Local        string
+	Required, AgentV2 bool
 }
 
 func DebugInputs(plan *engine.Plan) []DebugInput {
@@ -45,7 +45,7 @@ func DebugInputs(plan *engine.Plan) []DebugInput {
 				aliases[dotted] = true
 				key := prefix + id + "." + alias
 				_, local, _ := strings.Cut(key, ".")
-				out = append(out, DebugInput{Path: path, Key: key, Local: local, Required: required, AllowNull: n.Type == "agent" && n.Version == "2"})
+				out = append(out, DebugInput{Path: path, Key: key, Local: local, Required: required, AgentV2: n.Type == "agent" && n.Version == "2"})
 			}
 			from := func(raw any, name string, required bool) {
 				if path, err := asSelector(raw); err == nil {
@@ -124,8 +124,19 @@ func DebugInputs(plan *engine.Plan) []DebugInput {
 	return out
 }
 
+// Earlier Agent V2 editors submit dotted names for declared selectors.
+func (d DebugInput) agentAliases() []string {
+	if !d.AgentV2 {
+		return nil
+	}
+	dotted := strings.Join(d.Path, ".")
+	node, _, _ := strings.Cut(d.Key, ".")
+	return []string{node + "." + dotted, dotted, node + ".metadata_filter." + dotted, "metadata_filter." + dotted}
+}
+
 func (d DebugInput) lookup(inputs engine.Fields) (any, bool) {
-	for _, key := range []string{d.Key, d.Local, "#" + strings.Join(d.Path, ".") + "#"} {
+	keys := []string{d.Key, d.Local, "#" + strings.Join(d.Path, ".") + "#"}
+	for _, key := range append(keys, d.agentAliases()...) {
 		if v, ok := inputs[key]; ok {
 			return v, true
 		}
@@ -144,7 +155,7 @@ func ApplyDebugInputs(ctx context.Context, pool *engine.Pool, bindings []DebugIn
 			}
 			continue
 		}
-		if d.Path[0] == "env" || raw == nil && !d.AllowNull {
+		if d.Path[0] == "env" || raw == nil && !d.AgentV2 {
 			continue
 		}
 		value, err := debugInputValue(ctx, raw, resolve)
@@ -230,15 +241,9 @@ func StrictDebugInputs(bindings []DebugInput, inputs engine.Fields) (engine.Fiel
 		if d.Local != "" {
 			readable[d.Local] = true
 		}
-		// Agent V2 also accepted dotted selectors in earlier editor payloads.
-		if !d.AllowNull {
-			continue
-		}
-		dotted := strings.Join(d.Path, ".")
-		node, _, _ := strings.Cut(d.Key, ".")
 		_, full := inputs[d.Key]
 		_, local := inputs[d.Local]
-		for _, alias := range []string{node + "." + dotted, dotted, node + ".metadata_filter." + dotted, "metadata_filter." + dotted} {
+		for _, alias := range d.agentAliases() {
 			if value, ok := inputs[alias]; ok && !full && !local {
 				normalized[d.Key] = value
 				full = true

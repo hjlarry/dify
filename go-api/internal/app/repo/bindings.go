@@ -52,8 +52,12 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 		if imports != nil {
 			prior = sqlc.WorkflowAgentBindingsRow{}
 		}
-		if _, err = saveExternalBinding(ctx, q, s, *w, g.ExternalNode(id), prior); err != nil {
+		epoch, err := saveExternalBinding(ctx, q, s, *w, g.ExternalNode(id), prior)
+		if err != nil {
 			return err
+		}
+		if imports != nil && epoch == "" {
+			imports.warnings = append(imports.warnings, domain.View{"code": "external_agent_unconnected", "path": "workflow.graph.nodes." + id + ".data.agent_binding", "message": "Original External Agent unavailable. Select an accessible asset before publishing."})
 		}
 	}
 	for _, id := range g.Native {
