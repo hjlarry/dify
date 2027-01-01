@@ -58,9 +58,9 @@ WHERE c.parent_run_id=sqlc.arg(launch)::text::uuid AND c.root_run_id=sqlc.arg(ro
 ORDER BY f.created_at,f.id;
 
 -- name: CreateCallToolFile :execrows
-INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size,agent_run_id)
+INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size,agent_run_id,original_url)
 VALUES(sqlc.arg(file_id)::text::uuid,sqlc.arg(actor)::text::uuid,sqlc.arg(tenant)::text::uuid,
- nullif(sqlc.arg(conversation)::text,'')::uuid,sqlc.arg(object_key),sqlc.arg(media),sqlc.arg(name),sqlc.arg(size),sqlc.arg(native)::text::uuid)
+ nullif(sqlc.arg(conversation)::text,'')::uuid,sqlc.arg(object_key),sqlc.arg(media),sqlc.arg(name),sqlc.arg(size),sqlc.arg(native)::text::uuid,nullif(sqlc.arg(source_url)::text,''))
 ON CONFLICT (id) DO NOTHING;
 
 -- name: CallSupplementMaterials :many
@@ -96,6 +96,7 @@ WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.app_id=sqlc.arg(app)::text:
        AND m.from_end_user_id IS NULL AND v.from_end_user_id IS NULL)
    OR (p.principal_kind='end_user' AND m.from_end_user_id=p.principal_id AND v.from_end_user_id=p.principal_id
        AND m.from_account_id IS NULL AND v.from_account_id IS NULL))
- AND c.target_kind IN ('dify','temporary') AND c.status='succeeded' AND c.delivery_consumed_at IS NOT NULL
- AND t.agent_run_id IS NOT NULL AND replace(t.agent_run_id::text,'-','')=replace(c.execution_ref,'-','')
+ AND c.status='succeeded' AND c.delivery_consumed_at IS NOT NULL AND t.agent_run_id IS NOT NULL
+ AND ((c.target_kind IN ('dify','temporary') AND replace(t.agent_run_id::text,'-','')=replace(c.execution_ref,'-',''))
+ OR (c.target_kind='external' AND c.execution_ref=c.id::text AND t.agent_run_id=c.id))
 ORDER BY f.created_at,f.id;

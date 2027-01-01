@@ -153,9 +153,9 @@ func MapExternalOutputs(fields []ExternalOutput, values map[string]any) (map[str
 }
 
 type ExternalPart struct {
-	Artifact, Name string
-	Index          int
-	Data           map[string]any
+	Artifact, Name, Group string
+	Index                 int
+	Data                  map[string]any
 }
 
 func (r *ExternalRun) Values(parts []ExternalPart) ([]ExternalOutput, map[string]any, map[string][]ExternalPart, error) {

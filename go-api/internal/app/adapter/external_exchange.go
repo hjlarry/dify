@@ -163,7 +163,8 @@ func externalReceipt(doc map[string]any, token, agentEndpoint string) (domain.Ex
 		}
 		readTrace(msg, "message")
 		receipt.State = "completed"
-		if err := externalParts(&receipt, "message", "", msg["parts"]); err != nil {
+		id, _ := msg["messageId"].(string)
+		if err := externalParts(&receipt, "message", "", "message:"+id, msg["parts"]); err != nil {
 			return receipt, err
 		}
 		receipt.Tokens = externalUsage(msg, "message")
@@ -215,13 +216,21 @@ func externalReceipt(doc map[string]any, token, agentEndpoint string) (domain.Ex
 			continue
 		}
 		name, _ := item["name"].(string)
-		if err := externalParts(&receipt, key, name, parts); err != nil {
+		if err := externalParts(&receipt, key, name, "artifact:"+key, parts); err != nil {
 			return receipt, err
 		}
 	}
-	if agentEndpoint != "" && receipt.State == "completed" && len(receipt.Parts) == 0 && statusMessage != nil {
-		if err := externalParts(&receipt, "status", "", statusMessage["parts"]); err != nil {
+	if agentEndpoint != "" && receipt.State == "completed" && statusMessage != nil {
+		id, _ := statusMessage["messageId"].(string)
+		var status domain.ExternalReceipt
+		if err := externalParts(&status, "status", "", "status:"+id, statusMessage["parts"]); err != nil {
 			return receipt, err
+		}
+		fallback := len(receipt.Parts) == 0
+		for _, part := range status.Parts {
+			if part.IsFile() && id != "" || !part.IsFile() && fallback {
+				receipt.Parts = append(receipt.Parts, part)
+			}
 		}
 	}
 	return receipt, nil
@@ -277,7 +286,7 @@ func traceParts(parts []any) bool {
 	return true
 }
 
-func externalParts(receipt *domain.ExternalReceipt, key, name string, raw any) error {
+func externalParts(receipt *domain.ExternalReceipt, key, name, group string, raw any) error {
 	parts, _ := raw.([]any)
 	for i, v := range parts {
 		p := v.(map[string]any)
@@ -303,7 +312,7 @@ func externalParts(receipt *domain.ExternalReceipt, key, name string, raw any) e
 				p = map[string]any{"data": obj}
 			}
 		}
-		receipt.Parts = append(receipt.Parts, domain.ExternalPart{Artifact: key, Name: name, Index: i, Data: p})
+		receipt.Parts = append(receipt.Parts, domain.ExternalPart{Artifact: key, Group: group, Name: name, Index: i, Data: p})
 	}
 	return nil
 }

@@ -314,6 +314,10 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 	switch v.Remote {
 	case "completed":
 		if v.Owner.Origin == "agent_call" {
+			if code := s.stageExternalCallFiles(ctx, c); code != "" {
+				v.End(now, "failed", code, "The Agent file could not be delivered.")
+				return
+			}
 			v.End(now, "succeeded", "", "")
 			return
 		}

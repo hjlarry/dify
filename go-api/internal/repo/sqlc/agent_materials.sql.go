@@ -98,8 +98,9 @@ WHERE p.tenant_id=$1::text::uuid AND p.app_id=$2::text::uuid
        AND m.from_end_user_id IS NULL AND v.from_end_user_id IS NULL)
    OR (p.principal_kind='end_user' AND m.from_end_user_id=p.principal_id AND v.from_end_user_id=p.principal_id
        AND m.from_account_id IS NULL AND v.from_account_id IS NULL))
- AND c.target_kind IN ('dify','temporary') AND c.status='succeeded' AND c.delivery_consumed_at IS NOT NULL
- AND t.agent_run_id IS NOT NULL AND replace(t.agent_run_id::text,'-','')=replace(c.execution_ref,'-','')
+ AND c.status='succeeded' AND c.delivery_consumed_at IS NOT NULL AND t.agent_run_id IS NOT NULL
+ AND ((c.target_kind IN ('dify','temporary') AND replace(t.agent_run_id::text,'-','')=replace(c.execution_ref,'-',''))
+ OR (c.target_kind='external' AND c.execution_ref=c.id::text AND t.agent_run_id=c.id))
 ORDER BY f.created_at,f.id
 `
 
@@ -211,9 +212,9 @@ func (q *Queries) CallSupplementMaterials(ctx context.Context, arg CallSupplemen
 }
 
 const createCallToolFile = `-- name: CreateCallToolFile :execrows
-INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size,agent_run_id)
+INSERT INTO tool_files(id,user_id,tenant_id,conversation_id,file_key,mimetype,name,size,agent_run_id,original_url)
 VALUES($1::text::uuid,$2::text::uuid,$3::text::uuid,
- nullif($4::text,'')::uuid,$5,$6,$7,$8,$9::text::uuid)
+ nullif($4::text,'')::uuid,$5,$6,$7,$8,$9::text::uuid,nullif($10::text,''))
 ON CONFLICT (id) DO NOTHING
 `
 
@@ -227,6 +228,7 @@ type CreateCallToolFileParams struct {
 	Name         string `json:"name"`
 	Size         int32  `json:"size"`
 	Native       string `json:"native"`
+	SourceUrl    string `json:"source_url"`
 }
 
 func (q *Queries) CreateCallToolFile(ctx context.Context, arg CreateCallToolFileParams) (int64, error) {
@@ -240,6 +242,7 @@ func (q *Queries) CreateCallToolFile(ctx context.Context, arg CreateCallToolFile
 		arg.Name,
 		arg.Size,
 		arg.Native,
+		arg.SourceUrl,
 	)
 	if err != nil {
 		return 0, err

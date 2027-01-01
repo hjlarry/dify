@@ -110,8 +110,7 @@ func ExternalCallOutput(parts []ExternalPart) (any, bool) {
 	files := false
 	for _, part := range parts {
 		p := part.Data
-		if _, raw := p["raw"]; raw || p["url"] != nil {
-			files = true
+		if part.IsFile() {
 			continue
 		}
 		if text, ok := p["text"].(string); ok {

@@ -259,6 +259,7 @@ type ExternalCommand struct {
 	TraceInputs        map[string]any
 	Observations       []ExternalObservation
 	Retry              *ExternalRun
+	Files              []ExternalCallFile
 }
 
 type ExternalExchange struct {

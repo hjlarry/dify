@@ -191,23 +191,8 @@ func (s *Service) externalOutputs(ctx context.Context, v *domain.ExternalRun, re
 			}
 			media, _ := part.Data["mediaType"].(string)
 			name, _ := part.Data["filename"].(string)
-			maxBytes, _ := s.externalFileLimit(domain.ExternalMediaType(media))
-			bound := min(remaining, maxBytes)
-			if bound < 0 {
-				return nil, domain.ErrExternalOutput
-			}
-			var data []byte
-			if raw, ok := part.Data["raw"].(string); ok {
-				if len(raw) > base64.StdEncoding.EncodedLen(bound) {
-					return nil, domain.ErrExternalOutput
-				}
-				data, err = base64.StdEncoding.DecodeString(raw)
-			} else if uri, ok := part.Data["url"].(string); ok {
-				data, _, _, err = s.ExternalGateway.FetchFile(ctx, uri, bound)
-			} else {
-				return nil, domain.ErrExternalOutput
-			}
-			if err != nil || len(data) > bound {
+			data, _, issue := s.externalPartBytes(ctx, part, domain.ExternalMediaType(media), remaining)
+			if issue != "" {
 				return nil, domain.ErrExternalOutput
 			}
 			remaining -= len(data)

@@ -228,6 +228,9 @@ func (s *Store) ClaimExternal(ctx context.Context, now time.Time, lease time.Dur
 }
 
 func (s *Store) FinishExternal(ctx context.Context, c *domain.ExternalCommand) error {
+	if len(c.Files) > 0 {
+		defer s.discardExternalCallFiles(ctx, c)
+	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		v := c.Run
 		var latest domain.ExternalRun
@@ -267,6 +270,9 @@ func (s *Store) FinishExternal(ctx context.Context, c *domain.ExternalCommand) e
 				return domain.ErrExternalConflict
 			}
 			v.Version = version
+		}
+		if err := publishExternalCallFiles(ctx, tx, c); err != nil {
+			return err
 		}
 		if err := saveExternalRun(ctx, tx, v); err != nil {
 			return err
