@@ -1,4 +1,4 @@
-@agent-v2 @authenticated @output-variables
+@agent-v2 @authenticated @output-variables @classic-editor
 Feature: Agent v2 output variables
   @core @prepared @stable-model
   Scenario: Workflow Agent v2 output variables persist after refresh

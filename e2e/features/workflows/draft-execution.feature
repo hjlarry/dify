@@ -1,4 +1,4 @@
-@workflows @authenticated @core
+@workflows @authenticated @core @classic-editor
 Feature: Execute saved workflow edits
   Scenario: A template edited in the workflow canvas survives reload and controls the run result
     Given a template workflow returning "E2EOriginalResult" has been created

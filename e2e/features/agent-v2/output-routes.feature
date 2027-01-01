@@ -1,4 +1,4 @@
-@agent-v2 @authenticated @core @output-routes
+@agent-v2 @authenticated @core @output-routes @classic-editor
 Feature: Agent v2 output routes across workflow surfaces
   @output-route-sort
   Scenario: Dragging output routes preserves their saved order
