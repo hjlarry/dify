@@ -13,6 +13,8 @@ import (
 	"github.com/langgenius/dify/go-api/internal/identity/consoletest"
 	"github.com/langgenius/dify/go-api/internal/knowledge"
 	"github.com/langgenius/dify/go-api/internal/platform/config"
+	"github.com/langgenius/dify/go-api/internal/platform/pgtest"
+	"github.com/langgenius/dify/go-api/internal/workflow/workflowtest"
 )
 
 func TestWorkerRestart(t *testing.T) {
@@ -76,5 +78,63 @@ func TestWorkerRestart(t *testing.T) {
 		if len(rows) != 1 || rows[0].(map[string]any)["segment"].(map[string]any)["content"] != word {
 			t.Fatal(hits)
 		}
+	}
+}
+
+// spec: workspace-engine-selection/switching-does-not-restart-work
+func TestDualWorkerLeavesSchedulesToBeat(t *testing.T) {
+	t.Setenv("KEYWORD_DATA_SOURCE_TYPE", "database")
+	t.Setenv("STORAGE_TYPE", "local")
+	t.Setenv("ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK", "true")
+	c, workflows := workflowtest.Host(t, "http://127.0.0.1:1", "local-test")
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	db := c.Storage.PG
+	cfg := c.Auth.Config
+	cfg.EngineRouteKey = "local-gateway"
+	cfg.DatabaseURL = db.Config().ConnString()
+	cfg.RedisURL = "redis://" + c.Storage.Redis.Options().Addr
+	cfg.SchedulePoller, cfg.SchedulePollInterval = true, 10*time.Millisecond
+	cfg.RedisPrefix = "dual"
+	t.Setenv("STORAGE_LOCAL_PATH", cfg.StoragePath)
+	app := workflowtest.Request(t, c, `{"nodes":[{"id":"tick","data":{"type":"trigger-schedule","mode":"cron","cron_expression":"*/5 * * * *"}},{"id":"end","data":{"type":"end","outputs":[]}}],"edges":[{"source":"tick","target":"end"}]}`).Target.App
+	pgtest.Exec(t, db, `INSERT INTO app_triggers(tenant_id,app_id,node_id,trigger_type,title,status,updated_at) VALUES ($1,$2,'tick','trigger-schedule','tick','enabled',now())`, c.Tenant, app)
+	pgtest.Exec(t, db, `INSERT INTO workflow_schedule_plans(tenant_id,app_id,node_id,cron_expression,timezone,next_run_at) VALUES ($1,$2,'tick','*/5 * * * *','UTC',now()-interval '1 hour')`, c.Tenant, app)
+	pgtest.Exec(t, db, "INSERT INTO api_tokens(type,token) VALUES('app','sample')")
+	key := "dual:api_token_active:app:sample"
+	if err := c.Storage.Redis.Set(ctx, key, "2026-12-30T23:55:09", time.Hour).Err(); err != nil {
+		t.Fatal(err)
+	}
+	job, err := workflows.Submit(ctx, workflowtest.Request(t, c, `{"nodes":[{"id":"start","data":{"type":"start","variables":[]}},{"id":"end","data":{"type":"end","outputs":[]}}],"edges":[{"source":"start","target":"end"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, cfg, slog.Default()) }()
+	for {
+		var status string
+		if err := db.QueryRow(ctx, "SELECT status FROM workflow_runs WHERE id=$1", job.Owner.Run).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		if status == "succeeded" {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatal("worker stopped before job completed", status, err)
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var untouched bool
+	if err := db.QueryRow(t.Context(), `SELECT next_run_at<now() AND NOT EXISTS(SELECT FROM workflow_trigger_logs)
+FROM workflow_schedule_plans WHERE app_id=$1`, app).Scan(&untouched); err != nil || !untouched {
+		t.Fatal("Go picked up a shared schedule", err)
+	}
+	if n, err := c.Storage.Redis.Exists(t.Context(), key).Result(); err != nil || n != 1 {
+		t.Fatal("shared activity handoff ran", n, err)
 	}
 }

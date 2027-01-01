@@ -37,7 +37,7 @@ func checkSpaceEnvironment() error {
 
 // The optional executor is supplied by the external KnowledgeFS deployment.
 // Each queue gets a private process only when it first receives work.
-func runSpaceJobs(ctx context.Context, cfg config.SpaceBackground, jobs *repo.SpaceJobs, logger *slog.Logger) error {
+func runSpaceJobs(ctx context.Context, cfg config.SpaceBackground, jobs *repo.SpaceJobs, ownsSchedules bool, logger *slog.Logger) error {
 	if err := checkSpaceEnvironment(); err != nil {
 		return err
 	}
@@ -63,11 +63,13 @@ func runSpaceJobs(ctx context.Context, cfg config.SpaceBackground, jobs *repo.Sp
 			return worker.Run(work, queue, engine)
 		})
 	}
-	group.Go(func() error {
-		schedule := db.Periodic{Cache: jobs.Cache, Prefix: jobs.Prefix, Logger: logger}
-		return schedule.Run(work, "go:knowledge-fs:sweeps", cfg.Interval, func(ctx context.Context) error {
-			return jobs.Sweeps(ctx, cfg.Interval)
+	if ownsSchedules {
+		group.Go(func() error {
+			schedule := db.Periodic{Cache: jobs.Cache, Prefix: jobs.Prefix, Logger: logger}
+			return schedule.Run(work, "go:knowledge-fs:sweeps", cfg.Interval, func(ctx context.Context) error {
+				return jobs.Sweeps(ctx, cfg.Interval)
+			})
 		})
-	})
+	}
 	return group.Wait()
 }

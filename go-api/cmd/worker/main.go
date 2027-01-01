@@ -102,8 +102,15 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	n, _ := strconv.Atoi(cmp.Or(os.Getenv("CELERY_WORKER_CONCURRENCY"), os.Getenv("CELERY_WORKER_AMOUNT")))
 	worker := usecase.Worker{Service: b.Knowledge, Logger: logger, Parallelism: max(1, n)}
-	if err := cfg.GuestCleanup.Validate(); err != nil {
-		return err
+	// Celery Beat owns shared schedules while the two runtimes coexist.
+	// Continue to consume Go jobs, including interrupted trigger deliveries.
+	ownsSchedules := cfg.EngineRouteKey == ""
+	if ownsSchedules {
+		if err := cfg.GuestCleanup.Validate(); err != nil {
+			return err
+		}
+	} else {
+		logger.Info("shared schedules delegated to Celery Beat")
 	}
 	logger.Info("go-worker starting", "edition", cfg.Edition, "parallelism", worker.Parallelism)
 	graphs := b.Workflows.Worker()
@@ -115,8 +122,12 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if b.Events != nil {
 		group.Go(func() error { return b.Events.Run(work) })
 	}
-	group.Go(func() error { return runMaintenance(work, b, cfg, worker.Parallelism, logger) })
-	if c := cfg.GuestCleanup; c.Enabled {
+	if ownsSchedules {
+		group.Go(func() error { return runMaintenance(work, b, cfg, worker.Parallelism, logger) })
+	} else if cfg.Marketplace {
+		group.Go(func() error { return b.Providers.RunPluginUpgrades(work, worker.Parallelism, logger) })
+	}
+	if c := cfg.GuestCleanup; ownsSchedules && c.Enabled {
 		jobs := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
 		group.Go(func() error {
 			return jobs.Run(work, "go:retention:guest-connections", time.Duration(c.Minutes)*time.Minute, func(ctx context.Context) error {
@@ -133,7 +144,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		traces := apps.TraceWorker{
 			Queue: b.Apps.Apps, Vault: b.Apps.Vault, Exporter: adapter.NewTraceExporter(),
 			Lease: cfg.Tracing.Lease, Wait: cfg.Tracing.Wait, MaxAttempts: cfg.Tracing.MaxAttempts,
-			RetentionDays: cfg.Tracing.RetentionDays, Reconcile: cfg.Tracing.Reconcile, Parallelism: worker.Parallelism,
+			RetentionDays: cfg.Tracing.RetentionDays, Reconcile: ownsSchedules && cfg.Tracing.Reconcile, Parallelism: worker.Parallelism,
 		}
 		group.Go(func() error { return traces.Run(work, logger) })
 	}
@@ -170,19 +181,21 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	events := triggerstore.Store{Pool: b.Storage.PG}
 	poller := triggers.Poller{
 		Dispatcher: triggers.Dispatcher{Store: events, Workflows: b.Workflows},
-		Enabled:    cfg.SchedulePoller, Batch: cfg.ScheduleBatch, MaxPerTick: cfg.ScheduleMaxDispatch, Interval: cfg.SchedulePollInterval,
+		Enabled:    ownsSchedules && cfg.SchedulePoller, Batch: cfg.ScheduleBatch, MaxPerTick: cfg.ScheduleMaxDispatch, Interval: cfg.SchedulePollInterval,
 	}
 	group.Go(func() error { return poller.Run(work, logger) })
 	pluginWorker := triggers.PluginWorker{Plugins: triggers.Plugins{Store: events, Client: b.Daemon, Vault: b.Providers.Vault, TriggerURL: cfg.TriggerURL},
 		Queue: events, Users: b.Tokens.Store, Admission: b.Workflows.Admission, Dispatcher: poller.Dispatcher, Timeout: cfg.PluginDaemonTimeout}
 	group.Go(func() error { return pluginWorker.Run(work, logger) })
-	if cfg.AgentMeteringEnabled {
+	if ownsSchedules && cfg.AgentMeteringEnabled {
 		group.Go(func() error {
 			return b.Workflows.RunSandboxMetering(work, b.Storage.Redis, cfg.RedisPrefix, cfg.MeteringInterval, logger)
 		})
 	}
 	if b.Workflows.Runtime.Native.Backend != nil {
-		group.Go(func() error { return b.Workflows.RunCallRetirement(work, logger) })
+		if ownsSchedules {
+			group.Go(func() error { return b.Workflows.RunCallRetirement(work, logger) })
+		}
 		group.Go(func() error { return b.Workflows.RunAgentCollection(work, logger) })
 		group.Go(func() error {
 			calls, err := b.Workflows.CallWorker()
@@ -192,7 +205,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			return calls.Run(work, worker.Parallelism, logger)
 		})
 	}
-	if b.Lifecycle != nil {
+	if ownsSchedules && b.Lifecycle != nil {
 		jobs := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
 		group.Go(func() error {
 			return jobs.Run(work, "knowledge_fs_lifecycle_worker", cfg.SpaceLifecycle.Interval, b.Lifecycle.RunBatch)
@@ -216,12 +229,15 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 					return b.Knowledge.RunUpgrades(ctx, cfg.SpaceLifecycle.Batch, b.Providers)
 				})
 			})
-			group.Go(func() error {
-				return jobs.Run(work, "go:knowledge_fs:first-source", 2*time.Second, func(ctx context.Context) error {
-					return b.Knowledge.RunInitialSources(ctx, cfg.SpaceLifecycle.Batch, cfg.SpaceLifecycle.LeaseSeconds)
-				})
-			})
 		}
+	}
+	if b.Lifecycle != nil && b.Knowledge.Spaces != nil {
+		jobs := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
+		group.Go(func() error {
+			return jobs.Run(work, "go:knowledge_fs:first-source", 2*time.Second, func(ctx context.Context) error {
+				return b.Knowledge.RunInitialSources(ctx, cfg.SpaceLifecycle.Batch, cfg.SpaceLifecycle.LeaseSeconds)
+			})
+		})
 	}
 	if b.Knowledge.Spaces != nil {
 		jobs := db.Periodic{Cache: b.Storage.Redis, Prefix: cfg.RedisPrefix, Logger: logger}
@@ -235,7 +251,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		})
 	}
 	if b.SpaceJobs != nil {
-		group.Go(func() error { return runSpaceJobs(work, cfg.SpaceBackground, b.SpaceJobs, logger) })
+		group.Go(func() error { return runSpaceJobs(work, cfg.SpaceBackground, b.SpaceJobs, ownsSchedules, logger) })
 	}
 	if b.Knowledge.Spaces != nil {
 		group.Go(func() error { return b.Chats.RunInvestigations(work, logger) })

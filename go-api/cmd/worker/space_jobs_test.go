@@ -50,7 +50,7 @@ func TestSpaceQueuesStopBeforeClaim(t *testing.T) {
 	cfg := config.SpaceBackground{Enabled: true, Engine: filepath.Join(t.TempDir(), "worker.mjs"), Interval: time.Second, Timeout: 5 * time.Minute}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	start := func() error { return runSpaceJobs(ctx, cfg, jobs, slog.Default()) }
+	start := func() error { return runSpaceJobs(ctx, cfg, jobs, true, slog.Default()) }
 	t.Setenv("DEPLOYMENT_EDITION", "CLOUD")
 	t.Setenv("KNOWLEDGE_FS_BACKGROUND_DATABASE_URL", "")
 	if err := start(); err == nil || !strings.Contains(err.Error(), "KNOWLEDGE_FS_BACKGROUND_DATABASE_URL") {
