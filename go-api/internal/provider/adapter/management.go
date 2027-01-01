@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -66,12 +67,18 @@ func (c *Client) Plugins(ctx context.Context, tenant string, filter domain.Plugi
 	return out, nil
 }
 
-// Plugin Daemon supplies capability declarations. The 1.21.1 client expects
-// the first populated capability in PluginDeclaration's precedence order.
-func setPluginCategory(manifest domain.Object) {
+func normalizePluginDeclaration(manifest domain.Object) {
 	if manifest == nil {
 		return
 	}
+	// A package may use a local offset. The console validates created_at as
+	// a UTC timestamp, including when it fetches installations by ID.
+	if stamp, ok := manifest["created_at"].(string); ok {
+		if created, err := time.Parse(time.RFC3339Nano, stamp); err == nil {
+			manifest["created_at"] = created.UTC().Format(time.RFC3339Nano)
+		}
+	}
+	// Use the first populated capability in PluginDeclaration's precedence order.
 	for _, key := range []string{"tool", "model", "datasource", "agent_strategy", "trigger"} {
 		if capability, _ := manifest[key].(domain.Object); len(capability) > 0 {
 			if key == "agent_strategy" {
@@ -93,7 +100,7 @@ func checkTenant(tenant string, rows []domain.Object) error {
 			return domain.ErrProtocol
 		}
 		if declaration, ok := row["declaration"].(domain.Object); ok {
-			setPluginCategory(declaration)
+			normalizePluginDeclaration(declaration)
 			if tool, ok := declaration["tool"].(domain.Object); ok {
 				tool["plugin_id"] = row["plugin_id"]
 			}
@@ -128,13 +135,13 @@ func (c *Client) Missing(ctx context.Context, tenant string, ids []string) ([]do
 func (c *Client) Manifest(ctx context.Context, tenant, id string) (domain.Object, error) {
 	var out domain.Object
 	err := c.unary(ctx, request{tenant: tenant, method: "GET", path: "management/fetch/manifest", query: url.Values{"plugin_unique_identifier": {id}}}, &out)
-	setPluginCategory(out)
+	normalizePluginDeclaration(out)
 	return out, err
 }
 func (c *Client) DecodePackage(ctx context.Context, tenant, id string) (domain.Package, error) {
 	var out domain.Package
 	err := c.unary(ctx, request{tenant: tenant, method: "GET", path: "management/decode/from_identifier", query: url.Values{"plugin_unique_identifier": {id}}}, &out)
-	setPluginCategory(out.Manifest)
+	normalizePluginDeclaration(out.Manifest)
 	return out, err
 }
 func (c *Client) Upload(ctx context.Context, tenant string, data []byte, verify, bundle bool) (domain.Package, []domain.Object, error) {
@@ -146,7 +153,7 @@ func (c *Client) Upload(ctx context.Context, tenant string, data []byte, verify,
 		kind, name, out = "bundle", "dify_bundle", &dependencies
 	}
 	err := c.unary(ctx, request{tenant: tenant, method: "POST", path: "management/install/upload/" + kind, data: upload{name, data, verify}}, out)
-	setPluginCategory(pkg.Manifest)
+	normalizePluginDeclaration(pkg.Manifest)
 	return pkg, dependencies, err
 }
 

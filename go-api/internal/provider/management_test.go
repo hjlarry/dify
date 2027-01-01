@@ -64,7 +64,7 @@ func TestPluginInstallation(t *testing.T) {
 			mock.Reply(w, obj{"plugin_ids": []string{"langgenius/demo"}})
 		case "management/installation/fetch/batch":
 			mock.Reply(w, []obj{
-				{"plugin_id": "langgenius/demo", "declaration": obj{"model": obj{"provider": "demo"}}},
+				{"plugin_id": "langgenius/demo", "declaration": obj{"model": obj{"provider": "demo"}, "created_at": "2025-11-21T00:00:00.29298939-04:00"}},
 				{"plugin_id": "langgenius/tools", "declaration": obj{"tool": obj{"name": "tools"}, "model": obj{"provider": "ignored"}}},
 				{"plugin_id": "langgenius/agent", "declaration": obj{"tool": obj{}, "agent_strategy": obj{"name": "agent"}}},
 				{"plugin_id": "langgenius/trigger", "declaration": obj{"trigger": obj{"name": "trigger"}}},
@@ -151,6 +151,9 @@ func TestPluginInstallation(t *testing.T) {
 	c.JSON("GET", base+"installed-ids?category=model", nil, 200)
 	ids := []string{"langgenius/demo", "langgenius/tools", "langgenius/agent", "langgenius/trigger", "langgenius/source"}
 	installed := c.JSON("POST", base+"list/installations/ids", obj{"plugin_ids": ids}, 200)["plugins"].([]any)
+	if got := installed[0].(obj)["declaration"].(obj)["created_at"]; got != "2025-11-21T04:00:00.29298939Z" {
+		t.Errorf("plugin declaration created_at = %v, want the same instant in UTC", got)
+	}
 	for i, want := range []string{"model", "tool", "agent-strategy", "trigger", "datasource"} {
 		if got := installed[i].(obj)["declaration"].(obj)["category"]; got != want {
 			t.Errorf("%s category = %v, want %s", ids[i], got, want)
