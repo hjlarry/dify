@@ -132,11 +132,3 @@ phase1_skip_unreleased:
     forbidden_tables:
       - "evaluation_runs"
       - "evaluation_run_items"
-
-  - id: external_agents
-    reason: "EXTERNAL_AGENTS_ENABLED=False; only 20 beta test tenants; 3,124 BE LOC."
-    forbidden_routes:
-      - "/external-agents"
-    forbidden_tables:
-      - "external_agent_invocations"
-      - "external_agent_heads"

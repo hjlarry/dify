@@ -41,6 +41,7 @@ def main() -> None:
             "celery_task*",
             "customized_snippets",
             "evaluation_*",
+            # Added separately by migration 024 for both fresh and existing Go installations.
             "external_agent_*",
             "external_workflow_budgets",
             "file_scan_*",
