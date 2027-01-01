@@ -1,10 +1,12 @@
 import type { IntegrationSection } from '@/app/components/integrations/routes'
 import type { IntegrationSidebarNavItemData } from '@/app/components/integrations/sidebar-nav-item'
+import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PluginCategoryEnum } from '@/app/components/plugins/types'
 import { STEP_BY_STEP_TOUR_TARGETS } from '@/app/components/step-by-step-tour/target-registry'
 import { useFileScanEnabled } from '@/features/file-scan/provider-types'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 
 export type IntegrationHeader = {
   description: string
@@ -20,6 +22,9 @@ export const getPluginCategoryBySection = (section: IntegrationSection) => {
 
 export function useIntegrationNav(section: IntegrationSection) {
   const { t } = useTranslation(['common', 'plugin', 'workflow', 'navigation', 'fileScan'])
+  const { data: extensionsEnabled } = useQuery(
+    workspaceFeatureOptions('enable_api_based_extension'),
+  )
   const fileScanEnabled = useFileScanEnabled()
   const providerItem: IntegrationSidebarNavItemData = {
     section: 'provider',
@@ -108,7 +113,7 @@ export function useIntegrationNav(section: IntegrationSection) {
   const remainingItems = [
     dataSourceItem,
     ...secondaryItems,
-    customEndpointItem,
+    ...(extensionsEnabled ? [customEndpointItem] : []),
     ...(fileScanItem ? [fileScanItem] : []),
   ]
   const activeItem = [providerItem, ...toolItems, ...remainingItems].find(

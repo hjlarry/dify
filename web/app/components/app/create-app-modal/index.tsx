@@ -59,7 +59,7 @@ function CreateApp({
   const descriptionInputId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
 
-  const [appMode, setAppMode] = useState<AppType>(defaultAppMode || 'advanced-chat')
+  const [selectedMode, setSelectedMode] = useState<AppType>(defaultAppMode || 'advanced-chat')
   const [appIcon, setAppIcon] = useState<IconPickerValue>({
     type: 'emoji',
     icon: '🤖',
@@ -71,11 +71,17 @@ function CreateApp({
     shouldExpandBeginnerAppTypes(defaultAppMode),
   )
 
-  const { data: appQuota } = useQuery(
+  const { data: workspace } = useQuery(
     consoleQuery.features.get.queryOptions({
-      select: (data) => getCountQuota(data.apps),
+      select: (data) => ({
+        quota: getCountQuota(data.apps),
+        allowCompletion: data.enable_completion_create !== false,
+      }),
     }),
   )
+  const appQuota = workspace?.quota
+  const appMode =
+    selectedMode === 'completion' && !workspace?.allowCompletion ? 'advanced-chat' : selectedMode
   const isAppQuotaUnavailable = appQuota === undefined
   const isAppsFull = appQuota !== undefined && isQuotaReached(appQuota)
   const permissionContext = useAtomValue(permissionContextAtom)
@@ -232,7 +238,7 @@ function CreateApp({
                       </div>
                     }
                     onClick={() => {
-                      setAppMode('workflow')
+                      setSelectedMode('workflow')
                     }}
                   />
                   <AppTypeCard
@@ -248,7 +254,7 @@ function CreateApp({
                       </div>
                     }
                     onClick={() => {
-                      setAppMode('advanced-chat')
+                      setSelectedMode('advanced-chat')
                     }}
                   />
                 </div>
@@ -284,7 +290,7 @@ function CreateApp({
                         </div>
                       }
                       onClick={() => {
-                        setAppMode('chat')
+                        setSelectedMode('chat')
                       }}
                     />
                     <AppTypeCard
@@ -300,25 +306,29 @@ function CreateApp({
                         </div>
                       }
                       onClick={() => {
-                        setAppMode('agent-chat')
+                        setSelectedMode('agent-chat')
                       }}
                     />
-                    <AppTypeCard
-                      active={appMode === 'completion'}
-                      title={t(($) => $['newApp.completeApp'], { ns: 'app' })}
-                      description={t(($) => $['newApp.completionShortDescription'], { ns: 'app' })}
-                      icon={
-                        <div className="flex size-6 items-center justify-center rounded-md bg-components-icon-bg-teal-solid">
-                          <span
-                            aria-hidden
-                            className="i-custom-vender-solid-communication-list-sparkle size-4 text-components-avatar-shape-fill-stop-100"
-                          />
-                        </div>
-                      }
-                      onClick={() => {
-                        setAppMode('completion')
-                      }}
-                    />
+                    {workspace?.allowCompletion && (
+                      <AppTypeCard
+                        active={appMode === 'completion'}
+                        title={t(($) => $['newApp.completeApp'], { ns: 'app' })}
+                        description={t(($) => $['newApp.completionShortDescription'], {
+                          ns: 'app',
+                        })}
+                        icon={
+                          <div className="flex size-6 items-center justify-center rounded-md bg-components-icon-bg-teal-solid">
+                            <span
+                              aria-hidden
+                              className="i-custom-vender-solid-communication-list-sparkle size-4 text-components-avatar-shape-fill-stop-100"
+                            />
+                          </div>
+                        }
+                        onClick={() => {
+                          setSelectedMode('completion')
+                        }}
+                      />
+                    )}
                   </div>
                 )}
               </div>

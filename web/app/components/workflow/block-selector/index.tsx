@@ -20,6 +20,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from '@langgenius/dify-ui/popover'
+import { useQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -29,6 +30,7 @@ import {
 } from '@/app/components/workflow/editor-resource/state'
 import { useHooksStore } from '@/app/components/workflow/hooks-store/store'
 import useNodes from '@/app/components/workflow/store/workflow/use-nodes'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { collaborationManager } from '../collaboration/core/collaboration-manager'
 import TipPopup from '../operator/tip-popup'
 import { useStore } from '../store/workflow'
@@ -304,11 +306,12 @@ export function BlockSelectorContent({
     return result
   }, [filteredNodes])
   const disableStartTab = resourceKind === 'snippet'
+  const { data: snippetsEnabled } = useQuery(workspaceFeatureOptions('enable_snippets'))
   const { initialTab, tabs } = useTabs({
     noBlocks,
     noSources: !dataSources.length,
     noTools,
-    noSnippets: resourceKind === 'snippet',
+    noSnippets: !snippetsEnabled || resourceKind === 'snippet',
     noStart: !showStartTab,
     defaultActiveTab,
     hasStartPlaceholderNode,

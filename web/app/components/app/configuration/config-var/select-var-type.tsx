@@ -6,6 +6,7 @@ import InputVarTypeIcon from '@/app/components/workflow/nodes/_base/components/i
 import { InputVarType } from '@/app/components/workflow/types'
 
 type Props = {
+  allowApi?: boolean
   onChange: (value: string) => void
 }
 
@@ -34,7 +35,7 @@ const SelectItem = ({ text, type, value, iconClassName, onClick }: ItemProps) =>
   )
 }
 
-const SelectVarType = ({ onChange }: Props) => {
+const SelectVarType = ({ onChange, allowApi = true }: Props) => {
   const { t } = useTranslation(['appDebug'])
   const handleChange = (value: string) => {
     onChange(value)
@@ -79,15 +80,19 @@ const SelectVarType = ({ onChange }: Props) => {
             onClick={handleChange}
           ></SelectItem>
         </div>
-        <MenuSeparator className="my-0" />
-        <div className="p-1">
-          <SelectItem
-            iconClassName={'i-custom-vender-solid-development-api-connection'}
-            value="api"
-            text={t(($) => $['variableConfig.apiBasedVar'], { ns: 'appDebug' })}
-            onClick={handleChange}
-          ></SelectItem>
-        </div>
+        {allowApi && (
+          <>
+            <MenuSeparator className="my-0" />
+            <div className="p-1">
+              <SelectItem
+                iconClassName={'i-custom-vender-solid-development-api-connection'}
+                value="api"
+                text={t(($) => $['variableConfig.apiBasedVar'], { ns: 'appDebug' })}
+                onClick={handleChange}
+              ></SelectItem>
+            </div>
+          </>
+        )}
       </MenuContent>
     </Menu>
   )

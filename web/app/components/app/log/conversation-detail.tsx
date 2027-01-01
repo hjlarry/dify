@@ -33,6 +33,7 @@ import { userProfileQueryOptions } from '@/features/account-profile/client'
 import useTimestamp from '@/hooks/use-timestamp'
 import { consoleClient, consoleQuery } from '@/service/console'
 import { AppSourceType } from '@/service/share'
+import { appControlOptions } from '@/service/workspace-features'
 import { ChatflowAgentLog } from './chatflow-agent-log'
 import {
   applyAnnotationAdded,
@@ -66,6 +67,7 @@ type IDetailPanel = {
 function DetailPanel({ appDetail, detail, onFeedback, initialMessages }: IDetailPanel) {
   const MIN_ITEMS_FOR_SCROLL_LOADING = 8
   const SCROLL_DEBOUNCE_MS = 200
+  const { data: controls } = useQuery(appControlOptions())
   const { data: timezone } = useQuery({
     ...userProfileQueryOptions(),
     select: (data) => data.profile.timezone ?? undefined,
@@ -284,12 +286,12 @@ function DetailPanel({ appDetail, detail, onFeedback, initialMessages }: IDetail
                 {
                   appId: appDetail.id,
                   text_to_speech: {
-                    enabled: true,
+                    enabled: !!controls?.audio,
                   },
                   questionEditEnable: false,
-                  supportAnnotation: true,
+                  supportAnnotation: !!controls?.annotations,
                   annotation_reply: {
-                    enabled: true,
+                    enabled: !!controls?.annotations,
                   },
                   supportFeedback: true,
                 } as ChatConfig
@@ -328,12 +330,12 @@ function DetailPanel({ appDetail, detail, onFeedback, initialMessages }: IDetail
                   {
                     appId: appDetail.id,
                     text_to_speech: {
-                      enabled: true,
+                      enabled: !!controls?.audio,
                     },
                     questionEditEnable: false,
-                    supportAnnotation: true,
+                    supportAnnotation: !!controls?.annotations,
                     annotation_reply: {
-                      enabled: true,
+                      enabled: !!controls?.annotations,
                     },
                     supportFeedback: true,
                   } as ChatConfig

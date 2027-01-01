@@ -1,7 +1,7 @@
 import type { RecommendedAppResponse } from '@dify/contracts/api/console/explore/types.gen'
 import type { TemplateCreatePayload } from '@/features/app-creation/template-create-dialog'
 import { createDialogHandle } from '@langgenius/dify-ui/dialog'
-import { noop, useQueryClient } from '@tanstack/react-query'
+import { noop, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 import { parseAsString, useQueryState } from 'nuqs'
 import { lazy, Suspense, useState } from 'react'
@@ -13,6 +13,7 @@ import { TemplateCreateDialog } from '@/features/app-creation/template-create-di
 import { useAppImport } from '@/features/app-creation/use-app-import'
 import { DSLImportMode } from '@/models/app'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { trackCreateApp } from '@/utils/create-app-tracking'
 import { hasPermission } from '@/utils/permission'
 import { List } from './list'
@@ -29,7 +30,14 @@ const AppsContent = () => {
 
   const [createHandle] = useState(() => createDialogHandle<TemplateCreatePayload>())
   const [previewHandle] = useState(() => createDialogHandle<RecommendedAppResponse>())
+  const { data: trialEnabled } = useQuery(workspaceFeatureOptions('enable_installed_apps'))
+  const { data: allowCompletion } = useQuery(workspaceFeatureOptions('enable_completion_create'))
+  const createLearnDify = (app: RecommendedAppResponse) => {
+    if (canCreateApp && (allowCompletion || app.app?.mode !== 'completion'))
+      createHandle.openWithPayload({ app })
+  }
   const openPreview = (app: RecommendedAppResponse) => {
+    if (!trialEnabled) return createLearnDify(app)
     // Start the workflow request while the preview dialog's code and app details load.
     if (app.app?.mode === 'workflow' || app.app?.mode === 'advanced-chat') {
       void queryClient
@@ -41,9 +49,6 @@ const AppsContent = () => {
         .catch(noop)
     }
     previewHandle.openWithPayload(app)
-  }
-  const createLearnDify = (app: RecommendedAppResponse) => {
-    if (canCreateApp) createHandle.openWithPayload({ app })
   }
 
   const isTemplateModalOpen = Boolean(canCreateApp && templateId)
@@ -87,16 +92,22 @@ const AppsContent = () => {
       <EducationExpireNotice />
       <div className="relative flex h-0 shrink-0 grow flex-col overflow-hidden bg-background-body">
         <List onCreateLearnDify={createLearnDify} onTryLearnDify={openPreview} />
-        <TryApp
-          handle={previewHandle}
-          onCreate={(app) => {
-            if (canCreateApp)
-              createHandle.openWithPayload({ app, source: 'studio_template_preview' })
-          }}
-        />
+        {trialEnabled && (
+          <TryApp
+            handle={previewHandle}
+            onCreate={(app) => {
+              if (canCreateApp)
+                createHandle.openWithPayload({ app, source: 'studio_template_preview' })
+            }}
+          />
+        )}
 
         <DSLConfirmModal {...appImport.versionConfirm} />
-        <TemplateCreateDialog handle={createHandle} onSubmit={() => previewHandle.close()} />
+        <TemplateCreateDialog
+          canCreateMode={(mode) => mode !== 'completion' || !!allowCompletion}
+          handle={createHandle}
+          onSubmit={() => previewHandle.close()}
+        />
 
         {retainedTemplateId && (
           <Suspense fallback={null}>

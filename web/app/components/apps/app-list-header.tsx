@@ -1,5 +1,6 @@
 import type { GetAppsData } from '@dify/contracts/api/console/apps/types.gen'
 import type { AppListUrlQuery } from './query-params'
+import { useQuery } from '@tanstack/react-query'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { CreateAppMenu } from '@/app/components/app/create-app-menu'
@@ -15,6 +16,7 @@ import {
   STEP_BY_STEP_TOUR_TARGETS,
 } from '@/app/components/step-by-step-tour/target-registry'
 import { TagFilter } from '@/features/tag-management/tag-filter'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { AppSortFilter } from './app-sort-filter'
 import { supportsPublishStatusFilter } from './app-type'
 import { AppTypeFilter } from './app-type-filter'
@@ -69,6 +71,7 @@ export function AppListHeader({
   showCreateButton,
 }: AppListHeaderProps) {
   const { t } = useTranslation(['app', 'navigation', 'workflow'])
+  const { data: snippetsEnabled } = useQuery(workspaceFeatureOptions('enable_snippets'))
   const snippetsHref = useStudioListHref('/snippets')
   const activeStepByStepTourTaskId = useAtomValue(activeStepByStepTourTaskIdAtom)
   const activeStepByStepTourGuideIndex = useAtomValue(activeStepByStepTourGuideIndexAtom)
@@ -126,13 +129,15 @@ export function AppListHeader({
           />
         </div>
         <div className="ms-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">
-          <StudioListLink
-            href={snippetsHref}
-            className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border-[0.5px] border-components-button-secondary-border bg-components-button-secondary-bg px-3.5 text-[13px] leading-4 font-medium whitespace-nowrap text-components-button-secondary-text shadow-xs outline-hidden backdrop-blur-[5px] hover:border-components-button-secondary-border-hover hover:bg-components-button-secondary-bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-state-accent-solid focus-visible:outline-solid"
-          >
-            <span aria-hidden className="i-ri-braces-line size-4 shrink-0" />
-            {t(($) => $['studio.viewSnippets'], { ns: 'app' })}
-          </StudioListLink>
+          {snippetsEnabled && (
+            <StudioListLink
+              href={snippetsHref}
+              className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border-[0.5px] border-components-button-secondary-border bg-components-button-secondary-bg px-3.5 text-[13px] leading-4 font-medium whitespace-nowrap text-components-button-secondary-text shadow-xs outline-hidden backdrop-blur-[5px] hover:border-components-button-secondary-border-hover hover:bg-components-button-secondary-bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-state-accent-solid focus-visible:outline-solid"
+            >
+              <span aria-hidden className="i-ri-braces-line size-4 shrink-0" />
+              {t(($) => $['studio.viewSnippets'], { ns: 'app' })}
+            </StudioListLink>
+          )}
           {showCreateButton && <CreateAppMenu {...createMenuProps} onCreateBlank={onCreateBlank} />}
         </div>
       </div>

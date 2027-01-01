@@ -6,7 +6,7 @@ import { consoleDatasetsRoute } from './console-datasets.routes'
 import { ConsoleNotFound } from './console/not-found'
 import { lazyDetailSidebarHandle } from './handle'
 import { redirectRoute } from './redirect'
-import { consoleLoader, pageDataLoader } from './startup-loaders'
+import { consoleLoader, pageDataLoader, requireWorkspaceFeature } from './startup-loaders'
 import { routeTitle } from './title'
 
 const loadExternalAgentSidebar = (): Promise<ComponentType> =>
@@ -77,6 +77,7 @@ export const consoleRoutes: RouteObject = {
     },
     {
       path: 'installed/:appId',
+      middleware: requireWorkspaceFeature('enable_installed_apps'),
       lazy: {
         Component: () => import('./console/installed-app.route').then((m) => m.Component),
       },
@@ -91,6 +92,7 @@ export const consoleRoutes: RouteObject = {
     },
     {
       path: 'published-apps',
+      middleware: requireWorkspaceFeature('enable_installed_apps'),
       ...pageDataLoader('/published-apps'),
       lazy: {
         Component: () => import('./console/published-apps.route').then((m) => m.Component),
@@ -198,6 +200,7 @@ export const consoleRoutes: RouteObject = {
     },
     {
       path: 'snippets',
+      middleware: requireWorkspaceFeature('enable_snippets'),
       children: [
         {
           index: true,
@@ -269,6 +272,7 @@ export const consoleRoutes: RouteObject = {
         },
         {
           path: 'annotations',
+          middleware: requireWorkspaceFeature('enable_annotation_reply'),
           lazy: {
             Component: () =>
               import('./console/app-detail/annotations.route').then((m) => m.Component),

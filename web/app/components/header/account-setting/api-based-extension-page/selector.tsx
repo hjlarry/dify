@@ -18,6 +18,7 @@ import {
   settingsQueryParser,
 } from '@/app/components/header/account-setting/query-params'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { ApiBasedExtensionDialogContent } from './dialog-content'
 
 type ApiBasedExtensionSelectorProps = {
@@ -30,7 +31,12 @@ export function ApiBasedExtensionSelector({ value, onChange }: ApiBasedExtension
   const [open, setOpen] = useState(false)
   const [addDialogHandle] = useState(() => createDialogHandle())
   const [, setSettingsDestination] = useQueryState(settingsQueryParamName, settingsQueryParser)
-  const extensionsQuery = useQuery(consoleQuery.apiBasedExtension.get.queryOptions())
+  const { data: extensionsEnabled } = useQuery(
+    workspaceFeatureOptions('enable_api_based_extension'),
+  )
+  const extensionsQuery = useQuery(
+    consoleQuery.apiBasedExtension.get.queryOptions({ enabled: !!extensionsEnabled }),
+  )
   const isCreating =
     useIsMutating({
       mutationKey: consoleQuery.apiBasedExtension.post.key({ type: 'mutation' }),

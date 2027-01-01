@@ -65,9 +65,12 @@ export function MainNavPanel({ headerAction }: { headerAction: ReactNode }) {
   const canViewSkills = useCanViewSkills()
   const isLoadingWorkspace = useAtomValue(currentWorkspaceLoadingAtom)
   const isLoadingPermissions = useAtomValue(workspacePermissionKeysLoadingAtom)
-  const { data: enableSkill, isPending: isLoadingFeatures } = useQuery(
+  const { data: workspaceFeatures, isPending: isLoadingFeatures } = useQuery(
     consoleQuery.features.get.queryOptions({
-      select: (features) => features.enable_skill,
+      select: (features) => ({
+        enableSkill: features.enable_skill,
+        installedApps: features.enable_installed_apps !== false,
+      }),
     }),
   )
 
@@ -93,7 +96,7 @@ export function MainNavPanel({ headerAction }: { headerAction: ReactNode }) {
             canViewSkills,
             isCurrentWorkspaceDatasetOperator,
             marketplaceEnabled,
-            skillEnabled: enableSkill === true,
+            skillEnabled: workspaceFeatures?.enableSkill === true,
           }),
         )
         .map((route) => {
@@ -118,7 +121,7 @@ export function MainNavPanel({ headerAction }: { headerAction: ReactNode }) {
       contactsEnabled,
       canViewSkills,
       decidedCount,
-      enableSkill,
+      workspaceFeatures?.enableSkill,
       isCurrentWorkspaceDatasetOperator,
       marketplaceEnabled,
       t,
@@ -145,11 +148,13 @@ export function MainNavPanel({ headerAction }: { headerAction: ReactNode }) {
         {MAIN_NAV_ROUTES.slice(decidedCount).map((route) => (
           <MainNavLinkSkeleton key={route.key} />
         ))}
-        {!undecidedKey && !isCurrentWorkspaceDatasetOperator && (
-          <Suspense fallback={null}>
-            <WebAppsSection />
-          </Suspense>
-        )}
+        {workspaceFeatures?.installedApps &&
+          !undecidedKey &&
+          !isCurrentWorkspaceDatasetOperator && (
+            <Suspense fallback={null}>
+              <WebAppsSection />
+            </Suspense>
+          )}
       </nav>
       <EnvironmentBadge />
     </div>

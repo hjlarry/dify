@@ -126,6 +126,7 @@ function AppDetailContent({ appId, expand }: { appId: string; expand: boolean })
     consoleQuery.features.get.queryOptions({
       select: (features) => ({
         isEvaluationVisible: selectEvaluationEntryVisible(features),
+        annotationsEnabled: features.enable_annotation_reply !== false,
         evaluationEnabled: features.evaluation_enabled,
         subscriptionPlan: features.billing?.subscription?.plan,
       }),
@@ -143,12 +144,15 @@ function AppDetailContent({ appId, expand }: { appId: string; expand: boolean })
     return getAppACLCapabilities(appDetail, permissionContext)
   }, [appDetail, currentUserId, permissionContext])
 
+  const supportsAnnotations =
+    workspaceFeatures?.annotationsEnabled &&
+    appDetail?.mode !== 'workflow' &&
+    appDetail?.mode !== 'completion'
   const navigation = useMemo<AppDetailNavItem[]>(() => {
     if (!appDetail || !systemFeatures || !appACLCapabilities) return []
 
     const resolvedAppId = appDetail.id
     const isWorkflowApp = appDetail.mode === 'workflow' || appDetail.mode === 'advanced-chat'
-    const supportsAnnotations = appDetail.mode !== 'workflow' && appDetail.mode !== 'completion'
     const supportsResourceAccess = appDetail.mode !== 'agent'
 
     return [
@@ -241,7 +245,7 @@ function AppDetailContent({ appId, expand }: { appId: string; expand: boolean })
           ]
         : []),
     ]
-  }, [appACLCapabilities, appDetail, isEvaluationVisible, systemFeatures, t])
+  }, [appACLCapabilities, appDetail, isEvaluationVisible, systemFeatures, t, supportsAnnotations])
 
   const getTabQueries = (tabId: AppDetailTabId): PrefetchQuery[] => {
     if (!appDetail || !systemFeatures || !appACLCapabilities) return []
@@ -303,11 +307,12 @@ function AppDetailContent({ appId, expand }: { appId: string; expand: boolean })
           appDetail.mode === 'completion'
             ? getInitialCompletionLogListQueryOptions(logParams)
             : getInitialChatLogListQueryOptions(logParams),
-          consoleQuery.apps.byAppId.annotations.count.get.queryOptions({ input }),
+          ...(workspaceFeatures?.annotationsEnabled
+            ? [consoleQuery.apps.byAppId.annotations.count.get.queryOptions({ input })]
+            : []),
         ]
       }
       case 'annotations': {
-        const supportsAnnotations = appDetail.mode !== 'workflow' && appDetail.mode !== 'completion'
         if (!appACLCapabilities.canAccessLogAndAnnotation || !supportsAnnotations) return []
         return [
           consoleQuery.apps.byAppId.annotations.get.queryOptions({

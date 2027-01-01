@@ -5,6 +5,7 @@ import type { GenRes } from '@/service/debug'
 import { cn } from '@langgenius/dify-ui/cn'
 import { createDialogHandle, Dialog } from '@langgenius/dify-ui/dialog'
 import { Infotip, InfotipContent, InfotipTrigger } from '@langgenius/dify-ui/infotip'
+import { useQuery } from '@tanstack/react-query'
 import { noop } from 'es-toolkit/function'
 import { produce } from 'immer'
 import { useId, useState } from 'react'
@@ -17,6 +18,7 @@ import PromptEditor from '@/app/components/base/prompt-editor'
 import { PROMPT_EDITOR_UPDATE_VALUE_BY_EVENT_EMITTER } from '@/app/components/base/prompt-editor/plugins/update-block'
 import { useDebugConfigurationContext } from '@/context/debug-configuration'
 import { useEventEmitterContextContext } from '@/context/event-emitter'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { getNewVar, getVars } from '@/utils/var'
 import { ExternalDataToolDialogContent } from '../tools/external-data-tool-dialog-content'
 import ConfirmAddVar from './confirm-add-var'
@@ -65,6 +67,9 @@ const Prompt = ({
     showSelectDataSet,
     externalDataToolsConfig,
   } = useDebugConfigurationContext()
+  const { data: extensionsEnabled } = useQuery(
+    workspaceFeatureOptions('enable_api_based_extension'),
+  )
   const [toolDialog] = useState(() => createDialogHandle<(name: string) => void>())
 
   const [newPromptVariables, setNewPromptVariables] = useState<PromptVariable[]>(promptVariables)
@@ -226,7 +231,7 @@ const Prompt = ({
                   })),
               }}
               externalToolBlock={{
-                show: true,
+                show: !!extensionsEnabled,
                 externalTools: modelConfig.configs.prompt_variables
                   .filter((item: PromptVariable) => item.type === 'api')
                   .map((item: PromptVariable) => ({

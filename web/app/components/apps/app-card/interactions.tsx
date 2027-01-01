@@ -43,6 +43,7 @@ import {
   isLatestOptimisticSequence,
   subscribeOptimisticSequence,
 } from '@/service/optimistic-sequence'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { getErrorMessage } from '@/utils/error-message'
 import { getAppACLCapabilities, hasPermission } from '@/utils/permission'
 import { basePath } from '@/utils/var'
@@ -96,13 +97,18 @@ function AppCardOperationsMenuItems({
   const { t } = useTranslation(['app', 'common', 'navigation'])
   const openAsyncWindow = useAsyncWindowOpen()
   const { data: systemFeatures } = useSuspenseQuery(systemFeaturesQueryOptions())
+  const { data: installedApps } = useQuery(workspaceFeatureOptions('enable_installed_apps'))
   const { data: userCanAccessApp, isLoading: isGettingUserCanAccessApp } = useQuery(
     consoleQuery.enterprise.webAppAuth.isUserAllowedToAccessWebApp.queryOptions({
-      input: systemFeatures.webapp_auth.enabled ? { query: { appId: app.id } } : skipToken,
+      input:
+        installedApps && systemFeatures.webapp_auth.enabled
+          ? { query: { appId: app.id } }
+          : skipToken,
     }),
   )
   const needsPublishBeforeExplore = requiresPublishedWorkflowInExplore(app) && !app.workflow?.id
   const shouldShowOpenInExploreOption =
+    installedApps &&
     !app.has_draft_trigger &&
     app.access_mode !== AccessMode.EXTERNAL_MEMBERS &&
     (needsPublishBeforeExplore ||

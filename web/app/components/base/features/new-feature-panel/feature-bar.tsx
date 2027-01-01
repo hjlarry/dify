@@ -1,9 +1,11 @@
 import { Button } from '@langgenius/dify-ui/button'
 import { cn } from '@langgenius/dify-ui/cn'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@langgenius/dify-ui/tooltip'
-import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFeatures } from '@/app/components/base/features/hooks'
+import { appControlOptions } from '@/service/workspace-features'
 import VoiceSettings from './text-to-speech/voice-settings'
 
 type Props = {
@@ -22,18 +24,20 @@ const FeatureBar = ({
   hideEditEntrance = false,
 }: Props) => {
   const { t } = useTranslation(['appDebug', 'fileUpload'])
-  const features = useFeatures((s) => s.features)
+  const { data: controls } = useQuery(appControlOptions())
+  const stored = useFeatures((s) => s.features)
   const [modalOpen, setModalOpen] = useState(false)
-
-  const noFeatureEnabled = useMemo(() => {
-    // completion app citation is always true but not enabled for setting
-    const data = {
-      ...features,
-      citation: { enabled: isChatMode ? features.citation?.enabled : false },
-      file: showFileUpload ? features.file! : { enabled: false },
-    }
-    return !Object.values(data).some((f) => f.enabled)
-  }, [features, isChatMode, showFileUpload])
+  const features = {
+    ...stored,
+    // A completion app stores citation as enabled even though it cannot display it.
+    citation: isChatMode ? stored.citation : undefined,
+    file: showFileUpload ? stored.file : undefined,
+    annotationReply: controls?.annotations ? stored.annotationReply : undefined,
+    moreLikeThis: controls?.audio ? stored.moreLikeThis : undefined,
+    speech2text: controls?.audio ? stored.speech2text : undefined,
+    text2speech: controls?.audio ? stored.text2speech : undefined,
+  }
+  const noFeatureEnabled = !Object.values(features).some((f) => f?.enabled)
 
   return (
     <div className="m-1 mt-0 -translate-y-2 rounded-b-[10px] border-s border-e border-b border-components-panel-border-subtle bg-util-colors-indigo-indigo-50 px-2.5 py-2 pt-4">
@@ -150,7 +154,7 @@ const FeatureBar = ({
                 </Tooltip>
               </VoiceSettings>
             )}
-            {showFileUpload && !!features.file?.enabled && (
+            {!!features.file?.enabled && (
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -184,7 +188,7 @@ const FeatureBar = ({
                 </TooltipContent>
               </Tooltip>
             )}
-            {isChatMode && !!features.citation?.enabled && (
+            {!!features.citation?.enabled && (
               <Tooltip>
                 <TooltipTrigger
                   render={

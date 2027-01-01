@@ -10,6 +10,7 @@ import {
   SheetHeaderCloseButton,
   SheetTitle,
 } from '@langgenius/dify-ui/sheet'
+import { useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 import { useTranslation } from 'react-i18next'
 import {
@@ -18,6 +19,7 @@ import {
 } from '@/app/components/billing/pricing/query-params'
 import { ModelTypeEnum } from '@/app/components/header/account-setting/model-provider-page/declarations'
 import { useDefaultModel } from '@/app/components/header/account-setting/model-provider-page/hooks'
+import { appControlOptions } from '@/service/workspace-features'
 import AnnotationReply from './annotation-reply'
 import Citation from './citation'
 import ConversationOpener from './conversation-opener'
@@ -93,6 +95,7 @@ const NewFeaturePanel = ({
   title,
   description,
 }: Props) => {
+  const { data: controls } = useQuery(appControlOptions())
   const [pricing] = useQueryState(pricingQueryParamName, pricingQueryParser)
   const { t } = useTranslation(['common', 'workflow'])
 
@@ -112,7 +115,9 @@ const NewFeaturePanel = ({
           <SheetHeaderCloseButton aria-label={t(($) => $['operation.close'], { ns: 'common' })} />
         </SheetHeader>
         <SheetBody>
-          {!isChatMode && !inWorkflow && <MoreLikeThis disabled={disabled} onChange={onChange} />}
+          {controls?.audio && !isChatMode && !inWorkflow && (
+            <MoreLikeThis disabled={disabled} onChange={onChange} />
+          )}
           {isChatMode && (
             <ConversationOpener
               disabled={disabled}
@@ -123,12 +128,14 @@ const NewFeaturePanel = ({
             />
           )}
           {isChatMode && <FollowUp disabled={disabled} onChange={onChange} />}
-          <VoiceFeatureItems
-            isChatMode={isChatMode}
-            inWorkflow={inWorkflow}
-            disabled={disabled}
-            onChange={onChange}
-          />
+          {controls?.audio && (
+            <VoiceFeatureItems
+              isChatMode={isChatMode}
+              inWorkflow={inWorkflow}
+              disabled={disabled}
+              onChange={onChange}
+            />
+          )}
           {showFileUpload && isChatMode && <FileUpload disabled={disabled} onChange={onChange} />}
           {showFileUpload && !isChatMode && <ImageUpload disabled={disabled} onChange={onChange} />}
           {isChatMode && <Citation disabled={disabled} onChange={onChange} />}
@@ -138,7 +145,7 @@ const NewFeaturePanel = ({
           {showModeration && (isChatMode || !inWorkflow) && (
             <Moderation disabled={disabled} onChange={onChange} />
           )}
-          {showAnnotationReply && !inWorkflow && isChatMode && (
+          {controls?.annotations && showAnnotationReply && !inWorkflow && isChatMode && (
             <AnnotationReply disabled={disabled} onChange={onChange} />
           )}
         </SheetBody>

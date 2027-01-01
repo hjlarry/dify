@@ -3,7 +3,13 @@ import type { StepByStepTourTaskId } from '@/app/components/step-by-step-tour/ty
 import type { TemplateCreatePayload } from '@/features/app-creation/template-create-dialog'
 import { cn } from '@langgenius/dify-ui/cn'
 import { createDialogHandle } from '@langgenius/dify-ui/dialog'
-import { noop, useQueryClient, useSuspenseQueries, useSuspenseQuery } from '@tanstack/react-query'
+import {
+  noop,
+  useQuery,
+  useQueryClient,
+  useSuspenseQueries,
+  useSuspenseQuery,
+} from '@tanstack/react-query'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useQueryState } from 'nuqs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -30,6 +36,7 @@ import { useCanImportAgents } from '@/features/agent-v2/permissions'
 import { TemplateCreateDialog } from '@/features/app-creation/template-create-dialog'
 import { systemFeaturesQueryOptions } from '@/features/system-features/client'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { hasPermission } from '@/utils/permission'
 import { HomeBanner } from '../banner/home-banner'
 import { HomeIntro } from '../home-intro'
@@ -55,9 +62,14 @@ export function HomeContent() {
   const allCategoriesEn = t(($) => $['apps.allCategories'], { ns: 'explore', lng: 'en' })
   const canCreateApp = hasPermission(workspacePermissionKeys, 'app.create_and_management')
   const canImportAgents = useCanImportAgents()
+  const { data: trialEnabled } = useQuery(workspaceFeatureOptions('enable_installed_apps'))
+  const { data: allowCompletion } = useQuery(workspaceFeatureOptions('enable_completion_create'))
   const canCreateTemplate = useCallback(
-    (mode?: string | null) => (mode === 'agent' ? canImportAgents : canCreateApp),
-    [canCreateApp, canImportAgents],
+    (mode?: string | null) =>
+      mode === 'agent'
+        ? canImportAgents
+        : canCreateApp && (mode !== 'completion' || !!allowCompletion),
+    [canCreateApp, canImportAgents, allowCompletion],
   )
   const activeStepByStepTourTaskId = useAtomValue(activeStepByStepTourTaskIdAtom)
   const activeStepByStepTourGuideIndex = useAtomValue(activeStepByStepTourGuideIndexAtom)
@@ -98,18 +110,25 @@ export function HomeContent() {
     defaultValue: allCategoriesEn,
   })
 
+  const availableTemplates = useMemo(
+    () =>
+      templatesData.recommended_apps.filter(
+        (item) => allowCompletion || item.app?.mode !== 'completion',
+      ),
+    [allowCompletion, templatesData],
+  )
   const visibleCategories = useMemo(() => {
     const categoriesWithApps = new Set<string>()
-    templatesData.recommended_apps.forEach((app) => {
+    availableTemplates.forEach((app) => {
       app.categories?.forEach((category) => categoriesWithApps.add(category))
     })
 
     return templatesData.categories.filter((category) => categoriesWithApps.has(category))
-  }, [templatesData])
+  }, [templatesData, availableTemplates])
 
   const activeCategory = visibleCategories.includes(currCategory) ? currCategory : allCategoriesEn
 
-  const filteredList = [...templatesData.recommended_apps]
+  const filteredList = [...availableTemplates]
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
     .filter(
       (item) => activeCategory === allCategoriesEn || item.categories?.includes(activeCategory),
@@ -216,7 +235,12 @@ export function HomeContent() {
       abandonHomeTourCreate()
     }
   }, [abandonHomeTourCreate, homeTryAppCreateGuideActive, isCreateOpen, isPreviewOpen])
+  const createFromTemplate = (app: RecommendedAppResponse) => {
+    if (canCreateTemplate(app.app?.mode))
+      createHandle.openWithPayload({ app, source: 'explore_template_list' })
+  }
   const handleTryApp = (app: RecommendedAppResponse, fromLearnDify = false) => {
+    if (!trialEnabled) return createFromTemplate(app)
     // Start the workflow request while the preview dialog's code and app details load.
     if (app.app?.mode === 'workflow' || app.app?.mode === 'advanced-chat') {
       void queryClient
@@ -231,6 +255,10 @@ export function HomeContent() {
     previewHandle.openWithPayload(app)
   }
   const handleTryAppFromLearnDify = (app: RecommendedAppResponse) => {
+    if (!trialEnabled) {
+      completeHomeTourAfterOpenDetails()
+      return createFromTemplate(app)
+    }
     handleTryApp(app, true)
 
     if (
@@ -261,10 +289,6 @@ export function HomeContent() {
       source: 'explore_template_preview',
       redirect: !shouldCompleteHomeTourOnCreateRef.current,
     })
-  }
-  const createFromTemplate = (app: RecommendedAppResponse) => {
-    if (canCreateTemplate(app.app?.mode))
-      createHandle.openWithPayload({ app, source: 'explore_template_list' })
   }
 
   return (
@@ -338,21 +362,23 @@ export function HomeContent() {
           abandonHomeTourCreate()
         }}
       />
-      <TryApp
-        handle={previewHandle}
-        canCreate={(app) => canCreateTemplate(app.app?.mode)}
-        createButtonStepByStepTourTarget={
-          canCreateApp && showLearnDifyCreateTarget && !isCreateOpen
-            ? STEP_BY_STEP_TOUR_TARGETS.homeTryAppCreate
-            : undefined
-        }
-        open={isPreviewOpen}
-        onOpenChange={(open) => {
-          setIsPreviewOpen(open)
-          if (!open) abandonHomeTourCreate()
-        }}
-        onCreate={createFromPreview}
-      />
+      {trialEnabled && (
+        <TryApp
+          handle={previewHandle}
+          canCreate={(app) => canCreateTemplate(app.app?.mode)}
+          createButtonStepByStepTourTarget={
+            canCreateApp && showLearnDifyCreateTarget && !isCreateOpen
+              ? STEP_BY_STEP_TOUR_TARGETS.homeTryAppCreate
+              : undefined
+          }
+          open={isPreviewOpen}
+          onOpenChange={(open) => {
+            setIsPreviewOpen(open)
+            if (!open) abandonHomeTourCreate()
+          }}
+          onCreate={createFromPreview}
+        />
+      )}
     </HomeShell>
   )
 }

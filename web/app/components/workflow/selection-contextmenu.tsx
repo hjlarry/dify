@@ -7,6 +7,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '@langgenius/dify-ui/context-menu'
+import { useQuery } from '@tanstack/react-query'
 import { produce } from 'immer'
 import { useAtomValue } from 'jotai'
 import { useRef } from 'react'
@@ -15,6 +16,7 @@ import { useStore as useReactFlowStore, useStoreApi } from 'reactflow'
 import { useCreateSnippetFromSelection } from '@/app/components/snippets/hooks/use-create-snippet-from-selection'
 import { canCreateAndModifySnippets } from '@/app/components/snippets/utils/permission'
 import { workspacePermissionKeysAtom } from '@/context/permission-state'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { useCollaborativeWorkflow } from './hooks/use-collaborative-workflow'
 import { useNodesInteractions } from './hooks/use-nodes-interactions'
 import { useNodesSyncDraft } from './hooks/use-nodes-sync-draft'
@@ -277,7 +279,9 @@ export function SelectionContextmenu({ onClose }: { onClose: () => void }) {
       selectedNodes,
       onClose,
     })
+  const { data: snippetsEnabled } = useQuery(workspaceFeatureOptions('enable_snippets'))
   const canCreateSnippet =
+    snippetsEnabled &&
     canCreateAndModifySnippets(workspacePermissionKeys) &&
     selectedNodes.every((node) => !unsupportedSnippetNodeTypes.has(node.data.type))
 

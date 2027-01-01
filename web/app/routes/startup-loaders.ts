@@ -2,8 +2,10 @@ import type { RouteObject } from 'react-router'
 import type { PageDataRoute } from '../components/main-nav/route-prefetch'
 import type { Locale } from '@/i18n/locale'
 import type { Namespace } from '@/i18n/resources'
+import type { ClassicFeature } from '@/service/workspace-features'
 import { isEqual } from 'es-toolkit/predicate'
 import { delay } from 'es-toolkit/promise'
+import { replace } from 'react-router'
 import { userProfileQueryOptions } from '@/features/account-profile/client'
 import { APP_UNAVAILABLE_PATH } from '@/features/app-access-error/document-constants'
 import { systemFeaturesQueryOptions } from '@/features/system-features/client'
@@ -75,6 +77,26 @@ export const systemFeaturesLoader = loadOnce(async (request) => {
     }),
   )
 })
+
+// Run before child loaders, including the published-apps prefetch on direct visits.
+export const requireWorkspaceFeature = (
+  feature: ClassicFeature,
+): NonNullable<RouteObject['middleware']> => [
+  async ({ params }) => {
+    const features = await getQueryClient().query({
+      ...consoleQuery.features.get.queryOptions(),
+      staleTime: 'static',
+      retry: retryUnlessRefused,
+    })
+    if (features[feature] !== false) return
+    const path =
+      feature === 'enable_annotation_reply' && params.appId
+        ? `/app/${encodeURIComponent(params.appId)}/logs`
+        : '/apps'
+    // oxlint-disable-next-line typescript/only-throw-error -- React Router takes a thrown redirect.
+    throw replace(path)
+  },
+]
 
 export const translationsLoader = loadOnce(loadTranslations)
 

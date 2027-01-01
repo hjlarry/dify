@@ -132,15 +132,17 @@ function ConversationLogExportSession({
             disabled={disabled}
             allowCustom={filterOptions.allowCustom}
           />
-          <LogSelectField
-            label={t(($) => $['filter.annotationStatus'], { ns: 'appLog' })}
-            value={annotation_status ?? 'all'}
-            items={filterOptions.annotations}
-            onChange={(nextStatus) =>
-              setSelection((previous) => ({ ...previous, annotation_status: nextStatus }))
-            }
-            disabled={disabled || !filterOptions.hasAnnotationCount}
-          />
+          {filterOptions.annotations.length > 0 && (
+            <LogSelectField
+              label={t(($) => $['filter.annotationStatus'], { ns: 'appLog' })}
+              value={annotation_status ?? 'all'}
+              items={filterOptions.annotations}
+              onChange={(nextStatus) =>
+                setSelection((previous) => ({ ...previous, annotation_status: nextStatus }))
+              }
+              disabled={disabled || !filterOptions.hasAnnotationCount}
+            />
+          )}
           <Field disabled={disabled}>
             <LogIdentityField
               variant="field"

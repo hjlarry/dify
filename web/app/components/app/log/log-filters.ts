@@ -14,6 +14,7 @@ import { identityKey, logIdentityFilters } from '@/features/logs/filters/log-ide
 import { logDateRange } from '@/features/logs/filters/log-time-range'
 import { useLogTimeFilterOptions } from '@/features/logs/filters/log-time-range-options'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 
 type ConversationsQuery = NonNullable<GetAppsByAppIdChatConversationsData['query']>
 
@@ -29,9 +30,10 @@ export type QueryParam = {
 export function useLogFilterOptions(appId: string, planState: CloudSandboxPlanState) {
   const { t } = useTranslation(['appLog'])
   const time = useLogTimeFilterOptions(planState)
+  const { data: annotationsEnabled } = useQuery(workspaceFeatureOptions('enable_annotation_reply'))
   const { data } = useQuery(
     consoleQuery.apps.byAppId.annotations.count.get.queryOptions({
-      input: appId ? { params: { app_id: appId } } : skipToken,
+      input: appId && annotationsEnabled ? { params: { app_id: appId } } : skipToken,
     }),
   )
   const annotations = [
@@ -56,7 +58,7 @@ export function useLogFilterOptions(appId: string, planState: CloudSandboxPlanSt
 
   return {
     ...time,
-    annotations,
+    annotations: annotationsEnabled ? annotations : [],
     hasAnnotationCount: Boolean(data),
   }
 }

@@ -14,6 +14,7 @@ import {
 import { cn } from '@langgenius/dify-ui/cn'
 import { createDialogHandle, Dialog } from '@langgenius/dify-ui/dialog'
 import { Infotip, InfotipContent, InfotipTrigger } from '@langgenius/dify-ui/infotip'
+import { useQuery } from '@tanstack/react-query'
 import { produce } from 'immer'
 import { useCallback, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +23,7 @@ import { useKeyboardSortable } from '@/app/components/base/keyboard-sortable/use
 import { InputVarType } from '@/app/components/workflow/types'
 import { toast } from '@/app/notifications'
 import { useDebugConfigurationContext } from '@/context/debug-configuration'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { getNewVar, hasDuplicateStr } from '@/utils/var'
 import Panel from '../base/feature-panel'
 import { useDebugEventSubscription } from '../debug/hooks'
@@ -114,6 +116,9 @@ const ConfigVar = ({ promptVariables, readonly, onPromptVariablesChange }: IConf
     [currIndex, onPromptVariablesChange, promptVariables, t],
   )
 
+  const { data: extensionsEnabled } = useQuery(
+    workspaceFeatureOptions('enable_api_based_extension'),
+  )
   const [toolDialog] = useState(() => createDialogHandle<PromptVariable | null>())
 
   const handleAddVar = useCallback(
@@ -241,7 +246,11 @@ const ConfigVar = ({ promptVariables, readonly, onPromptVariablesChange }: IConf
             )}
           </div>
         }
-        headerRight={!readonly ? <SelectVarType onChange={handleAddVar} /> : null}
+        headerRight={
+          !readonly ? (
+            <SelectVarType allowApi={!!extensionsEnabled} onChange={handleAddVar} />
+          ) : null
+        }
         noBodySpacing
       >
         {announcement}
@@ -269,7 +278,7 @@ const ConfigVar = ({ promptVariables, readonly, onPromptVariablesChange }: IConf
                   <VarItem
                     key={key}
                     dragHandleProps={getHandleProps(index)}
-                    readonly={readonly}
+                    readonly={readonly || (type === 'api' && !extensionsEnabled)}
                     name={key}
                     label={name}
                     required={!!required}

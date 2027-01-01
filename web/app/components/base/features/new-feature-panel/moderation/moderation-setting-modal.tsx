@@ -30,6 +30,7 @@ import { toast } from '@/app/notifications'
 import { useDocLink } from '@/context/i18n'
 import { LanguagesSupported } from '@/i18n/language'
 import { codeBasedExtensionsQueryOptions } from '@/service/console/code-based-extension-query'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import FormGeneration from './form-generation'
 import ModerationContent from './moderation-content'
 
@@ -91,6 +92,9 @@ const ModerationSettingModal = ({ data, onSave }: ModerationSettingModalProps) =
   const handleOpenSettingsModal = () => {
     setSettingsDestination('provider')
   }
+  const { data: extensionsEnabled } = useQuery(
+    workspaceFeatureOptions('enable_api_based_extension'),
+  )
   const { data: codeBasedExtensionList } = useQuery(codeBasedExtensionsQueryOptions('moderation'))
   const openaiProvider = modelProviders?.data.find(
     (item) => item.provider === 'langgenius/openai/openai',
@@ -114,10 +118,14 @@ const ModerationSettingModal = ({ data, onSave }: ModerationSettingModalProps) =
       key: 'keywords',
       name: t(($) => $['feature.moderation.modal.provider.keywords'], { ns: 'appDebug' }),
     },
-    {
-      key: 'api',
-      name: t(($) => $['apiBasedExtension.selector.title'], { ns: 'common' }),
-    },
+    ...(extensionsEnabled
+      ? [
+          {
+            key: 'api',
+            name: t(($) => $['apiBasedExtension.selector.title'], { ns: 'common' }),
+          },
+        ]
+      : []),
     ...(codeBasedExtensionList
       ? codeBasedExtensionList.data.map((item) => {
           return {
@@ -423,7 +431,7 @@ const ModerationSettingModal = ({ data, onSave }: ModerationSettingModalProps) =
               </div>
             </div>
           )}
-          {localeData.type === 'api' && (
+          {extensionsEnabled && localeData.type === 'api' && (
             <div className="flex flex-col gap-1">
               <div className="flex h-6 items-center justify-between">
                 <div className="system-sm-medium text-text-secondary">

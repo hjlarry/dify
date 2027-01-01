@@ -64,11 +64,16 @@ const fake = setupFakeApi(() => ({
   },
 }))
 
-async function renderModal({ quota = { size: 0, limit: 1 }, open: initialOpen = true } = {}) {
-  fake.console.features.get.mockReturnValue(createFeaturesFixture({ apps: quota }))
+async function renderModal({
+  quota = { size: 0, limit: 1 },
+  open: initialOpen = true,
+  allowCompletion = true,
+} = {}) {
+  const features = { apps: quota, ...(!allowCompletion && { enable_completion_create: false }) }
+  fake.console.features.get.mockReturnValue(createFeaturesFixture(features))
   const { wrapper: Wrapper } = createConsoleQueryWrapper({
     systemFeatures: { deployment_edition: 'CLOUD' },
-    features: { apps: quota },
+    features,
     accountProfile: { id: 'user-1' },
     workspacePermissionKeys: ['app.create_and_management'],
   })
@@ -277,6 +282,15 @@ it('keeps creation unavailable without a name', async () => {
   await submitShortcut()
   await expect.element(createButton()).toBeDisabled()
   expect(fake.console.apps.post).not.toHaveBeenCalled()
+})
+
+it('omits text generation from the beginner choices when completion creation is unavailable', async () => {
+  await renderModal({ allowCompletion: false })
+  await page.getByRole('button', { name: 'app.newApp.forBeginners' }).click()
+  await expect.element(page.getByRole('button', { name: /app.types.agent/ })).toBeVisible()
+  await expect
+    .element(page.getByRole('button', { name: /app.newApp.completeApp/ }))
+    .not.toBeInTheDocument()
 })
 
 it('submits the final selected app type after switching between advanced and beginner types', async () => {

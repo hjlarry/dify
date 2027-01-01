@@ -1,12 +1,14 @@
 import type { ModelAndParameter } from './types'
 import type { ChatConfig, ChatItem } from '@/app/components/base/chat/types'
 import type { EventEmitterValue } from '@/context/event-emitter'
+import { useQuery } from '@tanstack/react-query'
 import { cloneDeep } from 'es-toolkit/object'
 import { useMemo, useState } from 'react'
 import { SupportUploadFileTypes } from '@/app/components/workflow/types'
 import { DEFAULT_CHAT_PROMPT_CONFIG, DEFAULT_COMPLETION_PROMPT_CONFIG } from '@/config'
 import { useDebugConfigurationContext } from '@/context/debug-configuration'
 import { useEventEmitterContextContext, useEventEmitterSubscription } from '@/context/event-emitter'
+import { appControlOptions } from '@/service/workspace-features'
 import { AgentStrategy } from '@/types/app'
 import { promptVariablesToUserInputsForm } from '@/utils/model-config'
 import { debugModelConfigsStorage } from './storage'
@@ -56,6 +58,7 @@ export const useConfigFromDebugContext = () => {
     textToSpeechConfig,
     isFunctionCall,
   } = useDebugConfigurationContext()
+  const { data: controls } = useQuery(appControlOptions())
   return useMemo<ChatConfig>(() => {
     const postDatasets = dataSets.map(({ id }) => ({
       dataset: {
@@ -75,11 +78,13 @@ export const useConfigFromDebugContext = () => {
       user_input_form: promptVariablesToUserInputsForm(modelConfig.configs.prompt_variables),
       dataset_query_variable: contextVar || '',
       opening_statement: introduction,
-      more_like_this: modelConfig.more_like_this ?? { enabled: false },
+      more_like_this: controls?.audio
+        ? (modelConfig.more_like_this ?? { enabled: false })
+        : { enabled: false },
       suggested_questions: openingSuggestedQuestions,
       suggested_questions_after_answer: suggestedQuestionsAfterAnswerConfig ?? { enabled: false },
-      text_to_speech: textToSpeechConfig,
-      speech_to_text: speechToTextConfig,
+      text_to_speech: controls?.audio ? textToSpeechConfig : { enabled: false },
+      speech_to_text: controls?.audio ? speechToTextConfig : { enabled: false },
       retriever_resource: citationConfig,
       sensitive_word_avoidance: moderationConfig,
       agent_mode: {
@@ -99,14 +104,15 @@ export const useConfigFromDebugContext = () => {
         max_length: visionConfig.number_limits ?? 0,
         number_limits: visionConfig.number_limits,
       },
-      annotation_reply: annotationConfig,
+      annotation_reply: controls?.annotations ? annotationConfig : undefined,
 
-      supportAnnotation: true,
+      supportAnnotation: !!controls?.annotations,
       appId,
       supportCitationHitInfo: true,
     }
   }, [
     annotationConfig,
+    controls,
     appId,
     chatPromptConfig,
     citationConfig,

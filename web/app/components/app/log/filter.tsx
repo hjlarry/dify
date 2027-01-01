@@ -41,25 +41,27 @@ const Filter = ({
         timezone={timezone}
         allowCustom={allowCustom}
       />
-      <Chip
-        panelClassName="w-67.5"
-        placeholder={t(($) => $['filter.annotationStatus'], { ns: 'appLog' })}
-        disabled={!hasAnnotationCount}
-        showLeftIcon={false}
-        emptyValue="all"
-        value={queryParams.annotation_status || 'all'}
-        onSelect={(item) => {
-          setQueryParams({
-            ...queryParams,
-            annotation_status: item.value,
-          })
-        }}
-        items={annotations.map(({ value, label, menuLabel }) => ({
-          value,
-          name: menuLabel ?? label,
-          triggerName: label,
-        }))}
-      />
+      {annotations.length > 0 && (
+        <Chip
+          panelClassName="w-67.5"
+          placeholder={t(($) => $['filter.annotationStatus'], { ns: 'appLog' })}
+          disabled={!hasAnnotationCount}
+          showLeftIcon={false}
+          emptyValue="all"
+          value={queryParams.annotation_status || 'all'}
+          onSelect={(item) => {
+            setQueryParams({
+              ...queryParams,
+              annotation_status: item.value,
+            })
+          }}
+          items={annotations.map(({ value, label, menuLabel }) => ({
+            value,
+            name: menuLabel ?? label,
+            triggerName: label,
+          }))}
+        />
+      )}
       {identityOptions && (
         <LogIdentityField
           variant="toolbar"

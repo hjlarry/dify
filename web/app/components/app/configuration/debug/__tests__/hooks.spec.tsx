@@ -7,6 +7,7 @@ import DebugConfigurationContext from '@/context/debug-configuration'
 import { EventEmitter, EventEmitterContext } from '@/context/event-emitter'
 import { EventEmitterContextProvider } from '@/context/event-emitter-provider'
 import { PromptMode } from '@/models/debug'
+import { createConsoleQueryWrapper } from '@/test/console/query-data'
 import { createDatasetFixture } from '@/test/fixtures/dataset'
 import {
   createDatasetConfigsFixture,
@@ -150,9 +151,12 @@ describe('configuration debug hooks', () => {
       isFunctionCall: true,
     })
 
+    const { wrapper: Wrapper } = createConsoleQueryWrapper()
     const { result } = renderHook(() => useConfigFromDebugContext(), {
       wrapper: ({ children }: PropsWithChildren) => (
-        <DebugConfigurationContext value={configuration}>{children}</DebugConfigurationContext>
+        <Wrapper>
+          <DebugConfigurationContext value={configuration}>{children}</DebugConfigurationContext>
+        </Wrapper>
       ),
     })
 

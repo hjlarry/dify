@@ -1,6 +1,7 @@
 import type { Features } from '../../types'
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderWithConsoleQuery } from '@/test/console/render'
 import { FeaturesProvider } from '../../context'
 import FeatureBar from '../feature-bar'
 
@@ -25,16 +26,33 @@ const renderWithProvider = (
     hideEditEntrance?: boolean
   } = {},
   featureOverrides?: Partial<Features>,
+  workspace?: Parameters<typeof renderWithConsoleQuery>[1],
 ) => {
   const features = { ...defaultFeatures, ...featureOverrides }
-  return render(
+  return renderWithConsoleQuery(
     <FeaturesProvider features={features}>
       <FeatureBar {...props} />
     </FeaturesProvider>,
+    workspace,
   )
 }
 
 describe('FeatureBar', () => {
+  // spec: workspace-engine-selection/open-a-workspace-without-retired-features
+  it('hides saved audio, similar-response and annotation choices in a workspace without them', () => {
+    renderWithProvider(
+      {},
+      {
+        speech2text: { enabled: true },
+        text2speech: { enabled: true },
+        moreLikeThis: { enabled: true },
+        annotationReply: { enabled: true },
+      },
+      { features: { enable_app_audio_toggles: false, enable_annotation_reply: false } },
+    )
+    expect(screen.getByText(/feature\.bar\.empty/)).toBeInTheDocument()
+  })
+
   describe('Empty State', () => {
     it('should call onFeatureBarClick when empty state is clicked', async () => {
       const onFeatureBarClick = vi.fn()

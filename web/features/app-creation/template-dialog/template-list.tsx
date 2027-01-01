@@ -15,6 +15,7 @@ import { SearchInput } from '@/app/components/base/search-input'
 import TryApp from '@/app/components/explore/try-app'
 import { canImportAgentsAtom, workspacePermissionKeysAtom } from '@/context/permission-state'
 import { consoleQuery } from '@/service/console'
+import { workspaceFeatureOptions } from '@/service/workspace-features'
 import { hasPermission } from '@/utils/permission'
 import { TemplateCreateDialog } from '../template-create-dialog'
 import AppCard from './app-card'
@@ -53,7 +54,9 @@ const Apps = ({ onCreateFromBlank, onCreated, templateMode }: AppsProps) => {
       input: { query: { language: locale } },
     }),
   )
+  const { data: allowCompletion } = useQuery(workspaceFeatureOptions('enable_completion_create'))
   const allList = [...(data?.recommended_apps ?? [])]
+    .filter((item) => allowCompletion || item.app?.mode !== 'completion')
     .filter((item) => (templateMode ? item.app?.mode === templateMode : item.app?.mode !== 'agent'))
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
 
