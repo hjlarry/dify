@@ -3,7 +3,9 @@
 The optional [Compose overlay](docker-compose.dual.yaml) runs the unchanged
 1.21.1 API and Celery processes beside the Go API and worker. The base stack
 still runs Go alone. Start on an isolated restore of **the complete Python
-1.21.1 database** at Alembic revision `2c85aed4013a`. A fresh Go install has
+1.21.1 database** at Alembic revision `2c85aed4013a`. For a test database
+maintained through manual SQL, follow the [review and pinning procedure](../go-api/migrations/README.md#coexistence-with-a-manually-maintained-test-database).
+A fresh Go install has
 a smaller schema and cannot serve the original application.
 
 ## Prepare the deployment

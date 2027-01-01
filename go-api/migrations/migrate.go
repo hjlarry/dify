@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,6 +31,9 @@ const (
 
 //go:embed 1.21.1.ddl [0-9]*.sql
 var scripts embed.FS
+
+//go:embed coexist_schema.sql
+var coexistSchemaSQL string
 
 // ForDeployment leaves outstanding indexing work with the original workers
 // until the operator explicitly upgrades after the coexistence window.
@@ -89,14 +93,25 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, mode string) error {
 		} else if mode == Install && !ledger {
 			return errors.New("existing installation requires an explicit upgrade after stopping the old workers")
 		}
-		var expected bool
-		if err := tx.QueryRow(ctx, `SELECT count(*)=1 AND min(version_num)=$1 FROM public.alembic_version`, revision).Scan(&expected); err != nil {
-			return err
+		dual := mode == Coexist || mode == CheckCoexist
+		if pin := os.Getenv("GO_COEXIST_SCHEMA_SHA256"); dual && pin != "" {
+			var actual string
+			if err := tx.QueryRow(ctx, coexistSchemaSQL).Scan(&actual); err != nil {
+				return fmt.Errorf("check manually managed Python schema: %w", err)
+			}
+			if actual != pin {
+				return errors.New("Python schema or Alembic revision differs from GO_COEXIST_SCHEMA_SHA256")
+			}
+		} else {
+			var expected bool
+			if err := tx.QueryRow(ctx, `SELECT count(*)=1 AND min(version_num)=$1 FROM public.alembic_version`, revision).Scan(&expected); err != nil {
+				return err
+			}
+			if !expected {
+				return fmt.Errorf("expected Dify 1.21.1 Alembic head %s", revision)
+			}
 		}
-		if !expected {
-			return fmt.Errorf("expected Dify 1.21.1 Alembic head %s", revision)
-		}
-		if mode == Coexist || mode == CheckCoexist {
+		if dual {
 			// Both schema variants carry the same Alembic head. A fresh
 			// Go installation omits the table classic reads during setup.
 			var full bool

@@ -161,6 +161,50 @@ func checkQueries(t *testing.T, db *pgxpool.Pool) {
 }
 
 // spec: workspace-engine-selection/switching-does-not-restart-work
+func TestCoexistenceManualSchemaPin(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Empty(t)
+	legacy(t, db)
+	sql, err := os.ReadFile("../../migrations/coexist_schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(mode string, wantOK bool) {
+		t.Helper()
+		err := migrations.Apply(ctx, db, mode)
+		if (err == nil) != wantOK {
+			t.Fatalf("%s: want success %t, got %v", mode, wantOK, err)
+		}
+	}
+	pin := func() {
+		t.Helper()
+		var digest string
+		if err := db.QueryRow(ctx, string(sql)).Scan(&digest); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("GO_COEXIST_SCHEMA_SHA256", digest)
+	}
+	pgtest.Exec(t, db, "UPDATE alembic_version SET version_num='manual'")
+	t.Setenv("GO_COEXIST_SCHEMA_SHA256", "")
+	check(migrations.Coexist, false)
+	pin()
+	check(migrations.Coexist, false) // The standalone schema cannot serve Python.
+	pgtest.Exec(t, db, "CREATE TABLE human_input_contact_identities(id uuid PRIMARY KEY)")
+	check(migrations.Coexist, false)
+	pin()
+	check(migrations.Upgrade, false)
+	check(migrations.CheckCoexist, false) // A matching base does not replace the ledger.
+	check(migrations.Coexist, true)
+	check(migrations.CheckCoexist, true)
+	check(migrations.Coexist, true)
+	pgtest.Exec(t, db, "UPDATE alembic_version SET version_num='2c85aed4013a'")
+	check(migrations.CheckCoexist, false)
+	pgtest.Exec(t, db, "UPDATE alembic_version SET version_num='manual'; ALTER TABLE apps ADD COLUMN schema_change boolean")
+	check(migrations.CheckCoexist, false)
+	pgtest.Exec(t, db, "ALTER TABLE apps DROP COLUMN schema_change; UPDATE go_schema_migrations SET checksum='invalid'")
+	check(migrations.CheckCoexist, false)
+}
+
 func TestCoexistenceDefersDocumentAdoption(t *testing.T) {
 	ctx := t.Context()
 	db := pgtest.Empty(t)

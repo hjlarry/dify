@@ -12,7 +12,7 @@ go build -o /tmp/dify-migrate ./cmd/migrate
 ```
 
 For a dual deployment, start with the full 1.21.1 database migrated by
-Python. Both variants have the same Alembic revision. The standalone Go
+Python. Both variants normally have the same Alembic revision. The standalone Go
 schema lacks tables needed by classic setup and fails the coexistence
 preflight. For the full database, use `-mode coexist` and
 `-mode check-coexist`. The ledger pins the checksum of
@@ -44,6 +44,29 @@ writes, a rollback can restore the coordinated backup with Go workers stopped.
 After reopening writes, drain and reconcile work and preserve new data
 before switching versions. Restoring an old backup at that point would lose
 new writes.
+
+## Coexistence with a manually maintained test database
+
+When a test database receives SQL changes outside Alembic, leave its Python
+revision intact. Compare a restored schema with the complete Python 1.21.1
+reference, including the required extensions, columns, defaults and indexes.
+Resolve differences and test both runtimes on the copy before rollout.
+
+After review, obtain the fingerprint from that copy. Run in `go-api/` with
+the PostgreSQL client environment pointing to the reviewed database.
+
+```sh
+PGOPTIONS="-c search_path=pg_catalog,public -c timezone=UTC" \
+  psql -XqAt -v ON_ERROR_STOP=1 -f migrations/coexist_schema.sql
+```
+
+Pin the result as `GO_COEXIST_SCHEMA_SHA256` for the migration job, API and
+worker. In `coexist` and `check-coexist` the pin checks the single Python
+revision and public table columns and indexes against the reviewed snapshot.
+It does not establish compatibility on its own. Review changes before
+renewing a pin. Never compute it automatically on startup. The Go ledger,
+deferred adoption and full-schema checks still apply. Other modes always
+require the original Alembic revision.
 
 ## Reproducing the installation DDL
 
