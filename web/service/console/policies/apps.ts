@@ -750,6 +750,15 @@ export function appPolicies(consoleQuery: ConsoleQuery): ConsolePolicies['apps']
           },
         },
         draft: {
+          post: {
+            mutationOptions: {
+              // The next edit needs the server's new draft hash and canonical graph.
+              onSuccess: (_data, { params }, _result, { client }) =>
+                invalidateQueryKeys(client, [
+                  consoleQuery.apps.byAppId.workflows.draft.get.key({ input: { params } }),
+                ]),
+            },
+          },
           nodes: {
             byNodeId: {
               agentComposer: {

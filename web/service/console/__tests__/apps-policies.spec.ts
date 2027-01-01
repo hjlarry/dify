@@ -123,6 +123,18 @@ describe('skill mutation policies', () => {
 })
 
 describe('app mutation policies', () => {
+  it('refreshes only the current draft after a save', async () => {
+    const { consoleQuery, invalidatedKeys, success } = await setup()
+    const draft = consoleQuery.apps.byAppId.workflows.draft
+    const params = { app_id: 'app-1' }
+    await success(
+      draft.post.mutationOptions(),
+      { hash: 'new' },
+      { params, body: { features: {}, graph: {} } },
+    )
+    expect(invalidatedKeys()).toEqual([draft.get.key({ input: { params } })])
+  })
+
   it.each([
     { outcome: 'success', refreshReferences: true },
     { outcome: 'conflict', refreshReferences: true },
