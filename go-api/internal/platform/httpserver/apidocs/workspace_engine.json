@@ -145,6 +145,9 @@
           "enable_installed_apps": {
             "type": "boolean"
           },
+          "enable_external_agents": {
+            "type": "boolean"
+          },
           "enable_api_based_extension": {
             "type": "boolean"
           },

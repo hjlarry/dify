@@ -18,6 +18,7 @@ describe('Workspace engine compatibility', () => {
     const flags = {
       enable_workflow_v2_studio: true,
       enable_installed_apps: false,
+      enable_external_agents: false,
       enable_api_based_extension: false,
       enable_annotation_reply: false,
       enable_snippets: false,

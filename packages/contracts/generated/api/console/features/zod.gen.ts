@@ -151,6 +151,7 @@ export const zConsoleFeatureResponse = z.object({
   }),
   enable_workflow_v2_studio: z.boolean().optional(),
   enable_installed_apps: z.boolean().optional(),
+  enable_external_agents: z.boolean().optional(),
   enable_api_based_extension: z.boolean().optional(),
   enable_annotation_reply: z.boolean().optional(),
   enable_snippets: z.boolean().optional(),

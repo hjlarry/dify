@@ -40,6 +40,7 @@ export type ConsoleFeatureResponse = {
   workspace_members: LicenseLimitationModel
   enable_workflow_v2_studio?: boolean
   enable_installed_apps?: boolean
+  enable_external_agents?: boolean
   enable_api_based_extension?: boolean
   enable_annotation_reply?: boolean
   enable_snippets?: boolean

@@ -137,7 +137,7 @@ func TestEngineRouteAdmission(t *testing.T) {
 func TestEngineWorkspaceFeatures(t *testing.T) {
 	f, jar, _ := dualFixture(t)
 	d := payload(f.expect("GET", "/console/api/features", "", jar, 200))
-	for _, k := range []string{"enable_installed_apps", "enable_api_based_extension", "enable_annotation_reply", "enable_snippets", "enable_app_audio_toggles", "enable_completion_create"} {
+	for _, k := range []string{"enable_installed_apps", "enable_external_agents", "enable_api_based_extension", "enable_annotation_reply", "enable_snippets", "enable_app_audio_toggles", "enable_completion_create"} {
 		if d[k] != false {
 			t.Error(k, d[k])
 		}
