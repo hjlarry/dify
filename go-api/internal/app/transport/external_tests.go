@@ -36,7 +36,7 @@ func (a API) startExternalTest(w http.ResponseWriter, r *http.Request, sc domain
 		return err
 	}
 	if len(in.Leases) > cfg.Limits.Files.Count {
-		return domain.ErrExternalInput
+		return domain.ErrExternalPageLimit
 	}
 	run, err := domain.NewExternalTest(sc, in, cfg.Limits.Budget)
 	if err != nil {

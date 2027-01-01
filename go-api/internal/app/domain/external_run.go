@@ -17,8 +17,11 @@ import (
 )
 
 var (
-	ErrExternalGone = identity.Reject(410, "gone", "The temporary test result has expired.")
-	ErrExternalTest = identity.Reject(409, "conflict", "The external Agent is no longer available for this request.")
+	ErrExternalPageClosed  = identity.Reject(409, "conflict", "The test page has left; use a new page session.")
+	ErrExternalPageLimit   = identity.Reject(409, "conflict", "The test page file count or total byte limit is reached.")
+	ErrExternalFileDefault = identity.Reject(400, "bad_request", "File-valued defaults are not supported, including nested files.")
+	ErrExternalGone        = identity.Reject(410, "gone", "The temporary test result has expired.")
+	ErrExternalTest        = identity.Reject(409, "conflict", "The external Agent is no longer available for this request.")
 )
 
 type ExternalRuntime interface {

@@ -84,7 +84,7 @@ func externalPageActive(ctx context.Context, tx pgx.Tx, sc domain.Scope, page st
 		return err
 	}
 	if left {
-		return domain.ErrExternalGone
+		return domain.ErrExternalPageClosed
 	}
 	return nil
 }

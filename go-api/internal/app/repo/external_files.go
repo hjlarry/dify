@@ -68,7 +68,7 @@ func (s *Store) PlanExternalFile(ctx context.Context, sc domain.Scope, f *domain
 				return err
 			}
 			if n >= count || size+f.Size > total {
-				return domain.ErrExternalInput
+				return domain.ErrExternalPageLimit
 			}
 		} else {
 			var active bool

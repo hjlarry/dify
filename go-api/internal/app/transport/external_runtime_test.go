@@ -170,8 +170,12 @@ func TestExternalFilePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := `{"page_session_id":"page-1","url":"` + endpoint + `/file.txt"}`
+	f.auth.Config.ExternalAgents.Limits.Files.Count = 1
 	upload := f.call("POST", path+"/test-files/paste-link", page, 201)
+	f.call("POST", path+"/test-files/paste-link", page, 409)
 	lease := upload["lease_id"].(string)
+	tooMany := strings.TrimSuffix(startExternalBody, "}") + fmt.Sprintf(`,"input_lease_ids":[%q,%q]}`, lease, lease)
+	f.call("POST", path+"/tests", tooMany, 409)
 	verify := func(raw string) bool {
 		u, err := url.Parse(raw)
 		if err != nil {
@@ -198,6 +202,7 @@ func TestExternalFilePreview(t *testing.T) {
 		t.Fatal("output grant missing")
 	}
 	f.call("POST", "/external-agent-tests/leave-page", `{"page_session_id":"page-1"}`, 202)
+	f.call("POST", path+"/test-files/paste-link", page, 409)
 	if verify(upload["url"].(string)) || verify(output["url"].(string)) {
 		t.Fatal("lease is still readable on a closed page")
 	}
@@ -443,5 +448,25 @@ func TestExternalAgentDefaultInputModes(t *testing.T) {
 				t.Fatal(got)
 			}
 		})
+	}
+}
+
+func TestExternalRejectsFileDefaultsBeforeDispatch(t *testing.T) {
+	f := setup(t)
+	path := externalRuntime(f, func(http.ResponseWriter, *http.Request) { t.Error("unexpected dispatch") })
+	for _, field := range []string{
+		`{"name":"upload","kind":"file","has_default":true,"default":null}`,
+		`{"name":"items","kind":"array","item":{"name":"upload","kind":"file"},"has_default":true,"default":[]}`,
+		`{"name":"document","kind":"object","children":[{"name":"upload","kind":"file"}],"has_default":true,"default":{}}`,
+	} {
+		body := strings.TrimSuffix(startExternalBody, "}") + `,"outputs":[` + field + `]}`
+		res := f.call("POST", path+"/tests", body, 400)
+		if !strings.Contains(fmt.Sprint(res["message"]), "File-valued defaults are not supported") {
+			t.Fatal(res)
+		}
+	}
+	var count int
+	if err := f.db.QueryRow(t.Context(), "SELECT count(*) FROM external_agent_invocations WHERE tenant_id=$1", f.tenant).Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
 	}
 }

@@ -78,7 +78,7 @@ func ValidateExternalOutputs(fields []ExternalOutput) error {
 		}
 		if f.HasDefault {
 			if f.hasFile() {
-				return ErrExternalInput
+				return ErrExternalFileDefault
 			}
 			if _, err := f.convert(f.Default); err != nil {
 				return ErrExternalInput
