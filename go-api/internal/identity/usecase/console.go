@@ -26,6 +26,7 @@ type Console struct {
 	Human               domain.HumanVerifier
 	Config              config.Config
 	Accounts            domain.AccountStore
+	Engines             domain.EngineStore
 	Sessions            domain.Sessions
 	Mail                domain.MailSender
 	InnerMail           domain.InnerMailSender

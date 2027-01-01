@@ -21,6 +21,10 @@ const prefix = "/console/api/"
 const bodyLimit = 1 << 20
 
 func (c Console) Register(mux *http.ServeMux) {
+	if c.Auth.Engines != nil {
+		mux.HandleFunc("GET "+prefix+"workspaces/current/engine-preference", c.Required(c.workspaceEngine))
+		mux.HandleFunc("PUT "+prefix+"workspaces/current/engine-preference", c.Required(c.workspaceEngine))
+	}
 	mux.HandleFunc("GET "+serverMetadata, c.discoverMCP)
 	mux.HandleFunc("GET "+resourceMetadata, c.discoverMCP)
 	mux.HandleFunc("GET "+resourceMetadata+"/{resource_path...}", c.discoverMCP)

@@ -28,6 +28,9 @@ func Register(mux *http.ServeMux, cfg config.Config, store *db.Connections, saas
 		Config:              cfg, Accounts: accounts, Sessions: repo.NewSessions(store.Redis, cfg.RedisPrefix),
 		SaaS: saas, Enterprise: enterprise,
 	}}
+	if cfg.EngineRouteKey != "" {
+		console.Auth.Engines = repo.NewEngineStore(store.PG, store.Redis, cfg.RedisPrefix)
+	}
 	if cfg.Edition == "CLOUD" {
 		console.Auth.Human = adapter.NewTurnstile(cfg.TurnstileSecret, cfg.TurnstileHosts)
 	}

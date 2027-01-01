@@ -1214,6 +1214,8 @@ type Querier interface {
 	PendingTraceDeliveries(ctx context.Context, arg PendingTraceDeliveriesParams) ([]PendingTraceDeliveriesRow, error)
 	PendingTraceTerminals(ctx context.Context) ([]ApplicationTraceRun, error)
 	PendingTriggerRefund(ctx context.Context, arg PendingTriggerRefundParams) error
+	// Parallel branches can have more than one form for the same paused run.
+	PendingWorkflowApprovals(ctx context.Context, tenant string) (int64, error)
 	PersonalCreationByKey(ctx context.Context, arg PersonalCreationByKeyParams) (PersonalCreationByKeyRow, error)
 	PersonalGrantRows(ctx context.Context, arg PersonalGrantRowsParams) ([]PersonalGrantRowsRow, error)
 	// A candidate is authorized against the membership of its own workspace.
@@ -1620,6 +1622,8 @@ type Querier interface {
 	SetTypedMetadata(ctx context.Context, arg SetTypedMetadataParams) (int64, error)
 	SetVectorRoute(ctx context.Context, arg SetVectorRouteParams) (int64, error)
 	SetWorkspaceDefaultModel(ctx context.Context, arg SetWorkspaceDefaultModelParams) error
+	// Re-check membership and the active workspace at the point of mutation.
+	SetWorkspaceEngine(ctx context.Context, arg SetWorkspaceEngineParams) (int64, error)
 	SettleAgentInvestigation(ctx context.Context, arg SettleAgentInvestigationParams) (int64, error)
 	SettleAgentTool(ctx context.Context, arg SettleAgentToolParams) (int64, error)
 	SettleInitialSource(ctx context.Context, arg SettleInitialSourceParams) (int64, error)
@@ -1859,6 +1863,7 @@ type Querier interface {
 	WorkspaceDatasetIDs(ctx context.Context, tenant string) ([]string, error)
 	WorkspaceDefaultLLM(ctx context.Context, tenant string) (WorkspaceDefaultLLMRow, error)
 	WorkspaceDefaultModels(ctx context.Context, tenant string) ([]WorkspaceDefaultModelsRow, error)
+	WorkspaceEngine(ctx context.Context, tenant string) (string, error)
 	WorkspaceKeyResetTargets(ctx context.Context) ([]WorkspaceKeyResetTargetsRow, error)
 	WorkspaceLogoConfig(ctx context.Context, tenant string) (string, error)
 	WorkspaceMembers(ctx context.Context, arg WorkspaceMembersParams) ([]byte, error)

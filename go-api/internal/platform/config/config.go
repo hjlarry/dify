@@ -20,6 +20,7 @@ type Config struct {
 	DatabaseURL                           string
 	RedisURL                              string
 	SecretKey                             string
+	EngineRouteKey                        string
 	PasswordPepper                        string
 	TriggerURL                            string
 	WebhookBodyLimit                      int
@@ -103,6 +104,7 @@ func LoadFromEnv() Config {
 		DatabaseURL:          envOr("DATABASE_URL", ""),
 		RedisURL:             envOr("REDIS_URL", ""),
 		SecretKey:            envOr("SECRET_KEY", ""),
+		EngineRouteKey:       strings.TrimSpace(os.Getenv("DIFY_ENGINE_ROUTE_KEY")),
 		PasswordPepper:       envOr("PASSWORD_PEPPER", ""),
 		PluginMaxBundleSize:  envIntOr("PLUGIN_MAX_BUNDLE_SIZE", 180<<20),
 		PluginMaxPackageSize: envIntOr("PLUGIN_MAX_PACKAGE_SIZE", 15<<20),
