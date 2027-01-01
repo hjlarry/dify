@@ -15,6 +15,12 @@ import (
 //go:embed node_schemas.json
 var schemaSource []byte
 
+// ExternalAgentNodeData.model_json_schema() from the same 1.21.1 release.
+// It shares the agent/2 registration and is selected by agent_node_kind.
+//
+//go:embed external_node_schema.json
+var externalNodeSchema []byte
+
 var nodeSchemas = func() map[string]map[string]json.RawMessage {
 	var schemas map[string]map[string]json.RawMessage
 	if err := json.Unmarshal(schemaSource, &schemas); err != nil {

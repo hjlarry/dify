@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 )
 
@@ -151,6 +150,9 @@ func (s *Store) ExternalInput(ctx context.Context, v *domain.ExternalRun, id str
 	if uuid.Validate(id) != nil {
 		return f, domain.ErrExternalInput
 	}
+	if v.Owner.Origin != "overview_test" {
+		return s.externalGrantedFile(ctx, v, id)
+	}
 	err := s.Pool.QueryRow(ctx, `SELECT u.name,u.key,u.size,u.mime_type,coalesce(l.content_hash,'') FROM upload_files u
  JOIN external_agent_file_leases l ON l.tenant_id=u.tenant_id AND l.file_id=u.id AND l.owner_id=u.created_by
  WHERE l.tenant_id=$1 AND l.owner_id=$2 AND l.agent_id=$3 AND l.invocation_id=$4 AND l.file_id=$5
@@ -183,4 +185,35 @@ func (s *Store) LeaveExternalPage(ctx context.Context, sc domain.Scope, page str
   WHERE tenant_id=$1 AND owner_id=$2 AND page_session_id=$3 AND released_at IS NULL AND purpose='input' AND invocation_id IS NULL`, sc.Tenant, sc.Account, page)
 		return err
 	})
+}
+
+// File IDs must have been resolved as typed inputs by the host and frozen in
+// this invocation's grants. Overview page leases cannot grant workflow access.
+func (s *Store) externalGrantedFile(ctx context.Context, v *domain.ExternalRun, id string) (domain.ExternalFile, error) {
+	var f domain.ExternalFile
+	var kind string
+	for _, part := range v.Parts {
+		if ref, ok := part["fileRef"].(map[string]any); ok && ref["file_id"] == id {
+			kind, _ = ref["kind"].(string)
+			break
+		}
+	}
+	if v.Owner.App == nil || (kind != "upload" && kind != "tool" && kind != "datasource") {
+		return f, domain.ErrExternalInput
+	}
+	err := s.Pool.QueryRow(ctx, `WITH src AS (
+		SELECT i.tenant_id,i.job_config,i.app_id FROM external_agent_invocations i
+		WHERE i.tenant_id=$1 AND i.app_id=$2 AND i.id=$3 AND i.agent_id=$4 AND i.initiator_id=$5
+		 AND i.deleted_at IS NULL AND i.local_state='waiting' AND i.origin<>'overview_test'
+	)
+	SELECT u.name,u.key,u.size,u.mime_type FROM src i JOIN upload_files u ON u.tenant_id=i.tenant_id AND u.id=$6::text::uuid
+	 WHERE $7::text<>'tool' AND (i.job_config->'granted_upload_file_ids') ? $6::text
+	  AND NOT EXISTS(SELECT FROM external_agent_file_leases l LEFT JOIN external_agent_invocations p ON p.id=l.invocation_id AND p.tenant_id=l.tenant_id
+	   WHERE l.tenant_id=u.tenant_id AND l.file_id=u.id AND (l.purpose='input' OR l.write_state<>'committed' OR l.released_at IS NOT NULL
+	   OR l.expires_at<=now() OR p.origin='overview_test' OR p.app_id IS DISTINCT FROM i.app_id OR p.deleted_at IS NOT NULL))
+	UNION ALL
+	SELECT u.name,u.file_key,u.size,u.mimetype FROM src i JOIN tool_files u ON u.tenant_id=i.tenant_id AND u.id=$6::text::uuid
+	 WHERE $7::text='tool' AND (i.job_config->'granted_tool_file_ids') ? $6::text`,
+		v.Owner.Tenant, *v.Owner.App, v.ID, v.Agent, v.Owner.Actor, id, kind).Scan(&f.Name, &f.Key, &f.Size, &f.Media)
+	return f, externalNotFound(err)
 }

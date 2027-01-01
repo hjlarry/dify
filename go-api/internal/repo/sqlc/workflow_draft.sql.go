@@ -238,6 +238,57 @@ func (q *Queries) FindDebugConversation(ctx context.Context, arg FindDebugConver
 	return id, err
 }
 
+const finishExternalDebug = `-- name: FinishExternalDebug :one
+UPDATE workflow_node_executions n SET inputs=$1::text,outputs=$2::text,
+ execution_metadata=$3::text,status=$4::text,error=nullif($5::text,''),
+ elapsed_time=greatest(0,extract(epoch FROM ($6::timestamp-n.created_at)))::float8,finished_at=$6::timestamp
+WHERE n.id=$7::text::uuid AND n.tenant_id=$8::text::uuid AND n.app_id=$9::text::uuid
+ AND n.workflow_id=$10::text::uuid AND n.created_by=$11::text::uuid AND n.created_by_role='account'
+ AND n.workflow_run_id IS NULL AND n.triggered_from='single-step' AND n.status='paused' AND n.node_id=$12::text
+ AND n.execution_metadata::jsonb#>>'{agent_log,invocation_id}'=$13::text
+RETURNING NOT EXISTS (SELECT 1 FROM workflow_node_executions other WHERE other.tenant_id=n.tenant_id AND other.app_id=n.app_id
+ AND other.workflow_id=n.workflow_id AND other.node_id=n.node_id AND (other.created_at,other.id)>(n.created_at,n.id)) AS latest
+`
+
+type FinishExternalDebugParams struct {
+	Inputs   string           `json:"inputs"`
+	Outputs  string           `json:"outputs"`
+	Metadata string           `json:"metadata"`
+	Status   string           `json:"status"`
+	Failure  string           `json:"failure"`
+	Finished pgtype.Timestamp `json:"finished"`
+	ID       string           `json:"id"`
+	Tenant   string           `json:"tenant"`
+	App      string           `json:"app"`
+	Workflow string           `json:"workflow"`
+	Actor    string           `json:"actor"`
+	Node     string           `json:"node"`
+	Anchor   string           `json:"anchor"`
+}
+
+// Only the invocation attached by the Go debug host may close this wait.
+// Older executions retain their result but cannot replace newer debug inputs.
+func (q *Queries) FinishExternalDebug(ctx context.Context, arg FinishExternalDebugParams) (bool, error) {
+	row := q.db.QueryRow(ctx, finishExternalDebug,
+		arg.Inputs,
+		arg.Outputs,
+		arg.Metadata,
+		arg.Status,
+		arg.Failure,
+		arg.Finished,
+		arg.ID,
+		arg.Tenant,
+		arg.App,
+		arg.Workflow,
+		arg.Actor,
+		arg.Node,
+		arg.Anchor,
+	)
+	var latest bool
+	err := row.Scan(&latest)
+	return latest, err
+}
+
 const insertDebugToolFile = `-- name: InsertDebugToolFile :execrows
 INSERT INTO tool_files(id,user_id,tenant_id,file_key,mimetype,name,size)
 SELECT $1::text::uuid,n.created_by,n.tenant_id,$2,$3,$4,$5::integer
@@ -336,7 +387,8 @@ AND CASE WHEN $2::text<>'' THEN n.workflow_run_id=nullif($3::text,'')::uuid AND 
  WHEN $3::text<>'' THEN n.app_id=$4::text::uuid AND n.triggered_from<>'workflow-tool'
      AND n.workflow_run_id=nullif($3::text,'')::uuid
  ELSE n.app_id=$4::text::uuid AND n.triggered_from<>'workflow-tool'
-     AND n.workflow_id=nullif($5::text,'')::uuid AND n.node_id=$6::text AND n.status<>'paused'
+     AND n.workflow_id=nullif($5::text,'')::uuid AND n.node_id=$6::text
+     AND (n.status<>'paused' OR (n.node_type='agent' AND nullif(n.execution_metadata,'')::jsonb#>'{agent_log,external_wait}'='true'::jsonb))
      AND ($7::text='' OR n.id=nullif($7::text,'')::uuid) END
 ORDER BY CASE WHEN $3::text='' THEN n.created_at END DESC,n.created_at,n.index,n.id DESC
 LIMIT CASE WHEN $3::text='' THEN 1 END

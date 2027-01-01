@@ -26,7 +26,7 @@ func externalRuntime(f *fixture, handler http.HandlerFunc) string {
 
 func externalCapacity(f *fixture) domain.ExternalCapacity {
 	l := f.auth.Config.ExternalAgents.Limits
-	return domain.ExternalCapacity{WorkspaceConcurrency: l.WorkspaceConcurrency, EndpointConcurrency: l.EndpointConcurrency, QueryDefer: l.QueryDefer}
+	return domain.ExternalCapacity{WorkspaceConcurrency: l.WorkspaceConcurrency, EndpointConcurrency: l.EndpointConcurrency, QueryDefer: l.QueryDefer, CancelWindow: l.CancelWindow}
 }
 
 func claimExternal(f *fixture) *domain.ExternalCommand {

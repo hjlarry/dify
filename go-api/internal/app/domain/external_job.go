@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"strings"
+
+	"github.com/langgenius/dify/go-api/internal/platform/pyjson"
 )
 
 // Values preserves explicitly-set author fields, especially the difference
@@ -150,4 +153,21 @@ func (j ExternalJob) Matches(data []byte) bool {
 	}
 	other, err := ParseExternalJob(stored)
 	return err == nil && j.Task == other.Task && reflect.DeepEqual(j.Policy, other.Policy) && reflect.DeepEqual(j.Fields, other.Fields)
+}
+
+func (j ExternalJob) Revision(raw []byte, epoch string) (string, error) {
+	if !j.Matches(raw) || strings.TrimSpace(j.Task) == "" || epoch == "" {
+		return "", ErrExternalConflict
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err := d.Decode(&values); err != nil {
+		return "", err
+	}
+	var key strings.Builder
+	if err := pyjson.SortedASCII(&key, map[string]any{"job": values, "epoch": epoch}); err != nil {
+		return "", err
+	}
+	return ExternalDigest(key.String()), nil
 }

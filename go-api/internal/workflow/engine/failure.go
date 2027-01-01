@@ -94,6 +94,16 @@ func parseDefault(kind Kind, raw any) (Value, error) {
 	return NewValue(v.Raw())
 }
 
+// Defaults returns the validated, typed values for hosts that complete a
+// single-step debug execution after the dispatcher has returned.
+func (n Node) Defaults() Fields {
+	values := Fields{}
+	for _, d := range n.failure.defaults {
+		values[d.Selector[1]] = d.Value.Raw()
+	}
+	return values
+}
+
 func (p failurePolicy) recover(out Result, failure *NodeError) Result {
 	metadata := copyFields(out.ExceptionMetadata)
 	if metadata == nil {

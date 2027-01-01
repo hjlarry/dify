@@ -1,0 +1,410 @@
+{
+  "$defs": {
+    "DefaultValue": {
+      "properties": {
+        "value": {
+          "default": null,
+          "title": "Value"
+        },
+        "type": {
+          "$ref": "#/$defs/DefaultValueType"
+        },
+        "key": {
+          "title": "Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "key"
+      ],
+      "title": "DefaultValue",
+      "type": "object"
+    },
+    "DefaultValueType": {
+      "enum": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array[number]",
+        "array[string]",
+        "array[boolean]",
+        "array[object]",
+        "array[file]"
+      ],
+      "title": "DefaultValueType",
+      "type": "string"
+    },
+    "ErrorStrategy": {
+      "enum": [
+        "fail-branch",
+        "default-value"
+      ],
+      "title": "ErrorStrategy",
+      "type": "string"
+    },
+    "ExternalGraphBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "binding_type": {
+          "const": "roster_agent",
+          "default": "roster_agent",
+          "title": "Binding Type",
+          "type": "string"
+        },
+        "agent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Id"
+        },
+        "binding_epoch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Binding Epoch"
+        },
+        "original_reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JsonObject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "current_snapshot_id": {
+          "default": null,
+          "title": "Current Snapshot Id",
+          "type": "null"
+        }
+      },
+      "title": "ExternalGraphBinding",
+      "type": "object"
+    },
+    "ExternalOutputDeclaration": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/ExternalOutputType"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "children": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ExternalOutputDeclaration"
+          },
+          "title": "Children",
+          "type": "array"
+        },
+        "array_item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalOutputDeclaration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "default_value": {
+          "$ref": "#/$defs/JsonValue",
+          "default": null
+        },
+        "failure_strategy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JsonObject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JsonObject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JsonObject"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ExternalOutputDeclaration",
+      "type": "object"
+    },
+    "ExternalOutputType": {
+      "description": "Frozen public output types deliberately exclude the internal integer alias.",
+      "enum": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "file"
+      ],
+      "title": "ExternalOutputType",
+      "type": "string"
+    },
+    "ExternalWaitConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "wait_seconds": {
+          "default": 600,
+          "maximum": 3600,
+          "minimum": 60,
+          "title": "Wait Seconds",
+          "type": "integer"
+        },
+        "on_timeout": {
+          "$ref": "#/$defs/TimeoutPolicy",
+          "default": "end_waiting"
+        },
+        "additional_retries": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Additional Retries",
+          "type": "integer"
+        },
+        "retry_interval_seconds": {
+          "default": 5,
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Retry Interval Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "ExternalWaitConfig",
+      "type": "object"
+    },
+    "JsonObject": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "type": "object"
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "NodeType": {
+      "type": "string"
+    },
+    "RetryConfig": {
+      "description": "node retry config",
+      "properties": {
+        "max_retries": {
+          "default": 0,
+          "title": "Max Retries",
+          "type": "integer"
+        },
+        "retry_interval": {
+          "default": 0,
+          "title": "Retry Interval",
+          "type": "integer"
+        },
+        "retry_enabled": {
+          "default": false,
+          "title": "Retry Enabled",
+          "type": "boolean"
+        }
+      },
+      "title": "RetryConfig",
+      "type": "object"
+    },
+    "TimeoutPolicy": {
+      "enum": [
+        "end_waiting",
+        "request_cancellation",
+        "cancel_and_retry"
+      ],
+      "title": "TimeoutPolicy",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "properties": {
+    "type": {
+      "$ref": "#/$defs/NodeType",
+      "default": "agent"
+    },
+    "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+    },
+    "desc": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Desc"
+    },
+    "version": {
+      "default": "2",
+      "title": "Version",
+      "type": "string"
+    },
+    "error_strategy": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorStrategy"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "default_value": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/DefaultValue"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Default Value"
+    },
+    "retry_config": {
+      "$ref": "#/$defs/RetryConfig"
+    },
+    "agent_node_kind": {
+      "const": "external_a2a",
+      "default": "external_a2a",
+      "title": "Agent Node Kind",
+      "type": "string"
+    },
+    "agent_binding": {
+      "$ref": "#/$defs/ExternalGraphBinding"
+    },
+    "agent_task": {
+      "default": "",
+      "title": "Agent Task",
+      "type": "string"
+    },
+    "agent_declared_outputs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ExternalOutputDeclaration"
+      },
+      "title": "Agent Declared Outputs",
+      "type": "array"
+    },
+    "external_wait": {
+      "$ref": "#/$defs/ExternalWaitConfig"
+    }
+  },
+  "title": "ExternalAgentNodeData",
+  "type": "object"
+}

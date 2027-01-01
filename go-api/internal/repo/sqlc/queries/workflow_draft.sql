@@ -79,7 +79,8 @@ AND CASE WHEN sqlc.arg(parent_id)::text<>'' THEN n.workflow_run_id=nullif(sqlc.a
  WHEN sqlc.arg(run_id)::text<>'' THEN n.app_id=sqlc.arg(app)::text::uuid AND n.triggered_from<>'workflow-tool'
      AND n.workflow_run_id=nullif(sqlc.arg(run_id)::text,'')::uuid
  ELSE n.app_id=sqlc.arg(app)::text::uuid AND n.triggered_from<>'workflow-tool'
-     AND n.workflow_id=nullif(sqlc.arg(workflow)::text,'')::uuid AND n.node_id=sqlc.arg(node)::text AND n.status<>'paused'
+     AND n.workflow_id=nullif(sqlc.arg(workflow)::text,'')::uuid AND n.node_id=sqlc.arg(node)::text
+     AND (n.status<>'paused' OR (n.node_type='agent' AND nullif(n.execution_metadata,'')::jsonb#>'{agent_log,external_wait}'='true'::jsonb))
      AND (sqlc.arg(id)::text='' OR n.id=nullif(sqlc.arg(id)::text,'')::uuid) END
 ORDER BY CASE WHEN sqlc.arg(run_id)::text='' THEN n.created_at END DESC,n.created_at,n.index,n.id DESC
 LIMIT CASE WHEN sqlc.arg(run_id)::text='' THEN 1 END;
@@ -129,3 +130,16 @@ LEFT JOIN workflow_runs r ON n.workflow_run_id=r.id AND n.tenant_id=r.tenant_id 
 LEFT JOIN workflow_node_execution_offload f ON f.node_execution_id=n.id AND f.app_id=n.app_id AND f.tenant_id=n.tenant_id AND f.type='outputs'
 WHERE n.id=sqlc.arg(execution)::text::uuid AND n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid
 AND n.created_by=sqlc.arg(actor)::text::uuid AND n.created_by_role='account';
+
+-- name: FinishExternalDebug :one
+-- Only the invocation attached by the Go debug host may close this wait.
+-- Older executions retain their result but cannot replace newer debug inputs.
+UPDATE workflow_node_executions n SET inputs=sqlc.arg(inputs)::text,outputs=sqlc.arg(outputs)::text,
+ execution_metadata=sqlc.arg(metadata)::text,status=sqlc.arg(status)::text,error=nullif(sqlc.arg(failure)::text,''),
+ elapsed_time=greatest(0,extract(epoch FROM (sqlc.arg(finished)::timestamp-n.created_at)))::float8,finished_at=sqlc.arg(finished)::timestamp
+WHERE n.id=sqlc.arg(id)::text::uuid AND n.tenant_id=sqlc.arg(tenant)::text::uuid AND n.app_id=sqlc.arg(app)::text::uuid
+ AND n.workflow_id=sqlc.arg(workflow)::text::uuid AND n.created_by=sqlc.arg(actor)::text::uuid AND n.created_by_role='account'
+ AND n.workflow_run_id IS NULL AND n.triggered_from='single-step' AND n.status='paused' AND n.node_id=sqlc.arg(node)::text
+ AND n.execution_metadata::jsonb#>>'{agent_log,invocation_id}'=sqlc.arg(anchor)::text
+RETURNING NOT EXISTS (SELECT 1 FROM workflow_node_executions other WHERE other.tenant_id=n.tenant_id AND other.app_id=n.app_id
+ AND other.workflow_id=n.workflow_id AND other.node_id=n.node_id AND (other.created_at,other.id)>(n.created_at,n.id)) AS latest;

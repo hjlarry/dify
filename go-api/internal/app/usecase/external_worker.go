@@ -18,7 +18,7 @@ func (s *Service) RunExternalAgents(ctx context.Context, parallelism int, logger
 		return nil
 	}
 	group, work := errgroup.WithContext(ctx)
-	limit := domain.ExternalCapacity{WorkspaceConcurrency: cfg.Limits.WorkspaceConcurrency, EndpointConcurrency: cfg.Limits.EndpointConcurrency, QueryDefer: cfg.Limits.QueryDefer}
+	limit := domain.ExternalCapacity{WorkspaceConcurrency: cfg.Limits.WorkspaceConcurrency, EndpointConcurrency: cfg.Limits.EndpointConcurrency, QueryDefer: cfg.Limits.QueryDefer, CancelWindow: cfg.Limits.CancelWindow}
 	slots := make(chan struct{}, max(1, min(parallelism, cfg.IOConcurrency)))
 	// Idle processes make a single bounded poll regardless of I/O parallelism.
 	group.Go(func() error {
@@ -29,6 +29,11 @@ func (s *Service) RunExternalAgents(ctx context.Context, parallelism int, logger
 			case <-work.Done():
 				return work.Err()
 			case <-tick.C:
+			}
+			if s.ExternalDebug != nil {
+				if _, err := s.CompleteExternalDebug(work); err != nil && work.Err() == nil {
+					logger.Warn("external agent debug result deferred")
+				}
 			}
 			for len(slots) < cap(slots) {
 				cmd, err := s.Apps.ClaimExternal(work, time.Now().UTC(), 2*time.Minute, s.Auth.Config.EngineRouteKey == "", limit)

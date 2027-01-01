@@ -194,6 +194,10 @@ func (s *Service) SingleNode(ctx context.Context, r Request, id string) (json.Ra
 			return nil
 		}
 		switch e.Kind {
+		case engine.NodeRunPauseRequested:
+			if e.PauseReason.WaitType == domain.ExternalAgentWait {
+				return history.Observe(ctx, e)
+			}
 		case engine.NodeRunStarted, engine.NodeRunSucceeded, engine.NodeRunFailed, engine.NodeRunException:
 			return history.Observe(ctx, e)
 		}

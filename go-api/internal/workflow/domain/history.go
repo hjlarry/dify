@@ -79,6 +79,7 @@ type StreamState struct {
 	Creator json.RawMessage
 	Nodes   []SnapshotNode
 	Forms   []PendingForm
+	Waits   []ExternalWait
 }
 type SnapshotNode struct {
 	NodeRecord

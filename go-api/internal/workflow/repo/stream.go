@@ -99,6 +99,21 @@ func (s Runs) StreamState(ctx context.Context, p domain.Principal, id string, in
 			return err
 		}
 		for _, reason := range reasons {
+			if reason.Type == "external_wait" {
+				row, err := q.ReadExternalWait(ctx, sqlc.ReadExternalWaitParams{WaitID: reason.FormID, Tenant: p.Tenant, App: p.App, RunID: id, Node: reason.NodeID})
+				if err != nil {
+					return err
+				}
+				wait := domain.ExternalWait{ID: reason.FormID, Node: reason.NodeID, Execution: row.Execution, Frame: row.FrameID}
+				for _, n := range state.Nodes {
+					if n.Execution == row.Execution && n.Node == reason.NodeID {
+						wait.Title = n.Title
+						break
+					}
+				}
+				state.Waits = append(state.Waits, wait)
+				continue
+			}
 			if reason.Type != "hitl_required" && reason.Type != "human_input_required" {
 				continue
 			}

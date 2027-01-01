@@ -79,6 +79,9 @@ func authoringType(data map[string]any) NodeType {
 	}
 	switch name {
 	case "agent":
+		if ExternalNode(data) {
+			return NodeType{name, "2"}
+		}
 		if marker := data["agent_node_kind"]; marker != nil && marker != "dify_agent" {
 			return NodeType{}
 		}
@@ -154,8 +157,16 @@ var nodeValidators = func() map[NodeType]func() nodeValidator {
 	return out
 }()
 
+var externalNodeValidator = sync.OnceValue(func() nodeValidator { return compileNodeValidator(externalNodeSchema) })
+
 func nodeIssues(id string, data map[string]any) []GraphIssue {
 	factory := nodeValidators[authoringType(data)]
+	if ExternalNode(data) {
+		factory = externalNodeValidator
+		if _, err := ParseExternalJob(data); err != nil {
+			return []GraphIssue{graphIssue("node_data_invalid", id, "Invalid external Agent task or output configuration.", dataLoc(id)...)}
+		}
+	}
 	if factory == nil {
 		typ := ""
 		if value, ok := data["type"]; ok {

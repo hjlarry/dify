@@ -174,3 +174,21 @@ func TestToolAuthDiagnostics(t *testing.T) {
 		t.Fatal(issues)
 	}
 }
+
+func TestExternalAgentGraphCheck(t *testing.T) {
+	data := map[string]any{"type": "agent", "title": "Remote", "version": "2", "agent_node_kind": "external_a2a", "agent_task": "Hi {{#start.name#}}",
+		"agent_binding": map[string]any{"binding_type": "roster_agent", "agent_id": "019b68ec-cd66-759f-a923-bac824fca189"}}
+	if issues := nodeIssues("remote", data); len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	if issues := AgentGenerationErrors(data); len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	if !DeclaresAgentOutput(data, []string{"text"}) || DeclaresAgentOutput(data, []string{"switch"}) {
+		t.Fatal("wrong default external outputs")
+	}
+	data["retry_config"] = map[string]any{"retry_enabled": true}
+	if issues := nodeIssues("remote", data); len(issues) != 1 || issues[0].Code != "node_data_invalid" {
+		t.Fatal(issues)
+	}
+}

@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -92,4 +93,23 @@ func (d *DebugStep) CreateToolFile(ctx context.Context, j domain.Job, f knowledg
 	return expectOne(sqlc.New(d.Runs.Pool).InsertDebugToolFile(ctx, sqlc.InsertDebugToolFileParams{
 		Tenant: o.Tenant, App: o.App, Workflow: o.Workflow, ID: d.Started.ID, Actor: o.User, FileID: f.ID, ObjectKey: f.Key, Media: f.Media, Name: f.Name, Size: int32(f.Size),
 	}))
+}
+
+func (s Runs) FinishExternalDebug(ctx context.Context, p domain.Principal, anchor string, n domain.NodeRecord, values []domain.DraftValue) error {
+	if p.Role != "account" || !p.Valid() || n.ID != n.Execution || n.App != p.App || anchor == "" {
+		return domain.ErrRunConflict
+	}
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		latest, err := q.FinishExternalDebug(ctx, sqlc.FinishExternalDebugParams{
+			ID: n.ID, Tenant: p.Tenant, App: p.App, Workflow: n.Workflow, Actor: p.User, Node: n.Node, Anchor: anchor, Status: n.Status,
+			Finished: timestamp(n.Finished), Failure: n.Error, Inputs: string(n.Inputs), Outputs: string(n.Outputs), Metadata: string(n.Metadata)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || !latest {
+			return err
+		}
+		return saveDraftValues(ctx, q, p, values)
+	})
 }

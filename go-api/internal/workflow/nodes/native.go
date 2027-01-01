@@ -12,6 +12,7 @@ import (
 )
 
 type NativeRuntime struct {
+	External          func(context.Context, domain.RunOwner, string, engine.Invocation) (engine.Result, error)
 	Calls             CallRuntime
 	Tracing           domain.ApplicationTracer
 	TraceSession      string
@@ -57,6 +58,19 @@ func nativeError(err error) error {
 func NativeAgent(rt NativeRuntime) engine.Executor {
 	return func(ctx context.Context, in engine.Invocation, emit engine.Emit) (engine.Result, error) {
 		out := engine.Result{Inputs: engine.Fields{}, Metadata: engine.Fields{}, Process: engine.Fields{}}
+		if in.Node.WaitType == domain.ExternalAgentWait {
+			if rt.External == nil {
+				return out, &engine.NodeError{Type: "unsupported_profile", Message: "External Agent execution is unavailable in this workflow."}
+			}
+			owner := rt.Owner
+			if rt.Standalone {
+				owner.Run = ""
+			}
+			if owner.Run != "" && owner.Run != in.RunID {
+				return out, nativeError(domain.ErrAgentBinding)
+			}
+			return rt.External(ctx, owner, rt.InvokeFrom, in)
+		}
 		if rt.Sessions == nil || rt.Backend == nil {
 			return out, nativeError(domain.ErrAgentUnavailable)
 		}

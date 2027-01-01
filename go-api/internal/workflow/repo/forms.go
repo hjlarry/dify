@@ -121,7 +121,7 @@ func wakePause(ctx context.Context, q *sqlc.Queries, run, pause string) error {
 // is resuming. Recheck those forms here so that no wakeup is lost.
 func (s Runs) Suspend(ctx context.Context, j domain.Job, p domain.Suspension, end domain.Completion) error {
 	o, row := j.Owner, p.Pause
-	if !row.Valid(o) || row.ID == j.PauseID || len(p.Forms) == 0 || end.Run.Owner != o || end.Run.Task != j.Task || end.Run.Status != "paused" {
+	if !row.Valid(o) || row.ID == j.PauseID || len(p.Forms)+len(p.Waits) == 0 || end.Run.Owner != o || end.Run.Task != j.Task || end.Run.Status != "paused" {
 		return domain.ErrPause
 	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -176,6 +176,16 @@ func (s Runs) Suspend(ctx context.Context, j domain.Job, p domain.Suspension, en
 				again = again || existing.Status == "submitted" || existing.Status == "timeout"
 			}
 			if err = q.AddPauseForm(ctx, sqlc.AddPauseFormParams{ID: uuid.NewString(), PauseID: row.ID, FormID: f.ID, Node: f.Node}); err != nil {
+				return err
+			}
+		}
+		for _, w := range p.Waits {
+			if seen[w.ID] || uuid.Validate(w.ID) != nil || uuid.Validate(w.Execution) != nil || w.Frame == "" || w.Node == "" {
+				return domain.ErrPause
+			}
+			seen[w.ID] = true
+			if err = expectOne(q.AddExternalWait(ctx, sqlc.AddExternalWaitParams{ID: uuid.NewString(), PauseID: row.ID, WaitType: domain.ExternalAgentWait,
+				WaitID: w.ID, Tenant: o.Tenant, App: o.App, RunID: o.Run, Node: w.Node, Execution: w.Execution, Frame: w.Frame})); err != nil {
 				return err
 			}
 		}
@@ -255,6 +265,23 @@ func (s Runs) SubmitForm(ctx context.Context, sub domain.Submission, global time
 		}
 		return nil
 	})
+}
+
+// WakeExternal atomically grants a single resume after the external worker
+// commits the result. A delivery racing suspension is visible on the next scan.
+func (s Runs) WakeExternal(ctx context.Context) (bool, error) {
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		r, err := q.NextExternalResult(ctx, domain.ExternalAgentWait)
+		if err != nil {
+			return err
+		}
+		return wakePause(ctx, q, r.RunID, r.PauseID)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // ExpireForms claims one due pause across the worker fleet. A node deadline

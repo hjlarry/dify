@@ -92,6 +92,47 @@ func (q *Queries) ActiveFormMail(ctx context.Context, arg ActiveFormMailParams) 
 	return i, err
 }
 
+const addExternalWait = `-- name: AddExternalWait :execrows
+INSERT INTO workflow_pause_reasons(id,pause_id,type_,form_id,node_id,message)
+SELECT $1::text::uuid,$2::text::uuid,'external_wait',i.id::text,i.node_id,$3::text
+FROM external_agent_invocations i
+WHERE i.id=$4::text::uuid AND i.tenant_id=$5::text::uuid AND i.app_id=$6::text::uuid
+ AND i.workflow_run_id=$7::text::uuid AND i.node_id=$8::text
+ AND i.node_execution_id=$9::text::uuid AND i.frame_id=$10::text
+`
+
+type AddExternalWaitParams struct {
+	ID        string `json:"id"`
+	PauseID   string `json:"pause_id"`
+	WaitType  string `json:"wait_type"`
+	WaitID    string `json:"wait_id"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	RunID     string `json:"run_id"`
+	Node      string `json:"node"`
+	Execution string `json:"execution"`
+	Frame     string `json:"frame"`
+}
+
+func (q *Queries) AddExternalWait(ctx context.Context, arg AddExternalWaitParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addExternalWait,
+		arg.ID,
+		arg.PauseID,
+		arg.WaitType,
+		arg.WaitID,
+		arg.Tenant,
+		arg.App,
+		arg.RunID,
+		arg.Node,
+		arg.Execution,
+		arg.Frame,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addFormDelivery = `-- name: AddFormDelivery :exec
 INSERT INTO human_input_form_deliveries(id,form_id,delivery_method_type,delivery_config_id,channel_payload)
 VALUES($1::text::uuid,$2::text::uuid,$3::text,
@@ -422,6 +463,39 @@ func (q *Queries) MarkPauseResumed(ctx context.Context, arg MarkPauseResumedPara
 	return result.RowsAffected(), nil
 }
 
+const nextExternalResult = `-- name: NextExternalResult :one
+SELECT j.run_id::text AS run_id,j.pause_id::text AS pause_id
+FROM go_workflow_jobs j
+JOIN workflow_runs r ON r.id=j.run_id AND r.tenant_id=j.tenant_id AND r.app_id=j.app_id AND r.task_id=j.task_id
+JOIN workflow_pauses p ON p.id=j.pause_id AND p.workflow_run_id=j.run_id AND p.workflow_id=r.workflow_id AND p.resumed_at IS NULL
+JOIN workflow_pause_reasons pr ON pr.pause_id=p.id AND pr.type_='external_wait' AND pr.message=$1::text
+JOIN external_agent_invocations a ON a.tenant_id=j.tenant_id AND a.app_id=j.app_id AND a.workflow_run_id=j.run_id
+ AND a.id::text=pr.form_id AND a.node_id=pr.node_id
+JOIN LATERAL (
+ SELECT i.local_state,i.deleted_at FROM external_agent_invocations i
+ WHERE i.tenant_id=a.tenant_id AND i.execution_key=a.execution_key AND i.agent_id=a.agent_id
+  AND i.app_id=a.app_id AND i.workflow_run_id=a.workflow_run_id AND i.node_execution_id=a.node_execution_id
+ ORDER BY i.sequence DESC LIMIT 1
+) latest ON true
+WHERE j.state='paused' AND r.status='paused' AND r.stop_requested_at IS NULL
+ AND (latest.local_state NOT IN ('waiting','retry_pending') OR latest.deleted_at IS NOT NULL)
+ORDER BY p.created_at,j.run_id LIMIT 1 FOR UPDATE OF j,r SKIP LOCKED
+`
+
+type NextExternalResultRow struct {
+	RunID   string `json:"run_id"`
+	PauseID string `json:"pause_id"`
+}
+
+// A reply may arrive before the pause transaction commits. Claim by durable
+// state in either order, only for Go jobs and only after the latest attempt.
+func (q *Queries) NextExternalResult(ctx context.Context, waitType string) (NextExternalResultRow, error) {
+	row := q.db.QueryRow(ctx, nextExternalResult, waitType)
+	var i NextExternalResultRow
+	err := row.Scan(&i.RunID, &i.PauseID)
+	return i, err
+}
+
 const nextFormDeadline = `-- name: NextFormDeadline :one
 SELECT j.run_id::text AS run_id,j.pause_id::text AS pause_id,j.tenant_id::text AS tenant,j.app_id::text AS app,
  f.node_id,(f.status='expired' OR (f.status='waiting' AND $1::bigint>0
@@ -471,6 +545,39 @@ type QueueFormMailParams struct {
 func (q *Queries) QueueFormMail(ctx context.Context, arg QueueFormMailParams) error {
 	_, err := q.db.Exec(ctx, queueFormMail, arg.Recipient, arg.RunID)
 	return err
+}
+
+const readExternalWait = `-- name: ReadExternalWait :one
+SELECT i.node_execution_id::text AS execution,i.frame_id
+FROM external_agent_invocations i
+WHERE i.id=$1::text::uuid AND i.tenant_id=$2::text::uuid AND i.app_id=$3::text::uuid
+ AND i.workflow_run_id=$4::text::uuid AND i.node_id=$5::text
+`
+
+type ReadExternalWaitParams struct {
+	WaitID string `json:"wait_id"`
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	RunID  string `json:"run_id"`
+	Node   string `json:"node"`
+}
+
+type ReadExternalWaitRow struct {
+	Execution string `json:"execution"`
+	FrameID   string `json:"frame_id"`
+}
+
+func (q *Queries) ReadExternalWait(ctx context.Context, arg ReadExternalWaitParams) (ReadExternalWaitRow, error) {
+	row := q.db.QueryRow(ctx, readExternalWait,
+		arg.WaitID,
+		arg.Tenant,
+		arg.App,
+		arg.RunID,
+		arg.Node,
+	)
+	var i ReadExternalWaitRow
+	err := row.Scan(&i.Execution, &i.FrameID)
+	return i, err
 }
 
 const readRunPause = `-- name: ReadRunPause :one

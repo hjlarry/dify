@@ -60,6 +60,7 @@ type Querier interface {
 	AddDatasetMembers(ctx context.Context, arg AddDatasetMembersParams) (int64, error)
 	AddDatasetQuery(ctx context.Context, arg AddDatasetQueryParams) (int64, error)
 	AddDeploymentUser(ctx context.Context, arg AddDeploymentUserParams) (string, error)
+	AddExternalWait(ctx context.Context, arg AddExternalWaitParams) (int64, error)
 	AddFormDelivery(ctx context.Context, arg AddFormDeliveryParams) error
 	AddFormRecipient(ctx context.Context, arg AddFormRecipientParams) error
 	AddGuestAPIKey(ctx context.Context, arg AddGuestAPIKeyParams) (EndUserConnection, error)
@@ -720,6 +721,9 @@ type Querier interface {
 	FinishCutoverObservation(ctx context.Context, arg FinishCutoverObservationParams) (int64, error)
 	FinishDatasetRebuild(ctx context.Context, arg FinishDatasetRebuildParams) (int64, error)
 	FinishDirectMessage(ctx context.Context, arg FinishDirectMessageParams) (int64, error)
+	// Only the invocation attached by the Go debug host may close this wait.
+	// Older executions retain their result but cannot replace newer debug inputs.
+	FinishExternalDebug(ctx context.Context, arg FinishExternalDebugParams) (bool, error)
 	FinishNodeExecution(ctx context.Context, arg FinishNodeExecutionParams) (int64, error)
 	FinishOrphanDraftBatch(ctx context.Context, arg FinishOrphanDraftBatchParams) (FinishOrphanDraftBatchRow, error)
 	FinishPluginUpgrade(ctx context.Context, arg FinishPluginUpgradeParams) (int64, error)
@@ -1148,6 +1152,9 @@ type Querier interface {
 	NewAgentCallContext(ctx context.Context, arg NewAgentCallContextParams) (string, error)
 	NewAgentEndUser(ctx context.Context, arg NewAgentEndUserParams) (string, error)
 	NextDocumentPosition(ctx context.Context, arg NextDocumentPositionParams) (int32, error)
+	// A reply may arrive before the pause transaction commits. Claim by durable
+	// state in either order, only for Go jobs and only after the latest attempt.
+	NextExternalResult(ctx context.Context, waitType string) (NextExternalResultRow, error)
 	NextFormDeadline(ctx context.Context, globalSecs int64) (NextFormDeadlineRow, error)
 	NextSegmentPosition(ctx context.Context, arg NextSegmentPositionParams) (int32, error)
 	NextSkillVersion(ctx context.Context, skill string) (int32, error)
@@ -1336,6 +1343,7 @@ type Querier interface {
 	ReadControlQuarantine(ctx context.Context, arg ReadControlQuarantineParams) (ReadControlQuarantineRow, error)
 	ReadControlReview(ctx context.Context, arg ReadControlReviewParams) (ReadControlReviewRow, error)
 	ReadDebugValues(ctx context.Context, arg ReadDebugValuesParams) ([]ReadDebugValuesRow, error)
+	ReadExternalWait(ctx context.Context, arg ReadExternalWaitParams) (ReadExternalWaitRow, error)
 	ReadFileCleanup(ctx context.Context, arg ReadFileCleanupParams) ([]byte, error)
 	ReadIndexSegments(ctx context.Context, arg ReadIndexSegmentsParams) ([]ReadIndexSegmentsRow, error)
 	ReadIndexSource(ctx context.Context, arg ReadIndexSourceParams) (ReadIndexSourceRow, error)

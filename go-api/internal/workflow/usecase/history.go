@@ -226,6 +226,10 @@ func (h *History) finishNode(c *domain.Change, e engine.Event) error {
 		}
 	}
 	result := e.Result
+	if wait := e.PauseReason; e.Kind == engine.NodeRunPauseRequested && wait.WaitType == domain.ExternalAgentWait {
+		result.Process = engine.Fields{"external_invocation_id": wait.SessionID}
+		result.Metadata = engine.Fields{"agent_log": engine.Fields{"invocation_id": wait.SessionID, "external_wait": true, "frame_id": wait.FrameID}}
+	}
 	if n.Type == "start" {
 		// The debugger can reset these two editable system variables from
 		// the recorded start. Never persist the flattened environment here.

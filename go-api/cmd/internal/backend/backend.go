@@ -175,6 +175,8 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		slog.Warn("OTLP tracing disabled", "reason", err)
 	}
 	b.Workflows.Personal = b.Apps
+	b.Workflows.Runtime.Native.External = b.Apps.RunExternalNode
+	b.Apps.ExternalDebug = b.Workflows.Runs.FinishExternalDebug
 	b.Workflows.Telemetry = b.Telemetry
 	b.Workflows.Enterprise = b.Events
 	b.Chats = conversation.New(b.Storage.PG, b.Workflows)

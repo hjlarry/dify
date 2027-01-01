@@ -26,6 +26,9 @@ func (n NodeType) SettingNames() []string {
 
 func (n NodeType) SettingErrors(data map[string]any) []SettingError {
 	factory := nodeValidators[n]
+	if n == (NodeType{"agent", "2"}) && data["agent_node_kind"] == "external_a2a" {
+		factory = externalNodeValidator
+	}
 	if factory == nil {
 		return []SettingError{{[]any{"type"}, "unknown_node_type"}}
 	}

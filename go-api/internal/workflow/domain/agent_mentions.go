@@ -182,3 +182,20 @@ func (s AgentSoul) ResolveMention(kind, id string) string {
 	}
 	return ""
 }
+
+// ExpandOutputMentions leaves every other kind of mention untouched.
+func ExpandOutputMentions(prompt string, outputs map[string]string) string {
+	return promptMention.ReplaceAllStringFunc(prompt, func(raw string) string {
+		m := decodeMention(promptMention.FindStringSubmatch(raw))
+		if m.Kind != "output" || !m.bounded() {
+			return raw
+		}
+		if s := outputs[m.ID]; s != "" {
+			return s
+		}
+		if m.Label != "" {
+			return m.Label
+		}
+		return m.ID
+	})
+}

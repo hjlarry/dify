@@ -99,6 +99,32 @@ func (s *Store) ClaimExternal(ctx context.Context, now time.Time, lease time.Dur
 			_, err = tx.Exec(ctx, "UPDATE external_agent_commands SET state='done',lease_token=NULL,lease_until=NULL WHERE id=$1 AND tenant_id=$2", c.ID, v.Owner.Tenant)
 			return err
 		}
+		if !c.Background && v.Identity.WorkflowRun != "" && v.Owner.Origin != "agent_call" {
+			active, err := externalWorkflowActive(ctx, tx, v)
+			if err != nil {
+				return err
+			}
+			if !active {
+				if v.Task == "" || c.Kind == "retry" {
+					if v.Submission == "prepared" {
+						v.Submission = "rejected"
+					} else if v.Submission == "send_started" {
+						v.Submission = "submission_unknown"
+					}
+					v.End(now, "stopped", "execution_stopped", "Workflow execution stopped.")
+					if err := saveExternalRun(ctx, tx, v); err != nil {
+						return err
+					}
+					_, err = tx.Exec(ctx, "UPDATE external_agent_commands SET state='done',lease_token=NULL,lease_until=NULL WHERE id=$1 AND tenant_id=$2", c.ID, v.Owner.Tenant)
+					return err
+				}
+				if v.Cancel != "requested" {
+					until := now.Add(time.Duration(limits.CancelWindow) * time.Second)
+					v.Cancel, v.CancelTrigger, v.CancelUntil = "requested", "workflow_stop", &until
+					c.Kind = "cancel"
+				}
+			}
+		}
 		if c.Kind == "dispatch" {
 			if v.Submission != "prepared" {
 				if v.Task != "" {
@@ -126,6 +152,11 @@ func (s *Store) ClaimExternal(ctx context.Context, now time.Time, lease time.Dur
 					v.End(now, "failed", "agent_unavailable", "The verified Agent configuration is no longer available.")
 				} else if !v.Logical.After(now) {
 					v.End(now, "ended", "logical_deadline_exceeded", "Workflow execution budget was exhausted.")
+				}
+				if v.State == "waiting" {
+					if err = reserveExternalContext(ctx, tx, v, now); err != nil {
+						return err
+					}
 				}
 				if v.State == "waiting" {
 					if err = freezeExternalTargets(ctx, tx, v); err != nil {
@@ -223,6 +254,9 @@ func (s *Store) FinishExternal(ctx context.Context, c *domain.ExternalCommand) e
 			v.Version = version
 		}
 		if err := saveExternalRun(ctx, tx, v); err != nil {
+			return err
+		}
+		if err := settleExternalContext(ctx, tx, v); err != nil {
 			return err
 		}
 		if len(c.Observations) != 0 {

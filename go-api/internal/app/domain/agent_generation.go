@@ -15,6 +15,12 @@ func AgentGenerationErrors(config map[string]any) []SettingError {
 	data := map[string]any{"title": "Workspace Agent"}
 	maps.Copy(data, config)
 	data["type"] = "agent"
+	if ExternalNode(data) {
+		if _, err := ParseExternalJob(data); err != nil {
+			return []SettingError{{[]any{}, "value_error"}}
+		}
+		return settingErrors(externalNodeValidator().schema, data)
+	}
 	validator := nodeValidators[NodeType{"agent", "2"}]()
 	found := settingErrors(validator.schema, data)
 	if len(found) == 0 {
@@ -69,6 +75,24 @@ func agentGenerationJob(data map[string]any) map[string]any {
 // DeclaresAgentOutput follows caller declarations, not the Agent's private
 // configuration. A scalar or array is never traversed as an object.
 func DeclaresAgentOutput(data map[string]any, parts []string) bool {
+	if ExternalNode(data) {
+		job, err := ParseExternalJob(data)
+		if err != nil {
+			return false
+		}
+		fields := job.Fields
+		for i, name := range parts {
+			k := slices.IndexFunc(fields, func(f ExternalOutput) bool { return f.Name == name })
+			if k < 0 {
+				return false
+			}
+			if i == len(parts)-1 {
+				return true
+			}
+			fields = fields[k].Children
+		}
+		return false
+	}
 	if len(parts) == 0 || data["type"] != "agent" || fmt.Sprint(data["version"]) != "2" || data["agent_node_kind"] != "dify_agent" {
 		return false
 	}

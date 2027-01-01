@@ -31,6 +31,7 @@ type FormStore interface {
 	FormByToken(context.Context, string) (domain.FormRecord, domain.Recipient, error)
 	SubmitForm(context.Context, domain.Submission, time.Duration) error
 	ExpireForms(context.Context, time.Duration) (bool, error)
+	WakeExternal(context.Context) (bool, error)
 }
 
 type Forms struct {
@@ -162,13 +163,20 @@ func (s Forms) Pause(ctx context.Context, j domain.Job, p Program, out engine.Ou
 	row := domain.Pause{ID: id, Run: o.Run, Workflow: o.Workflow, Key: objectKey(o, id)}
 	pending := domain.Suspension{Pause: row}
 	for _, reason := range out.Reasons {
+		if reason.Type == "external_wait" && reason.WaitType == domain.ExternalAgentWait {
+			if uuid.Validate(reason.SessionID) != nil || uuid.Validate(reason.InvocationID) != nil || reason.FrameID == "" || reason.NodeID == "" {
+				return domain.ErrPause
+			}
+			pending.Waits = append(pending.Waits, domain.ExternalWait{ID: reason.SessionID, Node: reason.NodeID, Title: reason.Title, Execution: reason.InvocationID, Frame: reason.FrameID})
+			continue
+		}
 		item, ok := p.Forms.item(reason.SessionID)
 		if !ok || reason.Type != "hitl_required" || reason.SessionID != reason.InvocationID || reason.NodeID != item.Record.Node {
 			return domain.ErrPause
 		}
 		pending.Forms = append(pending.Forms, item)
 	}
-	events, err := PauseFrames(j, end.Run, pending.Forms)
+	events, err := PauseFrames(j, end.Run, pending.Forms, pending.Waits...)
 	if err != nil {
 		return err
 	}
@@ -202,7 +210,7 @@ func (s *Forms) release(ctx context.Context, j domain.Job) {
 	}
 }
 
-func PauseFrames(j domain.Job, run domain.Run, forms []domain.PendingForm) ([]domain.StreamEvent, error) {
+func PauseFrames(j domain.Job, run domain.Run, forms []domain.PendingForm, waits ...domain.ExternalWait) ([]domain.StreamEvent, error) {
 	var c domain.Change
 	var reasons []engine.Fields
 	var paused []string
@@ -223,6 +231,11 @@ func PauseFrames(j domain.Job, run domain.Run, forms []domain.PendingForm) ([]do
 		}
 		reasons = append(reasons, reason)
 		paused = append(paused, f.Node)
+	}
+	for _, w := range waits {
+		reasons = append(reasons, engine.Fields{"TYPE": "external_wait", "wait_type": domain.ExternalAgentWait, "wait_id": w.ID,
+			"node_id": w.Node, "node_title": w.Title, "node_execution_id": w.Execution, "execution_id": w.Execution, "frame_id": w.Frame})
+		paused = append(paused, w.Node)
 	}
 	outputs := run.Outputs
 	if len(outputs) == 0 || string(outputs) == "null" {

@@ -34,3 +34,26 @@ func AgentSelectors(prompt string) [][]string {
 	}
 	return refs
 }
+
+// AgentTaskSegments preserves literal text, repeated selectors and the order
+// of typed files. A variable's value is never interpreted as prompt syntax.
+func AgentTaskSegments(prompt string, literal func(string), variable func([]string) error) error {
+	cursor := 0
+	for _, m := range referencePattern.FindAllStringSubmatchIndex(prompt, -1) {
+		if m[0] > cursor {
+			literal(prompt[cursor:m[0]])
+		}
+		path := strings.Split(prompt[m[2]:m[3]], ".")
+		for i := range path {
+			path[i] = strings.TrimSpace(path[i])
+		}
+		if err := variable(path); err != nil {
+			return err
+		}
+		cursor = m[1]
+	}
+	if cursor < len(prompt) {
+		literal(prompt[cursor:])
+	}
+	return nil
+}

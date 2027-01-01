@@ -95,8 +95,8 @@ func (s Subscription) Snapshot(ctx context.Context, include bool) (domain.Stream
 			return state, nil, err
 		}
 	}
-	if len(state.Forms) > 0 {
-		frames, err := PauseFrames(j, r, state.Forms)
+	if len(state.Forms)+len(state.Waits) > 0 {
+		frames, err := PauseFrames(j, r, state.Forms, state.Waits...)
 		if err != nil {
 			return state, nil, err
 		}

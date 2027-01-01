@@ -24,6 +24,8 @@ type Definition struct {
 	Type, Version string
 	Execution     Execution
 	Retryable     bool
+	// WaitType identifies a host-managed wait supported by this executor.
+	WaitType string
 }
 
 type Compiler struct {

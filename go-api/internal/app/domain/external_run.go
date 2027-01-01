@@ -21,6 +21,8 @@ var (
 )
 
 type ExternalRuntime interface {
+	ReadyExternalDebug(context.Context) (*ExternalRun, string, error)
+	EnterExternalNode(context.Context, ExternalNodeRequest) (*ExternalRun, error)
 	StartExternal(context.Context, *ExternalRun) (*ExternalRun, error)
 	ReadExternal(context.Context, Scope, string, string) (*ExternalRun, View, error)
 	CancelExternal(context.Context, Scope, string, string, string, int) error
@@ -64,6 +66,15 @@ type ExternalTest struct {
 
 func ValidExternalPage(page string) bool {
 	return page != "" && utf8.RuneCountInString(page) <= 128 && strings.IndexFunc(page, func(r rune) bool { return r < 33 }) < 0
+}
+
+// The persisted graph and its binding, not an editor-supplied revision,
+// determine the agent, epoch, job and immutable connection on first use.
+type ExternalNodeRequest struct {
+	Run              *ExternalRun
+	Workflow, WaitID string
+	Job              ExternalJob
+	Enabled          bool
 }
 
 type ExternalOwner struct {
@@ -228,7 +239,7 @@ func (v *ExternalRun) End(now time.Time, state, code, description string) {
 	v.Ended, v.WaitEnded = &now, &now
 }
 
-type ExternalCapacity struct{ WorkspaceConcurrency, EndpointConcurrency, QueryDefer int }
+type ExternalCapacity struct{ WorkspaceConcurrency, EndpointConcurrency, QueryDefer, CancelWindow int }
 
 type ExternalCommand struct {
 	Run             *ExternalRun

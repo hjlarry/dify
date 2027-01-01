@@ -394,10 +394,13 @@ func (s *Service) program(j domain.Job, plan *engine.Plan, tools *WorkflowTools,
 		rt.Owner, rt.Files, rt.Strategy = owner, files, s.Client
 		rt.Native.InvokeFrom, rt.Native.Trace = j.Origin, j.Trace
 		rt.Native.Tracing, rt.Native.TraceSession = s.Admission.Tracing, j.TraceSession
+		_, rt.Native.Standalone = files.Writer.(*repo.DebugStep)
+		if owner.App != o.App {
+			rt.Native.External = nil
+		}
 		if rt.Native.Backend != nil {
 			e := j.Execution
 			e.Owner = owner
-			_, rt.Native.Standalone = files.Writer.(*repo.DebugStep)
 			s.bindAgentResources(&rt.Native, e, s.agentTools(e, files))
 			if rt.Native.OutputFiles == nil {
 				rt.Native.OutputFiles = s.nativeOutputs(files, rt.Native.File)

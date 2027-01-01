@@ -149,7 +149,15 @@ type PendingForm struct {
 	Record     FormRecord
 	Deliveries []Delivery
 }
+
+const ExternalAgentWait = "dify.external_agent"
+
+type ExternalWait struct {
+	ID, Node, Title, Execution, Frame string
+}
+
 type Suspension struct {
+	Waits []ExternalWait
 	Pause Pause
 	Forms []PendingForm
 }

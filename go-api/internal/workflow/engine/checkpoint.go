@@ -38,7 +38,7 @@ type checkpoint struct {
 	Retries                          []savedRetry
 }
 
-type savedPause struct{ Frame, Node, ID, Session string }
+type savedPause struct{ Frame, Node, ID, Session, WaitType string }
 type savedRetry struct {
 	Frame, Node, ID  string
 	Attempt          int
@@ -267,7 +267,7 @@ func (r *run) checkpoint(progress bool) ([]byte, error) {
 		c.Ready = append(c.Ready, f.id)
 	}
 	for _, q := range r.outcome.Reasons {
-		c.Pauses = append(c.Pauses, savedPause{Frame: q.FrameID, Node: q.NodeID, ID: q.InvocationID, Session: q.SessionID})
+		c.Pauses = append(c.Pauses, savedPause{Frame: q.FrameID, Node: q.NodeID, ID: q.InvocationID, Session: q.SessionID, WaitType: q.WaitType})
 	}
 	now := time.Now()
 	for _, t := range r.retries {
@@ -317,7 +317,11 @@ func PausedSessions(runID string, data []byte) ([]PauseReason, error) {
 	}
 	reasons := make([]PauseReason, 0, len(c.Pauses))
 	for _, p := range c.Pauses {
-		reasons = append(reasons, PauseReason{Type: "hitl_required", FrameID: p.Frame, InvocationID: p.ID, SessionID: p.Session, NodeID: p.Node})
+		kind := "hitl_required"
+		if p.WaitType != "" {
+			kind = "external_wait"
+		}
+		reasons = append(reasons, PauseReason{Type: kind, WaitType: p.WaitType, FrameID: p.Frame, InvocationID: p.ID, SessionID: p.Session, NodeID: p.Node})
 	}
 	return reasons, nil
 }

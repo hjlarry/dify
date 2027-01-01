@@ -32,7 +32,8 @@ func TestNodeVersionResolution(t *testing.T) {
 	for _, tc := range []struct{ typ, version, kind, wantType, wantV string }{
 		{"agent", "2", "", "agent", "1"}, {"agent", "2", "dify_agent", "agent", "2"},
 		{"agent-v2", "2", "dify_agent", "agent", "2"}, {"agent-v2", "2", "", "", ""},
-		{"agent", "1", "", "agent", "1"}, {"agent", "2", "external_a2a", "", ""},
+		{"agent", "1", "", "agent", "1"}, {"agent", "2", "external_a2a", "agent", "2"},
+		{"agent", "1", "external_a2a", "", ""}, {"agent", "2", "other", "", ""},
 		{"assigner", "99", "", "assigner", "2"}, {"llm", "9", "", "llm", "1"},
 		{"variable-assigner", "1", "", "variable-aggregator", "1"},
 		{"human-input", "2", "", "", ""}, {"unsupported", "1", "", "", ""},

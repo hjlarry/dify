@@ -158,3 +158,37 @@ FROM messages m JOIN human_input_forms f ON f.app_id=m.app_id AND f.workflow_run
  AND f.conversation_id=m.conversation_id
 WHERE m.id=sqlc.arg(message)::text::uuid AND f.id=sqlc.arg(form)::text::uuid
  AND f.tenant_id=sqlc.arg(tenant)::text::uuid AND f.form_kind='runtime';
+
+-- name: AddExternalWait :execrows
+INSERT INTO workflow_pause_reasons(id,pause_id,type_,form_id,node_id,message)
+SELECT sqlc.arg(id)::text::uuid,sqlc.arg(pause_id)::text::uuid,'external_wait',i.id::text,i.node_id,sqlc.arg(wait_type)::text
+FROM external_agent_invocations i
+WHERE i.id=sqlc.arg(wait_id)::text::uuid AND i.tenant_id=sqlc.arg(tenant)::text::uuid AND i.app_id=sqlc.arg(app)::text::uuid
+ AND i.workflow_run_id=sqlc.arg(run_id)::text::uuid AND i.node_id=sqlc.arg(node)::text
+ AND i.node_execution_id=sqlc.arg(execution)::text::uuid AND i.frame_id=sqlc.arg(frame)::text;
+
+-- name: ReadExternalWait :one
+SELECT i.node_execution_id::text AS execution,i.frame_id
+FROM external_agent_invocations i
+WHERE i.id=sqlc.arg(wait_id)::text::uuid AND i.tenant_id=sqlc.arg(tenant)::text::uuid AND i.app_id=sqlc.arg(app)::text::uuid
+ AND i.workflow_run_id=sqlc.arg(run_id)::text::uuid AND i.node_id=sqlc.arg(node)::text;
+
+-- name: NextExternalResult :one
+-- A reply may arrive before the pause transaction commits. Claim by durable
+-- state in either order, only for Go jobs and only after the latest attempt.
+SELECT j.run_id::text AS run_id,j.pause_id::text AS pause_id
+FROM go_workflow_jobs j
+JOIN workflow_runs r ON r.id=j.run_id AND r.tenant_id=j.tenant_id AND r.app_id=j.app_id AND r.task_id=j.task_id
+JOIN workflow_pauses p ON p.id=j.pause_id AND p.workflow_run_id=j.run_id AND p.workflow_id=r.workflow_id AND p.resumed_at IS NULL
+JOIN workflow_pause_reasons pr ON pr.pause_id=p.id AND pr.type_='external_wait' AND pr.message=sqlc.arg(wait_type)::text
+JOIN external_agent_invocations a ON a.tenant_id=j.tenant_id AND a.app_id=j.app_id AND a.workflow_run_id=j.run_id
+ AND a.id::text=pr.form_id AND a.node_id=pr.node_id
+JOIN LATERAL (
+ SELECT i.local_state,i.deleted_at FROM external_agent_invocations i
+ WHERE i.tenant_id=a.tenant_id AND i.execution_key=a.execution_key AND i.agent_id=a.agent_id
+  AND i.app_id=a.app_id AND i.workflow_run_id=a.workflow_run_id AND i.node_execution_id=a.node_execution_id
+ ORDER BY i.sequence DESC LIMIT 1
+) latest ON true
+WHERE j.state='paused' AND r.status='paused' AND r.stop_requested_at IS NULL
+ AND (latest.local_state NOT IN ('waiting','retry_pending') OR latest.deleted_at IS NOT NULL)
+ORDER BY p.created_at,j.run_id LIMIT 1 FOR UPDATE OF j,r SKIP LOCKED;

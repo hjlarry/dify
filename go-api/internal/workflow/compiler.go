@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/langgenius/dify/go-api/internal/platform/errtext"
+	"github.com/langgenius/dify/go-api/internal/workflow/domain"
 	"github.com/langgenius/dify/go-api/internal/workflow/engine"
 )
 
@@ -81,6 +82,10 @@ func ResolveNode(data map[string]any) (engine.Definition, error) {
 		def.Execution = engine.Branch
 		adaptRecipients(data)
 	case typ == "agent":
+		if kind == "external_a2a" && version == "2" {
+			def.Version, def.WaitType = "2", domain.ExternalAgentWait
+			break
+		}
 		if kind != nil && kind != "dify_agent" {
 			return engine.Definition{}, errtext.Errorf("Unsupported Agent node kind: %v", kind)
 		}

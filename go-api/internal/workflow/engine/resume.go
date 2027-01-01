@@ -119,7 +119,7 @@ func (r *run) restore(p *Plan, c *checkpoint) error {
 			return ErrCheckpoint
 		}
 		n := f.schedule.plan.nodes[q.Node]
-		if n.Type != "human-input" || f.schedule.nodes[q.Node] == nil || f.schedule.nodes[q.Node].stage != queued || f.resuming[q.Node].ID != "" {
+		if !n.canPause() || n.WaitType != q.WaitType || f.schedule.nodes[q.Node] == nil || f.schedule.nodes[q.Node].stage != queued || f.resuming[q.Node].ID != "" {
 			return ErrCheckpoint
 		}
 		sessions[q.Session] = true

@@ -19,6 +19,7 @@ import (
 )
 
 type Service struct {
+	ExternalDebug    func(context.Context, run.Principal, string, run.NodeRecord, []run.DraftValue) error
 	ExternalFiles    uploads.Files
 	ExternalGateway  domain.ExternalGateway
 	ExternalExporter TraceExporter

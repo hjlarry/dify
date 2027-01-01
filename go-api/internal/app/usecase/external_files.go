@@ -212,8 +212,12 @@ func (s *Service) externalOutputs(ctx context.Context, v *domain.ExternalRun, re
 			}
 			remaining -= len(data)
 			page, _ := v.Job["page_session_id"].(string)
+			expiry := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+			if v.Owner.Origin == "overview_test" {
+				expiry = time.Now().UTC().Add(time.Duration(cfg.TestRetention) * time.Second)
+			}
 			f, err := s.storeExternalFile(ctx, v.Scope(), domain.ExternalFile{Invocation: v.ID, Page: page, Purpose: "output", Artifact: part.Artifact, Part: part.Index, Role: v.Owner.Role, Name: name, Media: media,
-				Expires: time.Now().UTC().Add(time.Duration(cfg.TestRetention) * time.Second)}, data)
+				Expires: expiry}, data)
 			if err != nil {
 				return nil, err
 			}

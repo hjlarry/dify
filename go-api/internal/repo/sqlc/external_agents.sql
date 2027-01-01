@@ -1,4 +1,4 @@
--- sqlc only. Migration 024 supplies this table inside a guarded DO block,
+-- sqlc only. Migration 024 supplies these tables inside a guarded DO block,
 -- whose contents are opaque to the SQL parser.
 CREATE TABLE public.external_agent_heads (
     agent_id uuid NOT NULL,
@@ -13,4 +13,20 @@ CREATE TABLE public.external_agent_heads (
     deleted_at timestamp without time zone,
     created_at timestamp without time zone NOT NULL,
     updated_at timestamp without time zone NOT NULL
+);
+
+-- Columns used by the workflow pause host. The application owns payloads.
+CREATE TABLE public.external_agent_invocations (
+    id uuid NOT NULL PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    app_id uuid,
+    workflow_run_id uuid,
+    node_execution_id uuid,
+    node_id character varying(255),
+    frame_id character varying(255) NOT NULL,
+    execution_key character varying(64) NOT NULL,
+    sequence integer NOT NULL,
+    local_state character varying(32) NOT NULL,
+    deleted_at timestamp without time zone
 );

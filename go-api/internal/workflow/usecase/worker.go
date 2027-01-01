@@ -271,7 +271,7 @@ func (w Worker) Run(ctx context.Context) error {
 	defer cancel()
 	var group sync.WaitGroup
 	if w.Forms != nil {
-		tasks := []func(context.Context) (bool, error){w.Forms.Expire}
+		tasks := []func(context.Context) (bool, error){w.Forms.Expire, w.Forms.Store.WakeExternal}
 		if w.Forms.Mail != nil {
 			tasks = append(tasks, w.Forms.Deliver)
 		}
@@ -280,7 +280,7 @@ func (w Worker) Run(ctx context.Context) error {
 				for ctx.Err() == nil {
 					ok, err := task(active)
 					if err != nil && ctx.Err() == nil {
-						slog.Warn("workflow form deadline or delivery failed")
+						slog.Warn("workflow pause processing failed")
 					}
 					if ok && err == nil {
 						continue
