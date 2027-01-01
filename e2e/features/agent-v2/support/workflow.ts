@@ -1,5 +1,7 @@
 import type { SyncDraftWorkflowPayload } from '@dify/contracts/api/console/apps/types.gen'
 import type { ConsoleClient } from '../../../support/api/console-client.ts'
+import { zDraftWorkflowNotExistError } from '@dify/contracts/api/console/apps/zod.gen'
+import { ORPCError } from '@orpc/client'
 import * as z from 'zod'
 
 const agentV2WorkflowNodeId = 'agent-v2'
@@ -24,12 +26,30 @@ export async function getAgentV2WorkflowNodeData(client: ConsoleClient, appId: s
   return agentNode.data ?? {}
 }
 
+async function currentDraftHash(client: ConsoleClient, appId: string) {
+  try {
+    const draft = await client.apps.byAppId.workflows.draft.get({ params: { app_id: appId } })
+    return draft.hash
+  } catch (error) {
+    // A seed may have stopped after creating the app, before its first draft.
+    if (
+      error instanceof ORPCError &&
+      error.status === 404 &&
+      z.object({ body: zDraftWorkflowNotExistError }).safeParse(error.data).success
+    )
+      return undefined
+    throw error
+  }
+}
+
 export async function syncAgentV2WorkflowDraft(
   client: ConsoleClient,
   appId: string,
   agentId: string,
+  { existing = false }: { existing?: boolean } = {},
 ): Promise<void> {
   const body = {
+    hash: existing ? await currentDraftHash(client, appId) : undefined,
     graph: {
       nodes: [
         {

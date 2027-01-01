@@ -802,21 +802,19 @@ const seedWorkflowReference = async (context: SeedContext) => {
     shouldPublish: true,
   })
 
-  let workflow = await findWorkflow(context.consoleClient, workflowName)
-  let wasWorkflowCreated = false
-  if (!workflow) {
-    const createdWorkflow = await createTestApp(context.consoleClient, workflowName, 'workflow')
-    workflow = { id: createdWorkflow.id, name: createdWorkflow.name }
-    wasWorkflowCreated = true
-  }
-  await syncAgentV2WorkflowDraft(context.consoleClient, workflow.id, agent.id)
+  const existing = await findWorkflow(context.consoleClient, workflowName)
+  const workflow =
+    existing ?? (await createTestApp(context.consoleClient, workflowName, 'workflow'))
+  await syncAgentV2WorkflowDraft(context.consoleClient, workflow.id, agent.id, {
+    existing: !!existing,
+  })
   await context.consoleClient.apps.byAppId.workflows.publish.post({
     body: {},
     params: { app_id: workflow.id },
   })
 
   const resource = { id: workflow.id, kind: 'workflow', name: workflowName }
-  return wasAgentCreated || wasWorkflowCreated
+  return wasAgentCreated || !existing
     ? created(`${title} / ${workflowName}`, resource)
     : updated(`${title} / ${workflowName}`, resource)
 }
