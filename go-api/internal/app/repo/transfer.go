@@ -185,7 +185,7 @@ func (s *Store) Import(ctx context.Context, scope domain.Scope, doc domain.Docum
 		return "", "", nil, err
 	}
 	var imported *workflowImport
-	if nodes != nil {
+	if nodes != nil || len(doc.Workflow.ExternalNodes()) > 0 {
 		imported = &workflowImport{nodes: nodes, local: map[string]localizedPackage{}}
 	}
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {

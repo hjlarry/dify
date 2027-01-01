@@ -31,7 +31,7 @@ func resolveAgent(ctx context.Context, q *sqlc.Queries, s domain.Scope, draft, i
 }
 
 func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.Workflow, g domain.Graph, update bool, imports *workflowImport) error {
-	if !update && len(g.Native) == 0 {
+	if !update && len(g.Native)+len(g.External) == 0 {
 		return nil
 	}
 	existing, err := readBindings(ctx, q, s, *w)
@@ -39,11 +39,20 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 		return err
 	}
 	if update {
-		keep := append([]string{}, g.Native...)
+		keep := append(append([]string{}, g.Native...), g.External...)
 		if imports != nil {
 			keep = []string{}
 		}
 		if err := q.PruneDraftBindings(ctx, sqlc.PruneDraftBindingsParams{Tenant: s.Tenant, App: s.App, Workflow: w.ID.String(), Nodes: keep}); err != nil {
+			return err
+		}
+	}
+	for _, id := range g.External {
+		prior := existing[id]
+		if imports != nil {
+			prior = sqlc.WorkflowAgentBindingsRow{}
+		}
+		if _, err = saveExternalBinding(ctx, q, s, *w, g.ExternalNode(id), prior); err != nil {
 			return err
 		}
 	}
@@ -61,6 +70,9 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 			return err
 		}
 		prior, found := existing[id]
+		if prior.SnapshotID == "" && len(prior.ExternalJobConfig) > 2 {
+			prior, found = sqlc.WorkflowAgentBindingsRow{}, false
+		}
 		if ref.Kind == "" {
 			if !found {
 				continue
@@ -106,7 +118,7 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 	if err = retireDisplaced(ctx, q, s, displaced); err != nil {
 		return err
 	}
-	if len(g.Native) == 0 {
+	if len(g.Native)+len(g.External) == 0 {
 		return nil
 	}
 	w.Graph, err = g.GraphJSON()
@@ -125,12 +137,33 @@ func syncBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, w *sqlc.
 
 func copyBindings(ctx context.Context, q *sqlc.Queries, s domain.Scope, src, dst sqlc.Workflow, checks map[string][]domain.AgentToolIssue) error {
 	graph, err := domain.InspectGraph([]byte(src.Graph), true)
-	if err != nil || len(graph.Native) == 0 {
+	if err != nil {
+		return err
+	}
+	var prior map[string]sqlc.WorkflowAgentBindingsRow
+	if dst.Version == "draft" {
+		if len(graph.External) > 0 {
+			prior, err = readBindings(ctx, q, s, dst)
+			if err != nil {
+				return err
+			}
+		}
+		if err = dropBindings(ctx, q, s, dst); err != nil {
+			return err
+		}
+	}
+	if len(graph.Native)+len(graph.External) == 0 {
 		return err
 	}
 	bindings, err := readBindings(ctx, q, s, src)
 	if err != nil {
 		return err
+	}
+	if err = copyExternalBindings(ctx, q, s, graph, src, dst, bindings, prior); err != nil {
+		return err
+	}
+	if len(graph.Native) == 0 {
+		return nil
 	}
 	draft := src
 	publishing := dst.Version != "draft"

@@ -21,6 +21,7 @@ type ExternalStore interface {
 	ExternalObservationStore
 	ExternalRuntime
 	ExternalControl
+	ExternalBindingStore
 	ExternalRoster(context.Context, Scope, ExternalFilter) (ExternalPage, error)
 	ExternalDetail(context.Context, Scope) (View, Connection, error)
 	ExternalReferences(context.Context, Scope, []string, identity.Visibility) ([]View, error)

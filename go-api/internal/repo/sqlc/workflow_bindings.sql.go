@@ -11,9 +11,9 @@ import (
 
 const copyWorkflowBinding = `-- name: CopyWorkflowBinding :execrows
 INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,
-    agent_id,current_snapshot_id,node_job_config,created_by,updated_by,binding_epoch,original_reference)
-SELECT b.tenant_id,b.app_id,d.id,d.version,b.node_id,b.binding_type,b.agent_id,$1::text::uuid,
-       b.node_job_config,b.created_by,b.updated_by,b.binding_epoch,b.original_reference
+    agent_id,current_snapshot_id,node_job_config,created_by,updated_by,binding_epoch,original_reference,external_job_config)
+SELECT b.tenant_id,b.app_id,d.id,d.version,b.node_id,b.binding_type,b.agent_id,nullif($1::text,'')::uuid,
+       b.node_job_config,b.created_by,b.updated_by,b.binding_epoch,b.original_reference,b.external_job_config
 FROM workflow_agent_node_bindings b JOIN workflows d ON d.app_id=b.app_id AND d.tenant_id=b.tenant_id
 WHERE b.tenant_id=$2::text::uuid AND b.app_id=$3::text::uuid
 AND b.id=$4::text::uuid AND b.workflow_id=$5::text::uuid AND b.workflow_version=$6
@@ -44,6 +44,75 @@ func (q *Queries) CopyWorkflowBinding(ctx context.Context, arg CopyWorkflowBindi
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const externalWorkflowAgent = `-- name: ExternalWorkflowAgent :one
+SELECT g.name,h.enabled FROM agents g JOIN external_agent_heads h ON h.tenant_id=g.tenant_id AND h.agent_id=g.id
+WHERE g.tenant_id=$1::text::uuid AND g.id=$2::text::uuid
+  AND g.agent_kind='external_a2a' AND g.scope='roster' AND g.status='active' AND h.deleted_at IS NULL
+  AND h.active_connection_revision_id IS NOT NULL FOR SHARE OF g,h
+`
+
+type ExternalWorkflowAgentParams struct {
+	Tenant string `json:"tenant"`
+	Agent  string `json:"agent"`
+}
+
+type ExternalWorkflowAgentRow struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+func (q *Queries) ExternalWorkflowAgent(ctx context.Context, arg ExternalWorkflowAgentParams) (ExternalWorkflowAgentRow, error) {
+	row := q.db.QueryRow(ctx, externalWorkflowAgent, arg.Tenant, arg.Agent)
+	var i ExternalWorkflowAgentRow
+	err := row.Scan(&i.Name, &i.Enabled)
+	return i, err
+}
+
+const portableExternalJobs = `-- name: PortableExternalJobs :many
+SELECT node_id,original_reference,external_job_config FROM workflow_agent_node_bindings
+WHERE tenant_id=$1::text::uuid AND app_id=$2::text::uuid
+ AND workflow_id=$3::text::uuid AND workflow_version=$4
+ AND current_snapshot_id IS NULL AND external_job_config<>'{}'::jsonb
+`
+
+type PortableExternalJobsParams struct {
+	Tenant   string `json:"tenant"`
+	App      string `json:"app"`
+	Workflow string `json:"workflow"`
+	Version  string `json:"version"`
+}
+
+type PortableExternalJobsRow struct {
+	NodeID            string `json:"node_id"`
+	OriginalReference []byte `json:"original_reference"`
+	ExternalJobConfig []byte `json:"external_job_config"`
+}
+
+func (q *Queries) PortableExternalJobs(ctx context.Context, arg PortableExternalJobsParams) ([]PortableExternalJobsRow, error) {
+	rows, err := q.db.Query(ctx, portableExternalJobs,
+		arg.Tenant,
+		arg.App,
+		arg.Workflow,
+		arg.Version,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PortableExternalJobsRow{}
+	for rows.Next() {
+		var i PortableExternalJobsRow
+		if err := rows.Scan(&i.NodeID, &i.OriginalReference, &i.ExternalJobConfig); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pruneDraftBindings = `-- name: PruneDraftBindings :exec
@@ -103,6 +172,52 @@ func (q *Queries) PutDraftBinding(ctx context.Context, arg PutDraftBindingParams
 		arg.Agent,
 		arg.Snapshot,
 		arg.Job,
+		arg.Account,
+		arg.Tenant,
+		arg.App,
+		arg.Workflow,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const putExternalDraftBinding = `-- name: PutExternalDraftBinding :execrows
+INSERT INTO workflow_agent_node_bindings(tenant_id,app_id,workflow_id,workflow_version,node_id,binding_type,agent_id,
+ node_job_config,binding_epoch,external_job_config,original_reference,created_by,updated_by)
+SELECT w.tenant_id,w.app_id,w.id,w.version,$1,'roster_agent',nullif($2::text,'')::uuid,
+ '{}',nullif($3::text,''),$4::jsonb,$5::jsonb,$6::text::uuid,$6::text::uuid
+FROM workflows w JOIN tenant_account_joins j ON j.tenant_id=w.tenant_id AND j.account_id=$6::text::uuid
+ AND j.role IN ('owner','admin','editor')
+WHERE w.tenant_id=$7::text::uuid AND w.app_id=$8::text::uuid
+ AND w.id=$9::text::uuid AND w.version='draft'
+ON CONFLICT (tenant_id,workflow_id,workflow_version,node_id) DO UPDATE SET
+ binding_type=excluded.binding_type,agent_id=excluded.agent_id,current_snapshot_id=NULL,node_job_config='{}',
+ updated_by=excluded.updated_by,updated_at=now(),binding_epoch=excluded.binding_epoch,
+ original_reference=excluded.original_reference,external_job_config=excluded.external_job_config
+WHERE workflow_agent_node_bindings.app_id=excluded.app_id
+`
+
+type PutExternalDraftBindingParams struct {
+	Node      string `json:"node"`
+	Agent     string `json:"agent"`
+	Epoch     string `json:"epoch"`
+	Job       []byte `json:"job"`
+	Reference []byte `json:"reference"`
+	Account   string `json:"account"`
+	Tenant    string `json:"tenant"`
+	App       string `json:"app"`
+	Workflow  string `json:"workflow"`
+}
+
+func (q *Queries) PutExternalDraftBinding(ctx context.Context, arg PutExternalDraftBindingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, putExternalDraftBinding,
+		arg.Node,
+		arg.Agent,
+		arg.Epoch,
+		arg.Job,
+		arg.Reference,
 		arg.Account,
 		arg.Tenant,
 		arg.App,
@@ -187,7 +302,8 @@ func (q *Queries) SetDraftAgentGraph(ctx context.Context, arg SetDraftAgentGraph
 
 const workflowAgentBindings = `-- name: WorkflowAgentBindings :many
 SELECT b.node_id,b.binding_type,coalesce(b.agent_id::text,'')::text AS agent_id,
-       coalesce(b.current_snapshot_id::text,'')::text AS snapshot_id,b.node_job_config,b.id::text AS binding_id
+       coalesce(b.current_snapshot_id::text,'')::text AS snapshot_id,b.node_job_config,b.id::text AS binding_id,
+       coalesce(b.binding_epoch,'')::text AS binding_epoch,b.external_job_config,b.original_reference
 FROM workflow_agent_node_bindings b
 WHERE b.tenant_id=$1::text::uuid AND b.app_id=$2::text::uuid
   AND b.workflow_id=$3::text::uuid AND b.workflow_version=$4
@@ -202,12 +318,15 @@ type WorkflowAgentBindingsParams struct {
 }
 
 type WorkflowAgentBindingsRow struct {
-	NodeID        string `json:"node_id"`
-	BindingType   string `json:"binding_type"`
-	AgentID       string `json:"agent_id"`
-	SnapshotID    string `json:"snapshot_id"`
-	NodeJobConfig string `json:"node_job_config"`
-	BindingID     string `json:"binding_id"`
+	NodeID            string `json:"node_id"`
+	BindingType       string `json:"binding_type"`
+	AgentID           string `json:"agent_id"`
+	SnapshotID        string `json:"snapshot_id"`
+	NodeJobConfig     string `json:"node_job_config"`
+	BindingID         string `json:"binding_id"`
+	BindingEpoch      string `json:"binding_epoch"`
+	ExternalJobConfig []byte `json:"external_job_config"`
+	OriginalReference []byte `json:"original_reference"`
 }
 
 func (q *Queries) WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBindingsParams) ([]WorkflowAgentBindingsRow, error) {
@@ -231,6 +350,9 @@ func (q *Queries) WorkflowAgentBindings(ctx context.Context, arg WorkflowAgentBi
 			&i.SnapshotID,
 			&i.NodeJobConfig,
 			&i.BindingID,
+			&i.BindingEpoch,
+			&i.ExternalJobConfig,
+			&i.OriginalReference,
 		); err != nil {
 			return nil, err
 		}

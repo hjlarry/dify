@@ -19,6 +19,7 @@ import (
 func (a API) workflows(mux *http.ServeMux) {
 	const path = "/apps/{app}/workflows"
 	a.defaults(mux, path)
+	a.handle(mux, "POST", path+"/draft/external-agent-bindings/{node}/rebind", "app_edit", false, a.rebindExternal)
 	a.handle(mux, "GET", path+"/draft/call-agent-checklist", "app_edit", false, a.workflowCallChecklist)
 	a.handle(mux, "POST", path+"/draft/features", "app_view_layout", false, a.settings)
 	for _, pool := range []string{"environment-variables", "conversation-variables"} {
@@ -96,6 +97,9 @@ func (a API) draft(w http.ResponseWriter, r *http.Request, s domain.Scope) error
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil || len(in.Graph) == 0 || len(in.Features) == 0 || in.Features[0] != '{' {
 		return identity.Reject(422, "unprocessable_entity", "Invalid workflow draft.")
+	}
+	if err := a.Service.CheckExternalDraft(r.Context(), s, in.Graph); err != nil {
+		return err
 	}
 	change, err := a.Service.Apps.SaveDraft(r.Context(), s, in)
 	if err != nil {
@@ -231,5 +235,25 @@ func (a API) variables(w http.ResponseWriter, r *http.Request, s domain.Scope) e
 			"type": "env", "value_type": v.Type, "value": v.Value, "edited": false, "visible": true, "editable": true})
 	}
 	httpserver.WriteJSON(w, 200, domain.View{"items": items})
+	return nil
+}
+
+func (a API) rebindExternal(w http.ResponseWriter, r *http.Request, sc domain.Scope) error {
+	in := domain.ExternalRebind{Matching: true}
+	if err := externalPayload(w, r, &in); err != nil {
+		return err
+	}
+	if uuid.Validate(in.Target) != nil || in.Hash == "" || len(in.Hash) > 255 {
+		return domain.ErrExternalInput
+	}
+	sc.Agent = in.Target
+	if _, err := a.Service.ExternalAccess(r.Context(), sc, false, false); err != nil {
+		return err
+	}
+	result, err := a.Service.Apps.RebindExternal(r.Context(), sc, r.PathValue("node"), in)
+	if err != nil {
+		return err
+	}
+	httpserver.WriteJSON(w, 200, result)
 	return nil
 }

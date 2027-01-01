@@ -2,7 +2,7 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries: "internal/repo/sqlc/queries"
-    schema: ["spec/schema.sql", "internal/repo/sqlc/legacy.sql", "migrations"]
+    schema: ["spec/schema.sql", "internal/repo/sqlc/legacy.sql", "internal/repo/sqlc/external_agents.sql", "migrations"]
     gen:
       go:
         package: "sqlc"

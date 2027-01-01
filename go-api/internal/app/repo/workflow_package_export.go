@@ -11,6 +11,9 @@ import (
 // readWorkflowAgents runs in the same read snapshot as the graph. Nodes
 // sharing an Agent and version share one package, in first appearance order.
 func readWorkflowAgents(ctx context.Context, q *sqlc.Queries, sc domain.Scope, w sqlc.Workflow, doc *domain.Document, resources *domain.AppPackageSource) error {
+	if err := portableExternalBindings(ctx, q, sc, w, doc.Workflow); err != nil {
+		return err
+	}
 	nodes := doc.Workflow.AgentNodes()
 	if len(nodes) == 0 {
 		return nil

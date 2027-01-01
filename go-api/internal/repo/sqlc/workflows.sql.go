@@ -664,9 +664,11 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Workf
 const workflowRecords = `-- name: WorkflowRecords :many
 SELECT w.id, w.tenant_id, w.app_id, w.type, w.version, w.graph, w.features, w.created_by, w.created_at, w.updated_by, w.updated_at, w.environment_variables, w.conversation_variables, w.marked_name, w.marked_comment, w.rag_pipeline_variables, w.kind, w.version_number,
       -- Read the graph, its jobs and roster availability at the same revision.
-      CASE WHEN $1::text='draft' AND w.version='draft' THEN (
+      (
         SELECT jsonb_object_agg(b.node_id,jsonb_build_object(
           'binding',jsonb_build_object('binding_type',b.binding_type,'agent_id',b.agent_id,'current_snapshot_id',b.current_snapshot_id),
+          'external',jsonb_build_object('binding_type',b.binding_type,'agent_id',b.agent_id,'binding_epoch',b.binding_epoch,'original_reference',b.original_reference),
+          'external_job',b.external_job_config,
           'job',b.node_job_config,'unavailable',b.binding_type='roster_agent' AND NOT EXISTS (
             SELECT 1 FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id
               AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
@@ -679,7 +681,9 @@ SELECT w.id, w.tenant_id, w.app_id, w.type, w.version, w.graph, w.features, w.cr
           )))
         FROM workflow_agent_node_bindings b
         WHERE b.tenant_id=w.tenant_id AND b.app_id=w.app_id AND b.workflow_id=w.id AND b.workflow_version=w.version
-      ) END::jsonb AS draft_bindings,
+          AND (($1::text='draft' AND w.version='draft')
+               OR (b.current_snapshot_id IS NULL AND b.external_job_config<>'{}'::jsonb))
+      )::jsonb AS draft_bindings,
       (SELECT jsonb_build_object('id',u.id,'name',u.name,'email',u.email) FROM accounts u WHERE u.id=w.created_by)::jsonb AS creator,
       (SELECT jsonb_build_object('id',u.id,'name',u.name,'email',u.email) FROM accounts u WHERE u.id=w.updated_by)::jsonb AS editor,
       EXISTS (SELECT 1 FROM tool_workflow_providers tp WHERE tp.tenant_id=w.tenant_id AND tp.app_id=w.app_id) AS tool_published

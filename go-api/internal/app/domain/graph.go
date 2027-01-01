@@ -13,12 +13,12 @@ import (
 )
 
 type Graph struct {
-	body         map[string]any
-	nodes        map[string]map[string]any
-	order, roots []string
-	edges        []any
-	Triggers     int
-	Native       []string
+	body             map[string]any
+	nodes            map[string]map[string]any
+	order, roots     []string
+	edges            []any
+	Triggers         int
+	Native, External []string
 }
 
 func onlyKeys(m map[string]any, allowed ...string) bool {
@@ -85,7 +85,13 @@ func InspectGraph(raw []byte, force bool) (Graph, error) {
 			g.roots = append(g.roots, id)
 		case "agent", "agent-v2":
 			if data["agent_node_kind"] == "external_a2a" {
-				return g, Invalid("Unsupported Agent node kind.")
+				if !ExternalNode(data) {
+					return g, Invalid("External Agents require a version 2 Agent node.")
+				}
+				if _, dup := g.nodes[id]; id == "" || dup {
+					return g, Invalid("Invalid Agent node identity.")
+				}
+				g.External = append(g.External, id)
 			}
 			if data["version"] == "2" && data["agent_node_kind"] == "dify_agent" {
 				if _, dup := g.nodes[id]; id == "" || dup {

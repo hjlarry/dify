@@ -219,6 +219,9 @@ func (s *Service) apply(ctx context.Context, scope domain.Scope, pending domain.
 		doc.App.ImportID = pending.CreateID
 	}
 	doc.App.HoldAccess = created && s.Auth.Config.Edition == "ENTERPRISE"
+	if err := s.PrepareExternalImport(ctx, scope, doc.Workflow); err != nil {
+		return importFailure(result, err)
+	}
 	id, mode, warnings, err := s.Apps.Import(ctx, scope, doc, pending.DraftHash)
 	if err != nil {
 		return importFailure(result, err)

@@ -224,9 +224,11 @@ func ProjectDraftAgents(raw string, bindings []byte) (json.RawMessage, error) {
 		return json.RawMessage(raw), nil
 	}
 	var byNode map[string]struct {
-		Binding     map[string]any `json:"binding"`
-		Job         string         `json:"job"`
-		Unavailable bool           `json:"unavailable"`
+		Binding     map[string]any  `json:"binding"`
+		External    map[string]any  `json:"external"`
+		ExternalJob json.RawMessage `json:"external_job"`
+		Job         string          `json:"job"`
+		Unavailable bool            `json:"unavailable"`
 	}
 	if err := json.Unmarshal(bindings, &byNode); err != nil {
 		return nil, err
@@ -236,6 +238,14 @@ func ProjectDraftAgents(raw string, bindings []byte) (json.RawMessage, error) {
 	dec.UseNumber()
 	if err := dec.Decode(&doc.Graph); err != nil {
 		return nil, err
+	}
+	for _, node := range doc.ExternalNodes() {
+		if b, ok := byNode[node.ID]; ok && b.External != nil {
+			node.Data["agent_binding"] = b.External
+			if err := node.ProjectExternalJob(b.ExternalJob); err != nil {
+				return nil, err
+			}
+		}
 	}
 	for _, node := range doc.AgentNodes() {
 		b, ok := byNode[node.ID]

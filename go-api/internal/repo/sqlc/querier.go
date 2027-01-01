@@ -681,6 +681,7 @@ type Querier interface {
 	ExternalSettings(ctx context.Context, arg ExternalSettingsParams) (string, error)
 	ExternalTarget(ctx context.Context, arg ExternalTargetParams) (ExternalTargetRow, error)
 	ExternalTemplates(ctx context.Context, arg ExternalTemplatesParams) ([]ExternalTemplatesRow, error)
+	ExternalWorkflowAgent(ctx context.Context, arg ExternalWorkflowAgentParams) (ExternalWorkflowAgentRow, error)
 	FailArchiveDeletion(ctx context.Context, arg FailArchiveDeletionParams) (int64, error)
 	FailIngestion(ctx context.Context, arg FailIngestionParams) error
 	FailPluginDefaults(ctx context.Context, arg FailPluginDefaultsParams) (int64, error)
@@ -1247,6 +1248,7 @@ type Querier interface {
 	PluginUpgradePolicies(ctx context.Context, tenant string) ([]PluginUpgradePoliciesRow, error)
 	PolicyMemberProfiles(ctx context.Context, arg PolicyMemberProfilesParams) ([]PolicyMemberProfilesRow, error)
 	PolicyResourceMaintainer(ctx context.Context, arg PolicyResourceMaintainerParams) (string, error)
+	PortableExternalJobs(ctx context.Context, arg PortableExternalJobsParams) ([]PortableExternalJobsRow, error)
 	PrefillConversation(ctx context.Context, arg PrefillConversationParams) error
 	PrepareStageSession(ctx context.Context, arg PrepareStageSessionParams) (int64, error)
 	PreviousCallProgress(ctx context.Context, arg PreviousCallProgressParams) (PreviousCallProgressRow, error)
@@ -1309,6 +1311,7 @@ type Querier interface {
 	PurgeTraceInvocations(ctx context.Context, ids []string) error
 	PurgeTraceRuns(ctx context.Context, ids []string) error
 	PutDraftBinding(ctx context.Context, arg PutDraftBindingParams) (int64, error)
+	PutExternalDraftBinding(ctx context.Context, arg PutExternalDraftBindingParams) (int64, error)
 	QdrantIndexCollections(ctx context.Context) ([]string, error)
 	QueueAgentInvestigation(ctx context.Context, arg QueueAgentInvestigationParams) (int64, error)
 	// Hand expired/released protections to the normal file cleanup job in the

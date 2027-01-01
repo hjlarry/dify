@@ -169,9 +169,6 @@ func (s *Store) Restore(ctx context.Context, scope domain.Scope, id string) (dom
 		if err != nil {
 			return err
 		}
-		if err := dropBindings(ctx, q, scope, next); err != nil {
-			return err
-		}
 		if err := copyBindings(ctx, q, scope, source, next, nil); err != nil {
 			return err
 		}
