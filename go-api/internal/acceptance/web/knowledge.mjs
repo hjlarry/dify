@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { api, web, submit, until, withBrowser } from './client.mjs'
+import { preference } from './workspace-version.mjs'
 
+const gateway = process.argv[3] === '--dual'
 const technique = process.argv[2]
 assert.ok(['economy', 'high_quality'].includes(technique), 'choose economy or high_quality')
 const vector = technique === 'high_quality'
@@ -42,16 +44,22 @@ async function publish(call, dataset) {
   const path = 'apps/' + app.id
   const graph = {
     nodes: [
-      { id: 'start', data: { type: 'start', variables: [{ variable: 'query', type: 'text-input', required: true }] } },
+      {
+        id: 'start',
+        data: {
+          title: 'User Input', type: 'start',
+          variables: [{ variable: 'query', label: 'Query', type: 'text-input', required: true, max_length: 128 }],
+        },
+      },
       {
         id: 'kb',
         data: {
-          type: 'knowledge-retrieval', dataset_ids: [dataset], retrieval_mode: 'multiple',
+          title: 'Knowledge Retrieval', type: 'knowledge-retrieval', dataset_ids: [dataset], retrieval_mode: 'multiple',
           query_variable_selector: ['start', 'query'],
           multiple_retrieval_config: { top_k: 2, reranking_enable: false, score_threshold: vector ? 0.1 : 0 },
         },
       },
-      { id: 'end', data: { type: 'end', outputs: [{ variable: 'sources', value_selector: ['kb', 'result'], value_type: 'array[object]' }] } },
+      { id: 'end', data: { title: 'Output', type: 'end', outputs: [{ variable: 'sources', value_selector: ['kb', 'result'], value_type: 'array[object]' }] } },
     ],
     edges: [{ source: 'start', target: 'kb' }, { source: 'kb', target: 'end' }],
   }
@@ -88,6 +96,27 @@ async function remove({ p, text, button }, dataset) {
 
 const result = await withBrowser(async (ui) => {
   const { context, call } = ui
+  let engine = 'go'
+  async function select(version) {
+    const state = await call('PUT', preference, { workspace_id: ui.tenant, engine: version })
+    assert.equal(state.engine, version)
+    engine = version
+  }
+  async function checkClassic(check) {
+    if (!gateway) return
+    try {
+      await select('python')
+      await check()
+    }
+    finally {
+      await select('go')
+    }
+  }
+  if (gateway) {
+    const start = await call('GET', preference)
+    assert.equal(start.engine, 'go')
+    assert.equal(start.source, 'preference')
+  }
   const { dataset, document } = await upload(ui)
   const { token, app } = await publish(call, dataset)
   const key = await call('POST', 'datasets/api-keys', { dataset_ids: [dataset] })
@@ -96,6 +125,8 @@ const result = await withBrowser(async (ui) => {
     const response = await session.request.post(api + '/v1/' + path, {
       headers: { Authorization: 'Bearer ' + bearer }, data, timeout: 45_000, maxRedirects: 0,
     })
+    if (gateway)
+      assert.equal(response.headers()['x-dify-engine'], engine, path)
     assert.equal(response.status(), 200, path + ' returned ' + response.status())
     return response.json()
   }
@@ -135,16 +166,22 @@ const result = await withBrowser(async (ui) => {
   }
   try {
     const id = await verify('penguin', original)
+    await checkClassic(async () => assert.equal(await verify('penguin', original), id))
     await edit(ui, id)
-    assert.equal(await verify('walrus', edited), id)
-    await absent('penguin')
+    const checkEdit = async () => {
+      assert.equal(await verify('walrus', edited), id)
+      await absent('penguin')
+    }
+    await checkEdit()
+    await checkClassic(checkEdit)
     await remove(ui, dataset)
     await absent('walrus')
+    await checkClassic(() => absent('walrus'))
     return { technique, app, dataset, document, segment: id, deleted: true }
   }
   finally {
     await session.close()
     await call('DELETE', 'datasets/api-keys/' + key.id, undefined, 204)
   }
-})
+}, false, { gateway })
 console.log(JSON.stringify(result))

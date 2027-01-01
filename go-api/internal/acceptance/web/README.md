@@ -134,6 +134,23 @@ node internal/acceptance/web/knowledge.mjs economy
 node internal/acceptance/web/knowledge.mjs high_quality
 ```
 
+For a shared 1.21.1 deployment, configure the [dual gateway](#dual-workspace-switch)
+and start with an **explicit Go choice** for a disposable workspace. Both
+APIs and their workers must have the same vector database and credentials.
+The dual run used Weaviate 1.39.13 with `WEAVIATE_ENDPOINT`,
+`WEAVIATE_API_KEY` and the gRPC endpoint for the classic driver. A successful
+readiness probe alone does not verify access to the vector collections.
+
+```sh
+node internal/acceptance/web/knowledge.mjs economy --dual
+node internal/acceptance/web/knowledge.mjs high_quality --dual
+```
+
+These runs change the workspace version for everyone in it. They use
+the same dataset and published workflow keys on both backends after the
+upload, a segment edit and deletion. They check the engine header, segment
+ID, content and citations, and return to Go after each comparison.
+
 Each invocation uploads a fresh TXT file from Web, previews the chunk and waits for the worker to index it. Console requests publish a retrieval workflow and issue scoped keys. A separate client checks both Service API and workflow citations without any Console cookies. Web then edits the chunk in place, including the explicit keyword tags in economy mode. The test verifies the changed text, the same segment ID and the absence of the old match. It deletes the document through Web and verifies that both searches return no results. It revokes the dataset key and leaves the test app, empty dataset and run history in the disposable workspace for inspection. The Go test also covers document replacement with a new segment ID across worker restarts.
 
 ```sh
