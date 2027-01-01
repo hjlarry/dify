@@ -11,6 +11,14 @@ go build -o /tmp/dify-migrate ./cmd/migrate
 /tmp/dify-migrate -mode check
 ```
 
+For a dual deployment on 1.21.1, use `-mode coexist` and
+`-mode check-coexist`. The ledger pins the checksum of
+`002_resume_knowledge.sql` under its `.deferred` name so Python can finish
+indexing. A standalone check or install refuses that pending adoption.
+After draining the Python workers and removing `DIFY_ENGINE_ROUTE_KEY`,
+run `-mode upgrade` once to adopt remaining work and then `-mode check`.
+Starting the two runtimes again does not repeat an already completed adoption.
+
 An existing 1.21.1 installation must already be at Alembic revision
 `2c85aed4013a`. Drain old consumers and scheduled work before running
 `/tmp/dify-migrate -mode upgrade` followed by `/tmp/dify-migrate -mode check`.

@@ -18,14 +18,32 @@ import (
 )
 
 const (
-	Install  = "install"
-	Upgrade  = "upgrade"
-	Check    = "check"
-	revision = "2c85aed4013a"
+	Install         = "install"
+	Upgrade         = "upgrade"
+	Check           = "check"
+	Coexist         = "coexist"
+	CheckCoexist    = "check-coexist"
+	adoption        = "002_resume_knowledge.sql"
+	pendingAdoption = adoption + ".deferred"
+	revision        = "2c85aed4013a"
 )
 
 //go:embed 1.21.1.ddl [0-9]*.sql
 var scripts embed.FS
+
+// ForDeployment leaves outstanding indexing work with the original workers
+// until the operator explicitly upgrades after the coexistence window.
+func ForDeployment(mode string, dual bool) string {
+	if dual {
+		switch mode {
+		case Upgrade:
+			return Coexist
+		case Check:
+			return CheckCoexist
+		}
+	}
+	return mode
+}
 
 // ApplyURL runs a standalone schema command without starting application services.
 func ApplyURL(ctx context.Context, dsn, mode string) error {
@@ -46,8 +64,10 @@ func ApplyURL(ctx context.Context, dsn, mode string) error {
 // Apply serializes installation and upgrade attempts. Schema changes, job
 // adoption and the migration ledger commit together or roll back together.
 func Apply(ctx context.Context, pool *pgxpool.Pool, mode string) error {
-	if mode != Install && mode != Upgrade && mode != Check {
-		return errors.New("mode must be install, upgrade or check")
+	switch mode {
+	case Install, Upgrade, Coexist, Check, CheckCoexist:
+	default:
+		return errors.New("mode must be install, upgrade, coexist, check or check-coexist")
 	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL search_path TO pg_catalog, public;
@@ -77,7 +97,7 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, mode string) error {
 			return fmt.Errorf("expected Dify 1.21.1 Alembic head %s", revision)
 		}
 		if !ledger {
-			if mode == Check {
+			if mode == Check || mode == CheckCoexist {
 				return errtext.New("Go migrations have not been applied")
 			}
 			if _, err := tx.Exec(ctx, `CREATE TABLE public.go_schema_migrations(
@@ -144,15 +164,28 @@ func applyScripts(ctx context.Context, tx pgx.Tx, mode string) error {
 		}
 		digest := sha256.Sum256(data)
 		if i < len(applied) {
-			if name != applied[i].Name || !bytes.Equal(digest[:], applied[i].Checksum) {
+			record := applied[i]
+			deferred := name == adoption && record.Name == pendingAdoption
+			if (record.Name != name && !deferred) || !bytes.Equal(digest[:], record.Checksum) {
 				return fmt.Errorf("database migration history differs at %s", name)
 			}
-			continue
+			if !deferred || mode == Coexist || mode == CheckCoexist {
+				continue
+			}
+			if mode != Upgrade {
+				return errors.New("document adoption deferred during coexistence; drain classic workers before upgrade")
+			}
+			if _, err = tx.Exec(ctx, "DELETE FROM public.go_schema_migrations WHERE name=$1", pendingAdoption); err != nil {
+				return err
+			}
 		}
-		if mode == Check {
+		if mode == Check || mode == CheckCoexist {
 			return fmt.Errorf("pending migration %s", name)
 		}
-		if _, err = tx.Exec(ctx, string(data)); err != nil {
+		if mode == Coexist && name == adoption {
+			// Pin the script's checksum without claiming that it has run.
+			name = pendingAdoption
+		} else if _, err = tx.Exec(ctx, string(data)); err != nil {
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 		if _, err = tx.Exec(ctx, "INSERT INTO public.go_schema_migrations(name,checksum) VALUES ($1,$2)", name, digest[:]); err != nil {

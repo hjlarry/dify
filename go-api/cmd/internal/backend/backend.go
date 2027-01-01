@@ -73,7 +73,7 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 	// Configured services must never adopt work on a partial or newer schema.
 	if b.Storage.PG != nil {
 		check, cancel := context.WithTimeout(ctx, 30*time.Second)
-		err := migrations.Apply(check, b.Storage.PG, migrations.Check)
+		err := migrations.Apply(check, b.Storage.PG, migrations.ForDeployment(migrations.Check, cfg.EngineRouteKey != ""))
 		cancel()
 		if err != nil {
 			b.Storage.Close()

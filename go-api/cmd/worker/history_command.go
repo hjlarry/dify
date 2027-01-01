@@ -191,7 +191,7 @@ func runUpgradeDB(ctx context.Context, cfg config.Config, logger *slog.Logger, c
 	if f.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
 	}
-	if err := migrations.ApplyURL(ctx, cfg.DatabaseURL, migrations.Upgrade); err != nil {
+	if err := migrations.ApplyURL(ctx, cfg.DatabaseURL, migrations.ForDeployment(migrations.Upgrade, cfg.EngineRouteKey != "")); err != nil {
 		return err
 	}
 	logger.Info("Database migration successful!")
@@ -206,7 +206,7 @@ func maintenanceDB(ctx context.Context, cfg config.Config) (*db.Connections, err
 	if err != nil {
 		return nil, err
 	}
-	if err = migrations.Apply(ctx, conn.PG, migrations.Check); err != nil {
+	if err = migrations.Apply(ctx, conn.PG, migrations.ForDeployment(migrations.Check, cfg.EngineRouteKey != "")); err != nil {
 		conn.Close()
 		return nil, err
 	}

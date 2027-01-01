@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/langgenius/dify/go-api/internal/platform/config"
@@ -14,13 +15,13 @@ import (
 )
 
 func main() {
-	mode := flag.String("mode", migrations.Check, "install on empty database, upgrade from 1.21.1, or check")
+	mode := flag.String("mode", migrations.Check, "install, coexist, upgrade, check-coexist or check")
 	flag.Parse()
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	dsn, err := config.DatabaseURLFromEnv()
 	if err == nil {
-		err = migrations.ApplyURL(ctx, dsn, *mode)
+		err = migrations.ApplyURL(ctx, dsn, migrations.ForDeployment(*mode, strings.TrimSpace(os.Getenv("DIFY_ENGINE_ROUTE_KEY")) != ""))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

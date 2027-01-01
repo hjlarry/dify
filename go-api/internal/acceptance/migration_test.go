@@ -159,3 +159,47 @@ func checkQueries(t *testing.T, db *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 }
+
+// spec: workspace-engine-selection/switching-does-not-restart-work
+func TestCoexistenceDefersDocumentAdoption(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.Empty(t)
+	legacy(t, db)
+	pgtest.Exec(t, db, `DO $seed$ DECLARE tenant uuid:=gen_random_uuid(); actor uuid:=gen_random_uuid(); ds uuid:=gen_random_uuid(); BEGIN
+ INSERT INTO datasets(id,tenant_id,name,created_by,provider) VALUES(ds,tenant,'Existing',actor,'vendor');
+ INSERT INTO documents(tenant_id,dataset_id,position,data_source_type,batch,name,created_from,created_by,indexing_status)
+ VALUES(tenant,ds,1,'upload_file','batch','in flight','web',actor,'indexing');
+ END $seed$;`)
+	apply := func(mode string, dual, pass bool) {
+		t.Helper()
+		err := migrations.Apply(ctx, db, migrations.ForDeployment(mode, dual))
+		if (err == nil) != pass {
+			t.Fatalf("%s dual=%t: %v", mode, dual, err)
+		}
+	}
+	apply(migrations.Check, true, false)
+	apply(migrations.Upgrade, true, true)
+	apply(migrations.Coexist, true, true)
+	apply(migrations.Check, true, true)
+	apply(migrations.Check, false, false)
+	apply(migrations.Install, false, false)
+	var ok bool
+	if err := db.QueryRow(ctx, `SELECT indexing_status='indexing' AND NOT EXISTS(SELECT FROM go_knowledge_jobs)
+ AND EXISTS(SELECT FROM go_schema_migrations WHERE name='002_resume_knowledge.sql.deferred')
+ AND to_regclass('go_tenant_engine_preferences') IS NOT NULL FROM documents`).Scan(&ok); err != nil || !ok {
+		t.Fatal(err, ok)
+	}
+	// New work that arrived during coexistence is considered at cutover too.
+	pgtest.Exec(t, db, `INSERT INTO documents(tenant_id,dataset_id,position,data_source_type,batch,name,created_from,created_by,indexing_status)
+ SELECT tenant_id,dataset_id,2,data_source_type,batch,'second',created_from,created_by,'waiting' FROM documents`)
+	apply(migrations.Upgrade, false, true)
+	apply(migrations.Coexist, false, true)
+	apply(migrations.Check, false, true)
+	if err := db.QueryRow(ctx, `SELECT count(*)=2 AND count(DISTINCT document_id)=2 AND bool_and(indexing_status='waiting')
+ FROM go_knowledge_jobs j JOIN documents d ON d.id=j.document_id`).Scan(&ok); err != nil || !ok {
+		t.Fatal(err, ok)
+	}
+	pgtest.Exec(t, db, "UPDATE go_schema_migrations SET checksum='invalid' WHERE name='002_resume_knowledge.sql'")
+	apply(migrations.Check, true, false)
+	apply(migrations.Coexist, false, false)
+}
