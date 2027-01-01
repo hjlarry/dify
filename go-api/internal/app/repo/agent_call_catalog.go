@@ -5,6 +5,7 @@ import (
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 func (s *Store) AgentCallSource(ctx context.Context, sc domain.Scope, node string) (domain.CallSource, error) {
@@ -36,7 +37,7 @@ func (s *Store) AgentCallSource(ctx context.Context, sc domain.Scope, node strin
 }
 
 func (s *Store) CallCandidatePage(ctx context.Context, tenant, parent string, f domain.Filter) (domain.View, error) {
-	rows, err := sqlc.New(s.Pool).CallCandidatePage(ctx, sqlc.CallCandidatePageParams{Tenant: tenant, Parent: parent, Unrestricted: f.Unrestricted,
+	rows, err := sqlc.New(s.Pool).CallCandidatePage(ctx, sqlc.CallCandidatePageParams{Tenant: tenant, Parent: parent, Unrestricted: f.Unrestricted, Kind: f.CallKind, AllowExternal: f.AllowExternalCalls,
 		Permitted: f.Permitted, Keyword: f.Search, SkipRows: int32((f.Page - 1) * f.Limit), Amount: int32(f.Limit + 1)})
 	if err != nil {
 		return nil, domain.ErrCallCatalog
@@ -44,9 +45,9 @@ func (s *Store) CallCandidatePage(ctx context.Context, tenant, parent string, f 
 	n := min(len(rows), f.Limit)
 	items := make([]domain.View, 0, n)
 	for _, row := range rows[:n] {
-		items = append(items, domain.View{"target": domain.CallIdentity(row.ID), "name": row.Name, "version_id": row.VersionID})
+		items = append(items, domain.View{"target": domain.CallIdentity(row.Kind, row.ID), "name": row.Name, "version_id": row.VersionID})
 	}
-	return domain.View{"items": items, "has_more": len(rows) > f.Limit, "can_connect_external": false}, nil
+	return domain.View{"items": items, "has_more": len(rows) > f.Limit, "can_connect_external": f.ManageExternal}, nil
 }
 
 func (s *Store) CallObservations(ctx context.Context, tenant string, ids []string, card bool) (map[string]domain.CallObservation, error) {
@@ -66,12 +67,20 @@ func callObservations(ctx context.Context, q *sqlc.Queries, tenant string, ids [
 		obs[id] = domain.CallObservation{Reason: "deleted"}
 	}
 	for _, row := range rows {
-		o := domain.CallObservation{Name: row.Name, Reason: row.Reason}
+		o := domain.CallObservation{Kind: row.Kind, Name: row.Name, Reason: row.Reason}
 		if row.Reason == "check_incomplete" {
 			o.Name = ""
 		}
 		if row.Reason == "" {
 			o.Version = row.VersionID
+			if row.Kind == "external" {
+				o.Card = run.ExternalCallCard(row.Name, row.VersionID, row.AgentCard)
+				if o.Card == nil {
+					o.Reason = "check_incomplete"
+				}
+				obs[row.ID] = o
+				continue
+			}
 			c, err := domain.StoredComposer(row.Config)
 			if err != nil {
 				o.Reason = "check_incomplete"

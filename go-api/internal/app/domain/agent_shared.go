@@ -36,10 +36,11 @@ func (c AgentComposer) Operation() (*CandidateOperation, error) {
 	if err != nil {
 		return nil, ErrInvalid
 	}
-	if c.Input["candidate_kind"] != "dify" {
+	kind := text(c.Input["candidate_kind"])
+	if !CallKind(kind) {
 		return nil, ErrCallTarget
 	}
-	return &CandidateOperation{Target: parsed.String(), Key: key, Kind: "dify"}, nil
+	return &CandidateOperation{Target: parsed.String(), Key: key, Kind: kind}, nil
 }
 
 func (c AgentComposer) ValidateAppSave() error {
@@ -90,7 +91,7 @@ func (c AgentComposer) InvalidCalls() []string {
 type AgentDraftChange struct {
 	Config  string
 	Managed bool
-	Targets []string
+	Targets []run.CallTarget
 }
 
 func (c AgentComposer) SharedChange(current AgentComposer, op *CandidateOperation) (AgentDraftChange, error) {
@@ -114,11 +115,11 @@ func (c AgentComposer) SharedChange(current AgentComposer, op *CandidateOperatio
 		ref := obj(raw)
 		byID[text(ref["agent_id"])] = text(ref["kind"])
 	}
-	add := func(id string) {
-		refs = append(refs, map[string]any{"agent_id": id, "kind": "dify"})
-		byID[id] = "dify"
+	add := func(id, kind string) {
+		refs = append(refs, map[string]any{"agent_id": id, "kind": kind})
+		byID[id] = kind
 	}
-	targets := []string{}
+	targets := []run.CallTarget{}
 	if op != nil {
 		if kind, exists := byID[op.Target]; exists {
 			if kind != op.Kind {
@@ -126,9 +127,9 @@ func (c AgentComposer) SharedChange(current AgentComposer, op *CandidateOperatio
 			}
 		} else {
 			op.Applied = true
-			add(op.Target)
+			add(op.Target, op.Kind)
 		}
-		targets = append(targets, op.Target)
+		targets = append(targets, run.CallTarget{ID: op.Target, Kind: op.Kind})
 	} else {
 		// Only newly typed mentions imply a new candidate. Removing a candidate
 		// while retaining its old mention must leave a visible unresolved ID.
@@ -150,16 +151,16 @@ func (c AgentComposer) SharedChange(current AgentComposer, op *CandidateOperatio
 				if uuid.Validate(id) != nil {
 					return AgentDraftChange{}, ErrCallTarget
 				}
-				add(id)
+				add(id, "dify")
 			}
 		}
 		for _, raw := range refs {
 			id, kind := text(obj(raw)["agent_id"]), text(obj(raw)["kind"])
 			if previous[id] != kind {
-				if kind != "dify" {
+				if !CallKind(kind) {
 					return AgentDraftChange{}, ErrCallTarget
 				}
-				targets = append(targets, id)
+				targets = append(targets, run.CallTarget{ID: id, Kind: kind})
 			}
 		}
 	}

@@ -54,7 +54,7 @@ func (s *Service) SaveComposer(ctx context.Context, sc domain.Scope, input map[s
 			return nil, err
 		}
 	}
-	visible := domain.Filter{Unrestricted: true}
+	visible := s.callVisibility(ctx)
 	if s.Auth.Config.RBACEnabled {
 		if _, err = s.AgentVisibility(ctx, sc, &visible); err != nil {
 			return nil, err

@@ -193,18 +193,19 @@ const saveComposerReceipt = `-- name: SaveComposerReceipt :exec
 INSERT INTO composer_candidate_operations (tenant_id,scope,account_id,operation_digest,candidate_agent_id,candidate_kind,
  expected_revision,result_revision,applied,created_at)
 VALUES($1::text::uuid,$2,$3::text::uuid,$4,
- $5::text::uuid,'dify',$6,$7::text::uuid,$8,clock_timestamp())
+ $5::text::uuid,$6::text,$7,$8::text::uuid,$9,clock_timestamp())
 `
 
 type SaveComposerReceiptParams struct {
-	Tenant   string `json:"tenant"`
-	Scope    string `json:"scope"`
-	Account  string `json:"account"`
-	Digest   string `json:"digest"`
-	Target   string `json:"target"`
-	Expected string `json:"expected"`
-	Revision string `json:"revision"`
-	Applied  bool   `json:"applied"`
+	Tenant        string `json:"tenant"`
+	Scope         string `json:"scope"`
+	Account       string `json:"account"`
+	Digest        string `json:"digest"`
+	Target        string `json:"target"`
+	CandidateKind string `json:"candidate_kind"`
+	Expected      string `json:"expected"`
+	Revision      string `json:"revision"`
+	Applied       bool   `json:"applied"`
 }
 
 func (q *Queries) SaveComposerReceipt(ctx context.Context, arg SaveComposerReceiptParams) error {
@@ -214,6 +215,7 @@ func (q *Queries) SaveComposerReceipt(ctx context.Context, arg SaveComposerRecei
 		arg.Account,
 		arg.Digest,
 		arg.Target,
+		arg.CandidateKind,
 		arg.Expected,
 		arg.Revision,
 		arg.Applied,

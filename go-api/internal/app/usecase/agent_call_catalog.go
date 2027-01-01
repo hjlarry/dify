@@ -39,22 +39,25 @@ func (s *Service) CallCatalog(ctx context.Context, sc domain.Scope, q CallCatalo
 		obs, _ := s.Apps.CallObservations(ctx, sc.Tenant, admitted, false)
 		return source.References(&f, obs), nil
 	case "card":
-		if q.Target == source.Parent || !f.SeesAgent(q.Target) {
+		if q.Target == source.Parent || !f.SeesTarget(f.CallKind, q.Target) {
 			return nil, domain.ErrCallCard
 		}
 		obs, err := s.Apps.CallObservations(ctx, sc.Tenant, []string{q.Target}, true)
 		if err != nil {
 			return nil, err
 		}
-		if obs[q.Target].Card == nil {
+		if obs[q.Target].Card == nil || obs[q.Target].Kind != f.CallKind {
 			return nil, domain.ErrCallCard
+		}
+		if f.CallKind == "external" {
+			return domain.View{"target": domain.CallIdentity(f.CallKind, q.Target), "card": obs[q.Target].Card, "can_edit": f.ManageExternal}, nil
 		}
 		target := domain.Scope{Tenant: sc.Tenant, Account: sc.Account, Agent: q.Target}
 		edit := s.AgentAccess(ctx, target, "agent_edit", true)
 		if edit != nil && edit != domain.ErrForbidden {
 			return nil, domain.ErrCallCatalog
 		}
-		return domain.View{"target": domain.CallIdentity(q.Target), "card": obs[q.Target].Card, "can_edit": edit == nil}, nil
+		return domain.View{"target": domain.CallIdentity(f.CallKind, q.Target), "card": obs[q.Target].Card, "can_edit": edit == nil}, nil
 	default:
 		return s.Apps.CallCandidatePage(ctx, sc.Tenant, source.Parent, f)
 	}

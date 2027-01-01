@@ -21,7 +21,13 @@ func (f Filter) SeesAgent(id string) bool {
 	return id != "" && (f.Unrestricted || slices.Contains(f.Permitted, id))
 }
 
-func CallIdentity(id string) View { return View{"kind": "dify", "id": id} }
+func CallIdentity(kind, id string) View { return View{"kind": kind, "id": id} }
+
+func CallKind(kind string) bool { return kind == "dify" || kind == "external" }
+
+func (f Filter) SeesTarget(kind, id string) bool {
+	return f.SeesAgent(id) && (kind == "dify" || kind == "external" && f.AllowExternalCalls)
+}
 
 // CallCard exposes only immutable declarations. No model parameters,
 // variable defaults, asset locations or current workspace Skill labels.
@@ -56,9 +62,9 @@ func (s CallSource) References(visible *Filter, obs map[string]CallObservation) 
 		target := View{"id": id, "kind": ref["kind"]}
 		item := View{"target": target, "state": "unavailable", "name": nil, "version_id": nil}
 		if visible != nil {
-			if id == s.Parent || ref["kind"] != "dify" || !visible.SeesAgent(id) {
+			if id == s.Parent || !visible.SeesTarget(text(ref["kind"]), id) {
 				item["state"] = "forbidden"
-			} else if o, ok := obs[id]; ok {
+			} else if o, ok := obs[id]; ok && (o.Kind == "" || o.Kind == ref["kind"]) {
 				switch o.Reason {
 				case "":
 					item["state"] = "available"

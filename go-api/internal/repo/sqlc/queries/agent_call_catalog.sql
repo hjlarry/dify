@@ -1,14 +1,21 @@
 -- name: CallCandidatePage :many
-SELECT g.id::text AS id,g.name,v.id::text AS version_id
-FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
+SELECT g.id::text AS id,g.name,coalesce(v.id,r.id)::text AS version_id,
+ (CASE WHEN g.agent_kind='external_a2a' THEN 'external' ELSE 'dify' END)::text AS kind
+FROM agents g
+LEFT JOIN agent_config_snapshots v ON g.agent_kind='dify_agent' AND v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
+LEFT JOIN external_agent_heads h ON g.agent_kind='external_a2a' AND h.tenant_id=g.tenant_id AND h.agent_id=g.id
+LEFT JOIN external_agent_connection_revisions r ON r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.id=h.active_connection_revision_id
 WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id::text<>sqlc.arg(parent)::text
- AND g.status='active' AND g.agent_kind='dify_agent' AND g.scope='roster' AND g.active_config_has_model
+ AND g.status='active' AND g.scope='roster'
  AND (sqlc.arg(unrestricted)::boolean OR g.id::text=ANY(sqlc.arg(permitted)::text[]))
  AND strpos(lower(g.name),lower(sqlc.arg(keyword)::text))>0
- AND ((g.source<>'agent_app' AND (g.source<>'imported' OR g.app_id IS NULL)) OR EXISTS(
- SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=g.tenant_id AND r.agent_id=g.id
- AND r.current_snapshot_id=v.id
- AND r.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')))
+ AND ((sqlc.arg(kind)::text IN ('','dify') AND v.id IS NOT NULL AND g.active_config_has_model
+   AND ((g.source<>'agent_app' AND (g.source<>'imported' OR g.app_id IS NULL)) OR EXISTS(
+    SELECT 1 FROM agent_config_revisions rev WHERE rev.tenant_id=g.tenant_id AND rev.agent_id=g.id
+    AND rev.current_snapshot_id=v.id
+    AND rev.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version'))))
+ OR (sqlc.arg(kind)::text IN ('','external') AND sqlc.arg(allow_external)::boolean AND h.enabled AND h.deleted_at IS NULL
+   AND r.id IS NOT NULL AND r.secret_cleared_at IS NULL AND (r.auth_type='none' OR r.credential_ciphertext IS NOT NULL)))
 ORDER BY lower(g.name),g.id LIMIT sqlc.arg(amount)::int OFFSET sqlc.arg(skip_rows)::int;
 
 -- A roster binding follows the active version, whereas inline is pinned.

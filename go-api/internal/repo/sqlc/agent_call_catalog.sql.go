@@ -10,33 +10,43 @@ import (
 )
 
 const callCandidatePage = `-- name: CallCandidatePage :many
-SELECT g.id::text AS id,g.name,v.id::text AS version_id
-FROM agents g JOIN agent_config_snapshots v ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
+SELECT g.id::text AS id,g.name,coalesce(v.id,r.id)::text AS version_id,
+ (CASE WHEN g.agent_kind='external_a2a' THEN 'external' ELSE 'dify' END)::text AS kind
+FROM agents g
+LEFT JOIN agent_config_snapshots v ON g.agent_kind='dify_agent' AND v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
+LEFT JOIN external_agent_heads h ON g.agent_kind='external_a2a' AND h.tenant_id=g.tenant_id AND h.agent_id=g.id
+LEFT JOIN external_agent_connection_revisions r ON r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.id=h.active_connection_revision_id
 WHERE g.tenant_id=$1::text::uuid AND g.id::text<>$2::text
- AND g.status='active' AND g.agent_kind='dify_agent' AND g.scope='roster' AND g.active_config_has_model
+ AND g.status='active' AND g.scope='roster'
  AND ($3::boolean OR g.id::text=ANY($4::text[]))
  AND strpos(lower(g.name),lower($5::text))>0
- AND ((g.source<>'agent_app' AND (g.source<>'imported' OR g.app_id IS NULL)) OR EXISTS(
- SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=g.tenant_id AND r.agent_id=g.id
- AND r.current_snapshot_id=v.id
- AND r.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version')))
-ORDER BY lower(g.name),g.id LIMIT $7::int OFFSET $6::int
+ AND (($6::text IN ('','dify') AND v.id IS NOT NULL AND g.active_config_has_model
+   AND ((g.source<>'agent_app' AND (g.source<>'imported' OR g.app_id IS NULL)) OR EXISTS(
+    SELECT 1 FROM agent_config_revisions rev WHERE rev.tenant_id=g.tenant_id AND rev.agent_id=g.id
+    AND rev.current_snapshot_id=v.id
+    AND rev.operation IN ('publish_draft','save_current_version','save_new_version','save_new_agent','save_to_roster','restore_version'))))
+ OR ($6::text IN ('','external') AND $7::boolean AND h.enabled AND h.deleted_at IS NULL
+   AND r.id IS NOT NULL AND r.secret_cleared_at IS NULL AND (r.auth_type='none' OR r.credential_ciphertext IS NOT NULL)))
+ORDER BY lower(g.name),g.id LIMIT $9::int OFFSET $8::int
 `
 
 type CallCandidatePageParams struct {
-	Tenant       string   `json:"tenant"`
-	Parent       string   `json:"parent"`
-	Unrestricted bool     `json:"unrestricted"`
-	Permitted    []string `json:"permitted"`
-	Keyword      string   `json:"keyword"`
-	SkipRows     int32    `json:"skip_rows"`
-	Amount       int32    `json:"amount"`
+	Tenant        string   `json:"tenant"`
+	Parent        string   `json:"parent"`
+	Unrestricted  bool     `json:"unrestricted"`
+	Permitted     []string `json:"permitted"`
+	Keyword       string   `json:"keyword"`
+	Kind          string   `json:"kind"`
+	AllowExternal bool     `json:"allow_external"`
+	SkipRows      int32    `json:"skip_rows"`
+	Amount        int32    `json:"amount"`
 }
 
 type CallCandidatePageRow struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	VersionID string `json:"version_id"`
+	Kind      string `json:"kind"`
 }
 
 func (q *Queries) CallCandidatePage(ctx context.Context, arg CallCandidatePageParams) ([]CallCandidatePageRow, error) {
@@ -46,6 +56,8 @@ func (q *Queries) CallCandidatePage(ctx context.Context, arg CallCandidatePagePa
 		arg.Unrestricted,
 		arg.Permitted,
 		arg.Keyword,
+		arg.Kind,
+		arg.AllowExternal,
 		arg.SkipRows,
 		arg.Amount,
 	)
@@ -56,7 +68,12 @@ func (q *Queries) CallCandidatePage(ctx context.Context, arg CallCandidatePagePa
 	items := []CallCandidatePageRow{}
 	for rows.Next() {
 		var i CallCandidatePageRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.VersionID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.VersionID,
+			&i.Kind,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

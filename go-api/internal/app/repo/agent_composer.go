@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 	"github.com/langgenius/dify/go-api/internal/repo/sqlc"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 type composerState struct {
@@ -86,20 +86,37 @@ func advanceComposer(ctx context.Context, q *sqlc.Queries, tenant, scope string,
 	return rev.String(), q.AdvanceComposerRevision(ctx, sqlc.AdvanceComposerRevisionParams{Tenant: tenant, Scope: scope, Revision: rev.String(), Managed: managed})
 }
 
-func checkCallTargets(ctx context.Context, q *sqlc.Queries, sc domain.Scope, ids []string, visible domain.Filter) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	for _, id := range ids {
-		if id == sc.Agent || !visible.Unrestricted && !slices.Contains(visible.Permitted, id) {
+func checkCallTargets(ctx context.Context, q *sqlc.Queries, sc domain.Scope, targets []run.CallTarget, visible domain.Filter) error {
+	var native, external []string
+	for _, t := range targets {
+		if t.ID == sc.Agent || !visible.SeesTarget(t.Kind, t.ID) {
 			return domain.ErrCallTarget
 		}
+		if t.Kind == "external" {
+			external = append(external, t.ID)
+		} else {
+			native = append(native, t.ID)
+		}
 	}
-	got, err := q.ComposerCallTargets(ctx, sqlc.ComposerCallTargetsParams{Tenant: sc.Tenant, Targets: ids})
+	if len(external) != 0 {
+		obs, err := callObservations(ctx, q, sc.Tenant, external, false)
+		if err != nil {
+			return err
+		}
+		for _, id := range external {
+			if obs[id].Kind != "external" || obs[id].Reason != "" {
+				return domain.ErrCallTarget
+			}
+		}
+	}
+	if len(native) == 0 {
+		return nil
+	}
+	got, err := q.ComposerCallTargets(ctx, sqlc.ComposerCallTargetsParams{Tenant: sc.Tenant, Targets: native})
 	if err != nil {
 		return err
 	}
-	if len(got) != len(ids) {
+	if len(got) != len(native) {
 		return domain.ErrCallTarget
 	}
 	return nil
@@ -130,7 +147,7 @@ func writeReceipt(ctx context.Context, q *sqlc.Queries, sc domain.Scope, scope, 
 		return nil
 	}
 	op.Revision = revision
-	return q.SaveComposerReceipt(ctx, sqlc.SaveComposerReceiptParams{Tenant: sc.Tenant, Scope: scope, Account: sc.Account, Digest: fmt.Sprintf("%x", sha256.Sum256([]byte(op.Key))), Target: op.Target, Expected: expected, Revision: revision, Applied: op.Applied})
+	return q.SaveComposerReceipt(ctx, sqlc.SaveComposerReceiptParams{Tenant: sc.Tenant, Scope: scope, Account: sc.Account, Digest: fmt.Sprintf("%x", sha256.Sum256([]byte(op.Key))), Target: op.Target, CandidateKind: op.Kind, Expected: expected, Revision: revision, Applied: op.Applied})
 }
 
 func (s *Store) SaveComposer(ctx context.Context, sc domain.Scope, c domain.AgentComposer, visible domain.Filter) (domain.View, error) {
@@ -138,7 +155,7 @@ func (s *Store) SaveComposer(ctx context.Context, sc domain.Scope, c domain.Agen
 	if err != nil {
 		return nil, err
 	}
-	if op != nil && !visible.Unrestricted && !slices.Contains(visible.Permitted, op.Target) {
+	if op != nil && !visible.SeesTarget(op.Kind, op.Target) {
 		return nil, domain.ErrCallTarget
 	}
 	var out domain.View

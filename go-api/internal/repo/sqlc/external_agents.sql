@@ -30,3 +30,13 @@ CREATE TABLE public.external_agent_invocations (
     local_state character varying(32) NOT NULL,
     deleted_at timestamp without time zone
 );
+
+CREATE TABLE public.external_agent_connection_revisions (
+    id uuid NOT NULL PRIMARY KEY,
+    tenant_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    auth_type character varying(16) NOT NULL,
+    credential_ciphertext text,
+    agent_card jsonb NOT NULL,
+    secret_cleared_at timestamp without time zone
+);

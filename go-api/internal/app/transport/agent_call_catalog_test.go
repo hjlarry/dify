@@ -136,3 +136,61 @@ func TestAgentRosterNodeCallCatalog(t *testing.T) {
 	exec(`UPDATE agents SET workflow_node_id='other' WHERE id=$1`, inline)
 	f.call("GET", path("inline")+"/references", "", 404)
 }
+
+func TestExternalCallCatalog(t *testing.T) {
+	f := setup(t)
+	parent := f.call("POST", "/agent", `{"name":"Parent"}`, 201)["id"].(string)
+	id := externalFixture(f, "Weather", true)
+	disabled := externalFixture(f, "Unavailable", false)
+	editor := "/agent/" + parent + "/composer"
+	base := editor + "/call-agents"
+	list := func() map[string]any { return f.call("GET", base+"?kind=external", "", 200) }
+	if page := list(); len(page["items"].([]any)) != 0 || page["can_connect_external"] != false {
+		t.Fatal(page)
+	}
+	f.auth.Config.ExternalAgents.Enabled = true
+	page := list()
+	if len(page["items"].([]any)) != 1 || page["can_connect_external"] != true {
+		t.Fatal(page)
+	}
+	item := page["items"].([]any)[0].(map[string]any)
+	if target := item["target"].(map[string]any); target["kind"] != "external" || target["id"] != id {
+		t.Fatal(item)
+	}
+	card := func(status int) map[string]any { return f.call("GET", base+"/external/"+id+"/card", "", status) }
+	f.call("GET", base+"/dify/"+id+"/card", "", 404)
+	f.call("GET", base+"/external/"+disabled+"/card", "", 404)
+	doc := card(200)
+	data := doc["card"].(map[string]any)
+	if doc["can_edit"] != true || data["description"] != "Provider name: remote" || data["version_id"] != item["version_id"] || len(data["skills"].([]any)) != 0 || strings.Contains(externalJSON(doc), "sensitive") || strings.Contains(externalJSON(doc), "example.org") {
+		t.Fatal(doc)
+	}
+	add := `{"variant":"agent_app","save_strategy":"add_call_agent","candidate_agent_id":"` + id + `","candidate_kind":"external","expected_config_revision":"0","idempotency_key":"add"}`
+	f.call("PUT", editor, strings.Replace(add, id, disabled, 1), 400)
+	f.call("PUT", editor, strings.Replace(add, "external", "dify", 1), 400)
+	first := f.call("PUT", editor, add, 200)
+	replay := f.call("PUT", editor, add, 200)
+	refs := replay["agent_soul"].(map[string]any)["call_agents"].([]any)
+	if len(refs) != 1 || refs[0].(map[string]any)["kind"] != "external" || first["config_revision"] != replay["config_revision"] {
+		t.Fatal(first, replay)
+	}
+	state := func() any {
+		return f.call("GET", base+"/references", "", 200)["items"].([]any)[0].(map[string]any)["state"]
+	}
+	if v := state(); v != "available" {
+		t.Fatal(v)
+	}
+	pgtest.Exec(t, f.db, "UPDATE tenant_account_joins SET role='editor' WHERE tenant_id=$1", f.tenant)
+	if list()["can_connect_external"] != false || card(200)["can_edit"] != false {
+		t.Fatal("delegation granted management rights")
+	}
+	pgtest.Exec(t, f.db, "UPDATE external_agent_heads SET enabled=false WHERE agent_id=$1", id)
+	if v := state(); v != "disabled" {
+		t.Fatal(v)
+	}
+	card(404)
+	f.auth.Config.ExternalAgents.Enabled = false
+	if v := state(); v != "forbidden" {
+		t.Fatal(v)
+	}
+}

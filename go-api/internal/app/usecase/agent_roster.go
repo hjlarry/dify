@@ -124,6 +124,12 @@ func (s *Service) AgentDetail(ctx context.Context, sc domain.Scope) (domain.View
 	return doc, nil
 }
 
+func (s *Service) callVisibility(ctx context.Context) domain.Filter {
+	sub, ok := identity.Console(ctx)
+	manager := ok && s.Auth.Config.ExternalAgents.Enabled && (sub.Role == "owner" || sub.Role == "admin")
+	return domain.Filter{Unrestricted: true, ManageExternal: manager, AllowExternalCalls: manager || ok && s.Auth.Config.ExternalAgents.Enabled && sub.Role == "editor"}
+}
+
 func (s *Service) AgentVisibility(ctx context.Context, sc domain.Scope, f *domain.Filter) (commercial.ResourcePermissions, error) {
 	sub, ok := identity.Console(ctx)
 	if !ok || sub.ID != sc.Tenant || sub.AccountID != sc.Account {
@@ -138,6 +144,8 @@ func (s *Service) AgentVisibility(ctx context.Context, sc domain.Scope, f *domai
 		return p.Agent, err
 	}
 	f.Permitted, f.Unrestricted = v.IDs, v.All
+	access := s.callVisibility(ctx)
+	f.AllowExternalCalls, f.ManageExternal = access.AllowExternalCalls, access.ManageExternal
 	return p.Agent, nil
 }
 

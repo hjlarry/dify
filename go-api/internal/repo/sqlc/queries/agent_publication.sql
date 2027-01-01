@@ -1,13 +1,19 @@
 -- name: PublicationTargets :many
 -- Classify all direct references in a single snapshot. A missing tenant
 -- target is a confirmed deletion, distinct from a failed catalog read.
-SELECT g.id::text AS id,g.name,coalesce(v.id::text,'')::text AS version_id,coalesce(v.version,0)::int AS version,
+SELECT g.id::text AS id,g.name,coalesce(r.id::text,v.id::text,'')::text AS version_id,
+ (CASE WHEN g.agent_kind='external_a2a' THEN 'external' ELSE 'dify' END)::text AS kind,
+ r.agent_card,coalesce(v.version,0)::int AS version,
  coalesce(v.summary,'')::text AS summary,
  ARRAY(SELECT b.skill_id::text FROM agent_skill_binding_snapshots b
    WHERE sqlc.arg(with_card)::boolean AND b.tenant_id=g.tenant_id AND b.agent_id=g.id AND b.config_snapshot_id=v.id
    ORDER BY b.priority,b.created_at,b.id)::text[] AS skills,
- (CASE WHEN g.scope<>'roster' OR g.agent_kind<>'dify_agent' THEN 'check_incomplete'
- WHEN g.status<>'active' THEN 'deleted'
+ (CASE WHEN g.scope<>'roster' OR g.agent_kind NOT IN ('dify_agent','external_a2a') THEN 'check_incomplete'
+ WHEN g.status<>'active' OR h.deleted_at IS NOT NULL THEN 'deleted'
+ WHEN g.agent_kind='external_a2a' THEN CASE
+  WHEN NOT h.enabled THEN 'disabled'
+  WHEN r.id IS NULL OR r.secret_cleared_at IS NOT NULL OR (r.auth_type<>'none' AND r.credential_ciphertext IS NULL) THEN 'not_connected'
+  ELSE '' END
  WHEN NOT g.active_config_has_model OR v.id IS NULL THEN 'unpublished'
  WHEN (g.source='agent_app' OR (g.source='imported' AND g.app_id IS NOT NULL)) AND NOT EXISTS(
  SELECT 1 FROM agent_config_revisions r WHERE r.tenant_id=g.tenant_id AND r.agent_id=g.id
@@ -16,6 +22,8 @@ SELECT g.id::text AS id,g.name,coalesce(v.id::text,'')::text AS version_id,coale
  THEN 'unpublished' ELSE '' END)::text AS reason,coalesce(v.config_snapshot,'')::text AS config
 FROM agents g LEFT JOIN agent_config_snapshots v
  ON v.tenant_id=g.tenant_id AND v.agent_id=g.id AND v.id=g.active_config_snapshot_id
+LEFT JOIN external_agent_heads h ON g.agent_kind='external_a2a' AND h.tenant_id=g.tenant_id AND h.agent_id=g.id
+LEFT JOIN external_agent_connection_revisions r ON r.tenant_id=g.tenant_id AND r.agent_id=g.id AND r.id=h.active_connection_revision_id
 WHERE g.tenant_id=sqlc.arg(tenant)::text::uuid AND g.id=ANY(sqlc.arg(targets)::text[]::uuid[]);
 
 -- Snapshot allocation is serialized by the parent Agent lock.

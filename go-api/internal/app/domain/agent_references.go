@@ -5,8 +5,8 @@ import (
 )
 
 type CallObservation struct {
-	Name, Reason, Version string
-	Card                  View
+	Kind, Name, Reason, Version string
+	Card                        View
 }
 
 type CallFinding struct {
@@ -25,7 +25,7 @@ func (r *CallReport) Error() string { return "Agent publication blocked by deleg
 func (c AgentComposer) CallTargets(self string) []string {
 	var ids []string
 	for _, item := range c.Config.Calls {
-		if id := text(item["agent_id"]); id != self && item["kind"] == "dify" {
+		if id := text(item["agent_id"]); id != self && CallKind(text(item["kind"])) {
 			ids = append(ids, id)
 		}
 	}
@@ -49,7 +49,7 @@ func (c AgentComposer) CallFindings(self string, observations map[string]CallObs
 		obs, ok := observations[id]
 		if id == self {
 			obs = CallObservation{Reason: "forbidden"}
-		} else if !ok || kind != "dify" {
+		} else if !ok || !CallKind(kind) || obs.Kind != "" && obs.Kind != kind {
 			obs = CallObservation{Reason: "check_incomplete"}
 		}
 		if obs.Reason != "" {
@@ -91,7 +91,7 @@ func (r *CallReport) views(visible Filter, editable bool) ([]View, bool) {
 			if f.Kind != "" {
 				kind = f.Kind
 			}
-			if f.Name != "" && canSee(f.ID) {
+			if f.Name != "" && canSee(f.ID) && (f.Kind != "external" || visible.AllowExternalCalls) {
 				name = f.Name
 			}
 			ref = View{"id": f.ID, "kind": kind, "name": name}

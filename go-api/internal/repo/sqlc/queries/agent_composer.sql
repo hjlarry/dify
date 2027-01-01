@@ -50,7 +50,7 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND scope=sqlc.arg(scope) AND accou
 INSERT INTO composer_candidate_operations (tenant_id,scope,account_id,operation_digest,candidate_agent_id,candidate_kind,
  expected_revision,result_revision,applied,created_at)
 VALUES(sqlc.arg(tenant)::text::uuid,sqlc.arg(scope),sqlc.arg(account)::text::uuid,sqlc.arg(digest),
- sqlc.arg(target)::text::uuid,'dify',sqlc.arg(expected),sqlc.arg(revision)::text::uuid,sqlc.arg(applied),clock_timestamp());
+ sqlc.arg(target)::text::uuid,sqlc.arg(candidate_kind)::text,sqlc.arg(expected),sqlc.arg(revision)::text::uuid,sqlc.arg(applied),clock_timestamp());
 
 -- name: ComposerDatasets :many
 SELECT id::text AS id,name,coalesce(description,'')::text AS description FROM datasets

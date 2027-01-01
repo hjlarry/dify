@@ -37,7 +37,7 @@ func (s *Service) SaveWorkflowComposer(ctx context.Context, sc domain.Scope, nod
 			}
 		}
 	}
-	visible := domain.Filter{Unrestricted: true}
+	visible := s.callVisibility(ctx)
 	if s.Auth.Config.RBACEnabled {
 		if _, err = s.AgentVisibility(ctx, sc, &visible); err != nil {
 			return nil, err

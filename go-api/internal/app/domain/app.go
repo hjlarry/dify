@@ -79,6 +79,8 @@ type Patch struct {
 }
 
 type Filter struct {
+	CallKind                                    string
+	AllowExternalCalls, ManageExternal          bool
 	Mode, Sort, Search                          string
 	Starred, APIEnabled, OnlyMine, Unrestricted bool
 	Published                                   *bool

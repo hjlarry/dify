@@ -26,7 +26,7 @@ func (a API) callRoutes(mux *http.ServeMux, base, scene string) {
 			switch action {
 			case "list":
 				q := r.URL.Query()
-				if q.Has("kind") && q.Get("kind") != "dify" || utf8.RuneCountInString(q.Get("keyword")) > 100 {
+				if q.Has("kind") && !domain.CallKind(q.Get("kind")) || utf8.RuneCountInString(q.Get("keyword")) > 100 {
 					return domain.ErrInvalid
 				}
 				page, err := integer(q.Get("page"), 1, 10000)
@@ -37,13 +37,14 @@ func (a API) callRoutes(mux *http.ServeMux, base, scene string) {
 				if err != nil {
 					return err
 				}
-				query.Filter = domain.Filter{Search: q.Get("keyword"), Page: page, Limit: limit}
+				query.Filter = domain.Filter{CallKind: q.Get("kind"), Search: q.Get("keyword"), Page: page, Limit: limit}
 			case "card":
 				id, err := uuid.Parse(r.PathValue("target"))
-				if err != nil || r.PathValue("kind") != "dify" {
+				if err != nil || !domain.CallKind(r.PathValue("kind")) {
 					return domain.ErrCallCard
 				}
 				query.Target = id.String()
+				query.Filter.CallKind = r.PathValue("kind")
 			}
 			v, err := a.Service.CallCatalog(ctx, sc, query)
 			if err != nil {
