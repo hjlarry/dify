@@ -84,17 +84,28 @@ func (g *ExternalGateway) Exchange(ctx context.Context, c domain.Connection, tok
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		code := "remote_request_failed"
-		switch response.StatusCode {
-		case 401:
+		switch status := response.StatusCode; {
+		case status == 401:
 			code = "authentication_failed"
-		case 403:
+		case status == 403:
 			code = "permission_denied"
-		case 404:
-			code = "task_not_found"
-		case 405, 501:
-			code = "unsupported_operation"
-		case 429:
+		case status == 429:
 			code = "rate_limited"
+		case status >= 300 && status < 400:
+			code = "redirect_rejected"
+		case x.Operation == "cancel":
+			switch {
+			case status == 405 || status == 501:
+				code = "cancellation_unsupported"
+			case status >= 500:
+				code = "cancellation_unconfirmed"
+			default:
+				code = "cancellation_rejected"
+			}
+		case status == 404:
+			code = "task_not_found"
+		case status == 405 || status == 501:
+			code = "unsupported_operation"
 		}
 		return fail(code, response.StatusCode >= 500, response.StatusCode == 429 || response.StatusCode >= 500)
 	}

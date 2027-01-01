@@ -357,3 +357,57 @@ func TestExternalQueryCapacity(t *testing.T) {
 		t.Fatal(c, err)
 	}
 }
+
+func TestExternalCancellationReceipts(t *testing.T) {
+	for _, test := range []struct {
+		status int
+		state  string
+	}{
+		{http.StatusConflict, "rejected"},
+		{http.StatusNotImplemented, "unsupported"},
+		{http.StatusServiceUnavailable, "confirmed"},
+	} {
+		t.Run(test.state, func(t *testing.T) {
+			f := setup(t)
+			var sends, cancels, polls atomic.Int32
+			path := externalRuntime(f, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/a2a+json")
+				switch r.URL.Path {
+				case "/api/message:send":
+					sends.Add(1)
+					fmt.Fprint(w, `{"task":{"id":"held","status":{"state":"TASK_STATE_WORKING"}}}`)
+				case "/api/tasks/held:cancel":
+					cancels.Add(1)
+					w.WriteHeader(test.status)
+				case "/api/tasks/held":
+					polls.Add(1)
+					fmt.Fprint(w, `{"id":"held","status":{"state":"TASK_STATE_CANCELED"}}`)
+				default:
+					t.Error(r.URL.Path)
+				}
+			}) + "/tests"
+			id := f.call("POST", path, startExternalBody, 202)["invocation_id"].(string)
+			runExternal(f)
+			read := func() map[string]any { return f.call("GET", path+"/"+id, "", 200) }
+			f.call("POST", path+"/"+id+"/cancel", "{}", 202)
+			runExternal(f)
+			if test.status == http.StatusServiceUnavailable {
+				if state := read()["metadata"].(map[string]any)["cancellation_state"]; state != "requested" {
+					t.Fatalf("ambiguous response ended confirmation prematurely: %v", state)
+				}
+				pgtest.Exec(t, f.db, "UPDATE external_agent_commands SET next_run_at=now() WHERE invocation_id=$1", id)
+				runExternal(f)
+				if polls.Load() != 1 {
+					t.Fatal("no confirmation read")
+				}
+			}
+			done := read()
+			if done["metadata"].(map[string]any)["cancellation_state"] != test.state || done["state"] != "ended" || sends.Load() != 1 || cancels.Load() != 1 {
+				t.Fatal(done, sends.Load(), cancels.Load())
+			}
+			if test.state != "confirmed" && done["error_code"] != "cancellation_"+test.state {
+				t.Fatal(done["error_code"])
+			}
+		})
+	}
+}

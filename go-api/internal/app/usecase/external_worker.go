@@ -267,11 +267,23 @@ func (s *Service) externalWireFailure(c *domain.ExternalCommand, now time.Time, 
 			v.Blocked = true
 		}
 	} else if c.Kind == "cancel" {
-		v.Cancel = "unconfirmed"
-		if wire.Code == "unsupported_operation" {
+		switch wire.Code {
+		case "cancellation_rejected":
+			v.Cancel = "rejected"
+		case "cancellation_unsupported":
 			v.Cancel = "unsupported"
+		case "authentication_failed", "permission_denied", "credential_unavailable", "invalid_credential":
+			v.Cancel, v.Blocked, v.ObservationError = "unconfirmed", true, wire.Code
+		default:
+			// An ambiguous response can still be settled by GetTask. The
+			// persisted CancelStarted fence prevents a second cancel POST.
+			v.ObservationError = wire.Code
+			if !s.expireExternal(c, now) {
+				s.externalPoll(c, now)
+			}
+			return
 		}
-		v.End(now, "ended", "cancellation_unconfirmed", "The external task may still be running.")
+		v.End(now, "ended", wire.Code, "The external task may still be running.")
 	} else if !wire.Retryable {
 		v.Blocked = true
 		v.End(now, "failed", wire.Code, "The external task could not be queried.")
