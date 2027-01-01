@@ -177,6 +177,10 @@ func TestCoexistenceDefersDocumentAdoption(t *testing.T) {
 			t.Fatalf("%s dual=%t: %v", mode, dual, err)
 		}
 	}
+	// The reduced Go installation has the same version, but lacks the
+	// account contact table required by the original setup transaction.
+	apply(migrations.Upgrade, true, false)
+	pgtest.Exec(t, db, "CREATE TABLE human_input_contact_identities(id uuid PRIMARY KEY)")
 	apply(migrations.Check, true, false)
 	apply(migrations.Upgrade, true, true)
 	apply(migrations.Coexist, true, true)

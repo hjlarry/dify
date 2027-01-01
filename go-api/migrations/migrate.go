@@ -96,6 +96,17 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, mode string) error {
 		if !expected {
 			return fmt.Errorf("expected Dify 1.21.1 Alembic head %s", revision)
 		}
+		if mode == Coexist || mode == CheckCoexist {
+			// Both schema variants carry the same Alembic head. A fresh
+			// Go installation omits the table classic reads during setup.
+			var full bool
+			if err := tx.QueryRow(ctx, "SELECT to_regclass('public.human_input_contact_identities') IS NOT NULL").Scan(&full); err != nil {
+				return err
+			}
+			if !full {
+				return errors.New("coexistence requires the complete Python 1.21.1 schema, not the standalone Go installation")
+			}
+		}
 		if !ledger {
 			if mode == Check || mode == CheckCoexist {
 				return errtext.New("Go migrations have not been applied")

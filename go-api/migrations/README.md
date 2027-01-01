@@ -11,7 +11,10 @@ go build -o /tmp/dify-migrate ./cmd/migrate
 /tmp/dify-migrate -mode check
 ```
 
-For a dual deployment on 1.21.1, use `-mode coexist` and
+For a dual deployment, start with the full 1.21.1 database migrated by
+Python. Both variants have the same Alembic revision. The standalone Go
+schema lacks tables needed by classic setup and fails the coexistence
+preflight. For the full database, use `-mode coexist` and
 `-mode check-coexist`. The ledger pins the checksum of
 `002_resume_knowledge.sql` under its `.deferred` name so Python can finish
 indexing. A standalone check or install refuses that pending adoption.

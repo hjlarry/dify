@@ -91,6 +91,7 @@ func TestDualWorkerLeavesSchedulesToBeat(t *testing.T) {
 	defer cancel()
 	db := c.Storage.PG
 	cfg := c.Auth.Config
+	pgtest.Exec(t, db, "CREATE TABLE human_input_contact_identities(id uuid PRIMARY KEY)")
 	cfg.EngineRouteKey = "local-gateway"
 	cfg.DatabaseURL = db.Config().ConnString()
 	cfg.RedisURL = "redis://" + c.Storage.Redis.Options().Addr
