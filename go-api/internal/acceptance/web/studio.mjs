@@ -124,10 +124,16 @@ async function exerciseModelSettings({ p, call, button }, { path }, saved) {
 async function startFromBlank({ p, call, button, text }, mode) {
   const { id } = await call('POST', 'apps', { name: 'Create ' + mode + ' ' + Date.now(), mode }, 201)
   const path = 'apps/' + id + '/workflows/draft'
+  const publishPath = 'apps/' + id + '/workflows/publish'
   let writes = 0
+  let publications = 0
   const count = (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/' + path))
+    if (request.method() !== 'POST')
+      return
+    if (request.url().endsWith('/' + path))
       writes++
+    if (request.url().endsWith('/' + publishPath))
+      publications++
   }
   p.on('request', count)
   await p.goto(web + '/app/' + id + '/workflow')
@@ -147,11 +153,18 @@ async function startFromBlank({ p, call, button, text }, mode) {
   await panel.getByRole('status').getByText('Success').waitFor({ timeout: 45_000 })
   assert.match(await panel.innerText(), /hello world/)
   await button('Publish').click()
-  await submit(p, 'POST', '/workflows/publish', () =>
-    p.getByRole('alertdialog').getByRole('button', { name: 'Publish' }).click())
+  const confirm = p.getByRole('alertdialog')
+  await submit(p, 'POST', '/' + publishPath, () =>
+    confirm.getByRole('button', { name: 'Publish' }).click())
+  await confirm.waitFor({ state: 'hidden' })
+  const draft = await call('GET', path)
+  const published = await call('GET', publishPath)
+  assert.notEqual(published.id, draft.id)
+  assert.equal(published.hash, draft.hash)
+  assert.equal(publications, 1)
   assert.equal(writes, 1)
   p.off('request', count)
-  return { id, path, draft: await call('GET', path) }
+  return { id, path, draft }
 }
 
 async function reopenClassic({ p, call, text }, app, saved) {
