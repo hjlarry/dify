@@ -131,15 +131,29 @@ export function ResourceCard({
   )
 }
 
-function useEntryProps(describedBy: string | undefined) {
+function useEntryProps(describedBy: string | undefined, className: string | undefined) {
   const { titleId, statusId, descriptionId } = useResourceCardContext()
 
   return {
     'data-resource-card-entry': '',
+    className: cn(
+      'absolute inset-0 size-full touch-manipulation rounded-xl outline-hidden',
+      className,
+    ),
     'aria-labelledby': titleId,
     'aria-describedby':
       [statusId, descriptionId, describedBy].filter(Boolean).join(' ') || undefined,
   }
+}
+
+// Keep the visible metadata outside the clickable label. The entry spans the card,
+// and the status and description are still read through aria-describedby.
+function EntryContent({ children }: Pick<ComponentProps<'div'>, 'children'>) {
+  return (
+    <div className="pointer-events-none relative flex size-full flex-col text-start">
+      {children}
+    </div>
+  )
 }
 
 type ResourceCardLinkProps = Omit<useRender.ComponentProps<'a'>, keyof NamedByTitle> & NamedByTitle
@@ -148,23 +162,23 @@ type ResourceCardLinkProps = Omit<useRender.ComponentProps<'a'>, keyof NamedByTi
 export function ResourceCardLink({
   render,
   className,
+  children,
   'aria-describedby': describedBy,
   ...props
 }: ResourceCardLinkProps) {
-  const entryProps = useEntryProps(describedBy)
-
-  return useRender({
+  const entryProps = useEntryProps(describedBy, className)
+  const link = useRender({
     render,
     defaultTagName: 'a',
-    props: {
-      ...props,
-      ...entryProps,
-      className: cn(
-        'flex size-full touch-manipulation flex-col rounded-xl text-start outline-hidden',
-        className,
-      ),
-    },
+    props: { ...props, ...entryProps },
   })
+
+  return (
+    <>
+      {link}
+      <EntryContent>{children}</EntryContent>
+    </>
+  )
 }
 
 type ResourceCardButtonProps = Omit<ComponentProps<'button'>, 'type' | keyof NamedByTitle> &
@@ -173,21 +187,17 @@ type ResourceCardButtonProps = Omit<ComponentProps<'button'>, 'type' | keyof Nam
 /** The card's action when it has no destination. `aria-describedby` adds to the status and description. */
 export function ResourceCardButton({
   className,
+  children,
   'aria-describedby': describedBy,
   ...props
 }: ResourceCardButtonProps) {
-  const entryProps = useEntryProps(describedBy)
+  const entryProps = useEntryProps(describedBy, className)
 
   return (
-    <button
-      type="button"
-      {...props}
-      {...entryProps}
-      className={cn(
-        'flex size-full touch-manipulation flex-col rounded-xl text-start outline-hidden',
-        className,
-      )}
-    />
+    <>
+      <button type="button" {...props} {...entryProps} />
+      <EntryContent>{children}</EntryContent>
+    </>
   )
 }
 

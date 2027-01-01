@@ -2,6 +2,7 @@ import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 import {
   ResourceCard,
+  ResourceCardButton,
   ResourceCardDescription,
   ResourceCardFooter,
   ResourceCardGrid,
@@ -63,6 +64,40 @@ it('lets a card replace the preset size that comes with its media', async () => 
   expect(description.paddingInlineStart).toBe('24px')
 })
 
+it.each(['link', 'button'] as const)(
+  'keeps the %s clickable through the heading and description',
+  async (role) => {
+    const content = (
+      <>
+        <ResourceCardHeader>
+          <ResourceCardTitle>Handbook</ResourceCardTitle>
+        </ResourceCardHeader>
+        <ResourceCardDescription>Team rules</ResourceCardDescription>
+      </>
+    )
+    const screen = await render(
+      <ResourceCardGrid>
+        <ResourceCard>
+          {role === 'link' ? (
+            <ResourceCardLink href="#rules">{content}</ResourceCardLink>
+          ) : (
+            <ResourceCardButton>{content}</ResourceCardButton>
+          )}
+        </ResourceCard>
+      </ResourceCardGrid>,
+    )
+
+    const entry = screen.getByRole(role, { name: 'Handbook', exact: true })
+    await expect.element(entry).toHaveAccessibleDescription('Team rules')
+    for (const text of ['Handbook', 'Team rules']) {
+      const part = screen.getByText(text).element()
+      expect(entry.element().contains(part)).toBe(false)
+      const { x, y, width, height } = part.getBoundingClientRect()
+      expect(document.elementFromPoint(x + width / 2, y + height / 2)).toBe(entry.element())
+    }
+  },
+)
+
 it('shows controls on a dimmed card at full strength while they have keyboard focus', async () => {
   // Real styles prove the parent's opacity does not wash out the control's focus outline.
   const screen = await render(
@@ -99,7 +134,7 @@ it.each(['icon', 'avatar'] as const)(
       <ResourceCardGrid data-testid="grid">
         <ResourceCard media={media}>
           <ResourceCardLink href="#">
-            <ResourceCardHeader>
+            <ResourceCardHeader data-testid="loaded-header">
               <ResourceCardTitle>Loaded</ResourceCardTitle>
             </ResourceCardHeader>
           </ResourceCardLink>
@@ -117,7 +152,7 @@ it.each(['icon', 'avatar'] as const)(
       paddingInlineStart: getComputedStyle(header).paddingInlineStart,
     })
     expect(measure(skeleton, skeleton.firstElementChild!)).toEqual(
-      measure(card, card.querySelector('a > div')!),
+      measure(card, screen.getByTestId('loaded-header').element()),
     )
     expect(getComputedStyle(skeleton.firstElementChild!).paddingTop).not.toBe('0px')
   },

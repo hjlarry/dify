@@ -91,9 +91,11 @@ it.each(['starred', 'catalog'] as const)(
     const actions = screen.getByTestId('app-card-actions')
     await expect.element(actions).toBeVisible()
     expect(actions.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(status.bottom)
-    const title = link.getByText(longName)
+    const title = screen.getByRole('heading', { name: longName })
     const text =
-      variant === 'starred' ? [title, link.getByText(author), link.getByText(/Edited at/)] : [title]
+      variant === 'starred'
+        ? [title, screen.getByText(author), screen.getByText(/Edited at/)]
+        : [title]
     for (const name of [`Star app: ${longName}`, `More actions for ${longName}`]) {
       const control = screen.getByRole('button', { name })
       await expect.element(control).toBeVisible()
@@ -113,7 +115,7 @@ it.each(['starred', 'catalog'] as const)(
     const screen = await renderCard(variant)
     const link = screen.getByRole('link', { name: longName })
     await expect.element(link).toBeVisible()
-    const title = link.getByText(longName).element()
+    const title = screen.getByRole('heading', { name: longName }).element()
     const width = title.getBoundingClientRect().width
     const badge = screen.getByText('Unpublished').element().getBoundingClientRect()
     await link.hover()
