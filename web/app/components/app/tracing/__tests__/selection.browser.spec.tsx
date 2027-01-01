@@ -5,6 +5,7 @@ import type {
 import { userEvent } from 'vite-plus/test/browser'
 import { render } from 'vitest-browser-react'
 import { createQueryClientWrapper } from '@/test/console/query-client'
+import { seedFeatures } from '@/test/console/query-data'
 import { createSystemFeaturesFixture } from '@/test/console/system-features'
 import { createDeferred } from '@/test/deferred'
 import { installFakeApi } from '@/test/fake-api'
@@ -52,7 +53,9 @@ it('preserves provider focus during an async save and allows keyboard selection 
     },
   })
   onTestFinished(fake)
-  const QueryProvider = createQueryClientWrapper(createTestQueryClient())
+  const client = createTestQueryClient()
+  seedFeatures(client)
+  const QueryProvider = createQueryClientWrapper(client)
   const { wrapper: NuqsProvider } = createNuqsTestWrapper({ hasMemory: true })
   const screen = await render(
     <QueryProvider>

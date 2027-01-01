@@ -23,6 +23,7 @@ describe('Workspace engine compatibility', () => {
       enable_snippets: false,
       enable_app_audio_toggles: false,
       enable_completion_create: false,
+      app_tracing_providers: ['langfuse', 'langsmith'],
     }
     const classic = zGetFeaturesResponse.parse(original)
     for (const name of Object.keys(flags)) expect(classic).not.toHaveProperty(name)

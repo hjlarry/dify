@@ -156,6 +156,7 @@ export const zConsoleFeatureResponse = z.object({
   enable_snippets: z.boolean().optional(),
   enable_app_audio_toggles: z.boolean().optional(),
   enable_completion_create: z.boolean().optional(),
+  app_tracing_providers: z.array(z.string()).optional(),
 })
 
 /**

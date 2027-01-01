@@ -45,6 +45,7 @@ export type ConsoleFeatureResponse = {
   enable_snippets?: boolean
   enable_app_audio_toggles?: boolean
   enable_completion_create?: boolean
+  app_tracing_providers?: Array<string>
 }
 
 export type ErrorResponse = {

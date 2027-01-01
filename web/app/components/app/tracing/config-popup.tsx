@@ -19,11 +19,11 @@ import { consoleQuery } from '@/service/console'
 import { TracingConfigPanel, TracingProviderGroups } from './config-panel'
 import { ProviderConfigModal } from './provider-config-modal'
 import { ProviderPanel } from './provider-panel'
-import { configurableProviders, hasProviderForm } from './providers'
 import { usesAgentTracePipeline } from './resource'
 import { AppContentAuthorization, TracePolicy } from './trace-policy'
 
 type ConfigPopupProps = {
+  providers: ConfigurableTracingProvider[]
   resource: NativeTracingResource
   configErrors?: Partial<Record<ConfigurableTracingProvider, ProviderConfigError>>
   readOnly: boolean
@@ -35,6 +35,7 @@ type ConfigPopupProps = {
 }
 
 export function ConfigPopup({
+  providers,
   resource,
   configErrors,
   readOnly,
@@ -48,7 +49,7 @@ export function ConfigPopup({
   const dialogActionsRef = useRef<DialogActions>(null)
   const firstInputRef = useRef<HTMLInputElement>(null)
   const enabled = policy?.enabled ?? false
-  const chosenProvider = hasProviderForm(policy?.tracing_provider) ? policy.tracing_provider : null
+  const chosenProvider = providers.find((provider) => provider === policy?.tracing_provider) ?? null
   const cannotEnable = !readOnly && !enabled && (!chosenProvider || !configs[chosenProvider])
   const switchDescription = readOnly
     ? t(($) => $['tracing.readOnly'])
@@ -78,8 +79,8 @@ export function ConfigPopup({
       : 'unavailable'
     : null
   const groups = [
-    configurableProviders.filter((provider) => !!configs[provider]),
-    configurableProviders.filter((provider) => !configs[provider]),
+    providers.filter((provider) => !!configs[provider]),
+    providers.filter((provider) => !configs[provider]),
   ] as const
   return (
     <Dialog<ConfigurableTracingProvider>

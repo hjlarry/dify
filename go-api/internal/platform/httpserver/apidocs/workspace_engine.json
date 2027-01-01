@@ -159,6 +159,12 @@
           },
           "enable_completion_create": {
             "type": "boolean"
+          },
+          "app_tracing_providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

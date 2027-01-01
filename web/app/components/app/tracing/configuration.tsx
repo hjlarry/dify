@@ -55,7 +55,14 @@ function NativeTracingConfiguration({
           input: { params: { app_id: resource.appId } },
         }),
   )
-  const providers = configurableProviders
+  const { data: providers } = useSuspenseQuery(
+    consoleQuery.features.get.queryOptions({
+      select: ({ app_tracing_providers: supported }) =>
+        resource.kind === 'app' && supported
+          ? configurableProviders.filter((provider) => supported.includes(provider))
+          : configurableProviders,
+    }),
+  )
   const configQueries = useQueries({
     queries: readOnly
       ? []
@@ -203,6 +210,7 @@ function NativeTracingConfiguration({
         className="border-none bg-transparent shadow-none"
       >
         <ConfigPopup
+          providers={providers}
           resource={resource}
           readOnly={readOnly}
           pending={pending}

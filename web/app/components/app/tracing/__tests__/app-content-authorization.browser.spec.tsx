@@ -2,6 +2,7 @@ import type { AppTraceResponse } from '@dify/contracts/api/console/apps/types.ge
 import { render } from 'vitest-browser-react'
 import { TEST_APP_ID } from '@/test/console/ids'
 import { createQueryClientWrapper } from '@/test/console/query-client'
+import { seedFeatures } from '@/test/console/query-data'
 import { createSystemFeaturesFixture } from '@/test/console/system-features'
 import { installFakeApi } from '@/test/fake-api'
 import { createNuqsTestWrapper } from '@/test/nuqs-testing'
@@ -44,7 +45,9 @@ function server(nativeTracingEnabled: boolean) {
 }
 
 async function setup(readOnly = false) {
-  const QueryProvider = createQueryClientWrapper(createTestQueryClient())
+  const client = createTestQueryClient()
+  seedFeatures(client)
+  const QueryProvider = createQueryClientWrapper(client)
   const { wrapper: NuqsProvider } = createNuqsTestWrapper({ hasMemory: true })
   return render(
     <QueryProvider>

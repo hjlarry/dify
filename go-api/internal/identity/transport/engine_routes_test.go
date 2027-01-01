@@ -3,6 +3,7 @@ package transport_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/google/uuid"
@@ -140,6 +141,9 @@ func TestEngineWorkspaceFeatures(t *testing.T) {
 		if d[k] != false {
 			t.Error(k, d[k])
 		}
+	}
+	if v := d["app_tracing_providers"]; !reflect.DeepEqual(v, []any{"langfuse", "langsmith"}) {
+		t.Errorf("unexpected tracing providers: %v", v)
 	}
 	if d["enable_workflow_v2_studio"] != true {
 		t.Error("dual studio", d["enable_workflow_v2_studio"])

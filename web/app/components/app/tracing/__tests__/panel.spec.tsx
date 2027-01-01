@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { consoleQuery } from '@/service/console'
 import { httpErrorFromResponse } from '@/service/http-error'
 import { createQueryClientWrapper } from '@/test/console/query-client'
+import { seedFeatures } from '@/test/console/query-data'
 import { createSystemFeaturesFixture } from '@/test/console/system-features'
 import { createDeferred } from '@/test/deferred'
 import { createNuqsTestWrapper } from '@/test/nuqs-testing'
@@ -105,8 +106,10 @@ function renderPanel({
   readOnly = false,
   searchParams = '',
   mode = 'chat',
-}: { readOnly?: boolean; searchParams?: string; mode?: AppMode } = {}) {
+  providers,
+}: { readOnly?: boolean; searchParams?: string; mode?: AppMode; providers?: string[] } = {}) {
   const client = createTestQueryClient()
+  seedFeatures(client, { app_tracing_providers: providers })
   client.setQueryData(
     consoleQuery.systemFeatures.get.queryKey(),
     createSystemFeaturesFixture({ agent_tracing_api_collection_enabled: agentTracingEnabled }),
@@ -143,6 +146,17 @@ async function openConfiguredPanel() {
 describe('Tracing overview panel', () => {
   beforeEach(() => {
     agentTracingEnabled = true
+  })
+
+  it('only loads and offers the workspace tracing providers', async () => {
+    mockServer()
+    renderPanel({ providers: ['langfuse'] })
+    await openConfiguredPanel()
+    const configs = request.mock.calls
+      .map(([, , { request: sent }]) => new URL(sent.url))
+      .filter((url) => url.pathname.endsWith('/trace-config'))
+    expect(configs.map((url) => url.searchParams.get('tracing_provider'))).toEqual(['langfuse'])
+    expect(screen.queryByText('app.tracing.langsmith.title')).not.toBeInTheDocument()
   })
 
   it.each(['workflow', 'advanced-chat'] as const)(
