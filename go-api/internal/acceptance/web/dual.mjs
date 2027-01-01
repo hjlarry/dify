@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, localContext, web, withBrowser } from './client.mjs'
+import { api, localContext, submit, web, withBrowser } from './client.mjs'
 import { preference, switchTo } from './workspace-version.mjs'
 
 // No console cookies are sent to the Service API.
@@ -27,7 +27,7 @@ async function publishEcho(call) {
   const { token } = await call('POST', path + '/api-keys', {}, 201)
   const { site } = await call('GET', path)
   assert.ok(site.access_token)
-  return { token, url: web + '/workflow/' + site.access_token }
+  return { id: app.id, token, url: web + '/workflow/' + site.access_token }
 }
 
 async function prepareControl({ call, tenant }, control) {
@@ -49,7 +49,7 @@ async function prepareControl({ call, tenant }, control) {
   }
 }
 
-async function runEcho(context, token, engine) {
+async function runEcho(context, token, engine, output = 'echo') {
   const client = await context.browser().newContext()
   try {
     const query = 'echo-' + Date.now()
@@ -62,11 +62,34 @@ async function runEcho(context, token, engine) {
     assert.equal(res.status(), 200)
     const { data } = await res.json()
     assert.equal(data.status, 'succeeded')
-    assert.equal(data.outputs.echo, query)
+    assert.deepEqual(data.outputs, { [output]: query })
   }
   finally {
     await client.close()
   }
+}
+
+// spec: workspace-engine-selection/edit-a-prompt-and-reopen-in-classic
+async function checkPublishedOutput({ p, button, context }, id, token) {
+  const path = '/apps/' + id + '/workflows/'
+  await p.goto(web + '/app/' + id + '/workflow')
+  await button('Output').click()
+  const name = p.getByRole('textbox', { name: /start\.query/ })
+  assert.equal(await name.inputValue(), 'echo')
+  await name.fill('reply')
+  await submit(p, 'POST', path + 'draft', () => button('Save').click())
+  await p.reload()
+  await button('Output').click()
+  assert.equal(await name.inputValue(), 'reply')
+  await runEcho(context, token, 'go')
+
+  await button('Publish').click()
+  const dialog = p.getByRole('alertdialog')
+  await submit(p, 'POST', path + 'publish', () =>
+    dialog.getByRole('button', { name: 'Publish' }).click())
+  await dialog.waitFor({ state: 'hidden' })
+  await runEcho(context, token, 'go', 'reply')
+  await p.goto(web + '/apps?settings=workspace-version')
 }
 
 async function visit(page, url, engine) {
@@ -98,7 +121,8 @@ await withBrowser(async (ui) => {
   const account = await call('GET', 'account/profile')
   const start = await call('GET', preference)
   const control = process.argv[2] ? await prepareControl(ui, process.argv[2]) : null
-  const { token, url } = await publishEcho(call)
+  const { id, token, url } = await publishEcho(call)
+  let output = 'echo'
   const guest = await localContext(context.browser())
   const visitor = await guest.newPage()
   const errors = []
@@ -121,10 +145,14 @@ await withBrowser(async (ui) => {
       assert.equal(profile.status(), 200)
       assert.equal(profile.headers()['x-dify-engine'], engine)
       assert.equal((await profile.json()).id, account.id)
-      await runEcho(context, token, engine)
+      await runEcho(context, token, engine, output)
       if (control)
         await runEcho(context, control.token, control.engine)
       await visit(visitor, url, engine)
+      if (engine === 'go') {
+        await checkPublishedOutput(ui, id, token)
+        output = 'reply'
+      }
       console.log('Workspace settings, authenticated profile, WebApp and Service API workflow', engine)
     }
     if (control)
