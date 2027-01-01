@@ -2,8 +2,12 @@ package usecase
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/langgenius/dify/go-api/internal/identity/domain"
+	"github.com/langgenius/dify/go-api/internal/platform/crypto"
 )
 
 type WorkspaceEngine struct {
@@ -42,4 +46,46 @@ func (c *Console) WorkspaceEngine(ctx context.Context, actor domain.ConsoleSubje
 	result.Preference = rules.Preference
 	result.PendingApprovals, err = c.Engines.PendingApprovals(ctx, actor.ID)
 	return result, err
+}
+
+// WebRouteApp disambiguates reused site codes on upgraded installations.
+// The actual WebApp handler still validates the full visitor session.
+func (c *Console) WebRouteApp(code, token string) string {
+	if code == "" || token == "" || c.Config.SecretKey == "" {
+		return ""
+	}
+	claims, err := crypto.VerifyHS256JWT(token, c.Config.SecretKey, time.Now())
+	if err != nil || claims["sub"] != webPurpose || claims["app_code"] != code {
+		return ""
+	}
+	app, _ := claims["app_id"].(string)
+	if uuid.Validate(app) != nil {
+		return ""
+	}
+	return app
+}
+
+// RouteEngine is a read-only routing hint. The upstream must still authenticate
+// the complete request. Any inconclusive decision keeps it on classic.
+func (c *Console) RouteEngine(ctx context.Context, who domain.EngineIdentity) string {
+	if who.Key == "" && (who.Kind != domain.EngineSite || who.AppID == "") {
+		return domain.ClassicEngine
+	}
+	if who.Kind == domain.EngineAccount {
+		id, err := c.verifiedAccount(who.Key, "", "", false)
+		if err != nil {
+			return domain.ClassicEngine
+		}
+		who.Key = id
+	}
+	tenant, err := c.Engines.RouteTenant(ctx, who)
+	if err != nil || tenant == "" {
+		return domain.ClassicEngine
+	}
+	rules, err := c.Engines.Rules(ctx, tenant)
+	if err != nil {
+		return domain.ClassicEngine
+	}
+	engine, _ := rules.EngineFor(tenant)
+	return engine
 }

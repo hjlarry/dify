@@ -60,6 +60,7 @@ func NewOpenAPI(c Console) *OpenAPI {
 // Stamp also covers preflight requests and errors outside the mux.
 func (o *OpenAPI) Stamp(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Dify-Engine", domain.GoEngine)
 		w.Header().Set("X-Version", domain.InstalledVersion)
 		w.Header().Set("X-Env", cmp.Or(o.Auth.Config.DeployEnv, "PRODUCTION"))
 		if !o.Auth.Config.DisableOpenAPI && strings.HasPrefix(r.URL.Path, "/openapi/v1/") {

@@ -22,6 +22,7 @@ const bodyLimit = 1 << 20
 
 func (c Console) Register(mux *http.ServeMux) {
 	if c.Auth.Engines != nil {
+		mux.HandleFunc("GET /internal/engine-route", c.engineRoute)
 		mux.HandleFunc("GET "+prefix+"workspaces/current/engine-preference", c.Required(c.workspaceEngine))
 		mux.HandleFunc("PUT "+prefix+"workspaces/current/engine-preference", c.Required(c.workspaceEngine))
 	}

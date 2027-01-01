@@ -614,6 +614,11 @@ type Querier interface {
 	EndExecution(ctx context.Context, arg EndExecutionParams) (int64, error)
 	EndExpiredCallWait(ctx context.Context, arg EndExpiredCallWaitParams) (int64, error)
 	EndSegmentSummary(ctx context.Context, arg EndSegmentSummaryParams) (int64, error)
+	// Routing must not switch workspaces, take write locks or touch last-active.
+	EngineAccountTenant(ctx context.Context, account string) (string, error)
+	EngineTriggerTenants(ctx context.Context, endpoint string) ([]string, error)
+	// Only read ownership. The actual handler selects the published or draft graph.
+	EngineWebhookTenant(ctx context.Context, webhook string) (string, error)
 	EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallParams) (string, error)
 	EnqueueConversationDeletion(ctx context.Context, arg EnqueueConversationDeletionParams) error
 	EnqueuePluginDefaults(ctx context.Context, arg EnqueuePluginDefaultsParams) error

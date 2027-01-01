@@ -38,7 +38,30 @@ func (r EngineRules) EngineFor(tenant string) (engine, source string) {
 	return ClassicEngine, "default"
 }
 
+// EngineIdentity is used only to identify the workspace for a new request.
+// It confers no permissions on the eventual handler.
+type EngineIdentity struct {
+	Kind  EngineIdentityKind
+	Key   string
+	AppID string
+}
+
+type EngineIdentityKind uint8
+
+const (
+	EngineAccount EngineIdentityKind = iota + 1
+	EngineService
+	EngineDataset
+	EngineSite
+	EngineForm
+	EngineMCP
+	EngineKnowledge
+	EngineWebhook
+	EnginePlugin
+)
+
 type EngineStore interface {
+	RouteTenant(context.Context, EngineIdentity) (string, error)
 	Rules(ctx context.Context, tenant string) (EngineRules, error)
 	Choose(ctx context.Context, actor ConsoleSubject, engine string) error
 	PendingApprovals(ctx context.Context, tenant string) (int64, error)

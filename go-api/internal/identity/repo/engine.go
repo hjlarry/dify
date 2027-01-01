@@ -23,6 +23,7 @@ type EngineStore struct {
 	cache  *redis.Client
 	prefix string
 	local  *lru.Cache
+	owners *lru.Cache
 }
 
 type cachedEngine struct {
@@ -35,7 +36,8 @@ func NewEngineStore(db *pgxpool.Pool, cache *redis.Client, prefix string) *Engin
 		prefix += ":"
 	}
 	local, _ := lru.New(4096)
-	return &EngineStore{db: db, cache: cache, prefix: prefix + "engine_route:", local: local}
+	owners, _ := lru.New(8192)
+	return &EngineStore{db: db, cache: cache, prefix: prefix + "engine_route:", local: local, owners: owners}
 }
 
 func (s *EngineStore) PendingApprovals(ctx context.Context, tenant string) (int64, error) {

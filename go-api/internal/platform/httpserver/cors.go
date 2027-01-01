@@ -11,7 +11,7 @@ import (
 
 const (
 	methods              = "GET, PUT, POST, DELETE, OPTIONS, PATCH"
-	exposed              = "X-Version, X-Env, X-Trace-Id, Content-Disposition, X-Dify-Catalog"
+	exposed              = "X-Version, X-Env, X-Trace-Id, Content-Disposition, X-Dify-Catalog, X-Dify-Engine"
 	baseHeaders          = "Content-Type, X-App-Code, X-App-Passport"
 	serviceHeaders       = baseHeaders + ", Authorization"
 	authenticatedHeaders = serviceHeaders + ", X-CSRF-Token, Idempotency-Key, X-Request-ID, X-Trace-ID"
