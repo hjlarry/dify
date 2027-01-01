@@ -114,7 +114,7 @@ const CreatorsFilter = ({ value, onChange }: CreatorsFilterProps) => {
                 return (
                   <>
                     <span aria-hidden="true" className="flex min-w-0 items-center">
-                      <span className="px-1 system-sm-regular text-text-tertiary">
+                      <span className="px-1 system-sm-regular text-text-secondary">
                         {creatorFilterLabel}
                       </span>
                       {count > 0 ? (

@@ -50,7 +50,7 @@ export function RosterSortSelect() {
           <span
             id={sortLabelId}
             aria-hidden="true"
-            className="shrink-0 font-normal text-text-tertiary"
+            className="shrink-0 font-normal text-text-secondary"
           >
             {sortByLabel}
           </span>{' '}

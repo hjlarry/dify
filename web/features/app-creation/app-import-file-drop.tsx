@@ -29,7 +29,7 @@ export function AppImportFileDrop({ className, ...props }: AppImportFileDropProp
 /** Tells users they can drop a file on the surrounding `AppImportFileDrop`; highlights while they drag. */
 export function AppImportFileDropHint({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center justify-center gap-2 py-4 text-text-quaternary group-data-dragging/app-import-drop:text-text-accent">
+    <div className="flex items-center justify-center gap-2 py-4 text-text-secondary group-data-dragging/app-import-drop:text-text-accent">
       <span aria-hidden className="i-ri-drag-drop-line size-4" />
       <span className="system-xs-regular">{children}</span>
     </div>

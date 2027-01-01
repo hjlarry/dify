@@ -138,9 +138,9 @@ export default function ProviderAddedCard({
       data-testid="provider-added-card"
       className={cn(
         'rounded-xl border-[0.5px] border-divider-regular bg-third-party-model-bg-default shadow-xs',
-        currentProviderName === 'langgenius/openai/openai' && 'bg-third-party-model-bg-openai',
+        currentProviderName === 'langgenius/openai/openai' && 'bg-third-party-model-bg-openai/25',
         currentProviderName === 'langgenius/anthropic/anthropic' &&
-          'bg-third-party-model-bg-anthropic',
+          'bg-third-party-model-bg-anthropic/25',
       )}
     >
       <div className="flex rounded-t-xl py-2 ps-3 pe-2">

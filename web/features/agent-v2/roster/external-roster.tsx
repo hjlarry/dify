@@ -327,7 +327,7 @@ function ExternalRosterSession({ guideDialog }: ExternalRosterProps) {
                     <span
                       id={sortLabelId}
                       aria-hidden
-                      className="shrink-0 font-normal text-text-tertiary"
+                      className="shrink-0 font-normal text-text-secondary"
                     >
                       {t(($) => $['roster.sort.label'])}
                     </span>

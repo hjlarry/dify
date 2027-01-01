@@ -108,7 +108,7 @@ export function CreatorFilter({ value, onChange }: CreatorFilterProps) {
                   : []
                 return (
                   <>
-                    <span className="px-1 system-sm-regular text-text-tertiary">{label}</span>
+                    <span className="px-1 system-sm-regular text-text-secondary">{label}</span>
                     {visibleCreators.length > 0 ? (
                       <AvatarGroup size="xs">
                         {visibleCreators.slice(0, 3).map((creator) => (
@@ -120,7 +120,7 @@ export function CreatorFilter({ value, onChange }: CreatorFilterProps) {
                       </AvatarGroup>
                     ) : null}
                     {count > 0 ? (
-                      <span className="px-1 text-xs font-medium text-text-tertiary">+{count}</span>
+                      <span className="px-1 text-xs font-medium text-text-secondary">+{count}</span>
                     ) : null}
                   </>
                 )
