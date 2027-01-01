@@ -13,7 +13,7 @@ import (
 )
 
 func (s *Service) callPolicy() usecase.CallPolicy {
-	return usecase.CallPolicy{Store: s.Runs, Enterprise: s.Providers.Auth.Enterprise, RBAC: s.Providers.Auth.Config.RBACEnabled}
+	return usecase.CallPolicy{Store: s.Runs, Enterprise: s.Providers.Auth.Enterprise, RBAC: s.Providers.Auth.Config.RBACEnabled, ExternalEnabled: s.Providers.Auth.Config.ExternalAgents.Enabled}
 }
 
 func (s *Service) registerCalls(ctx context.Context, r nodes.NativeRequest, plan *domain.TemporaryPlan, files []engine.File) (domain.CallParent, error) {

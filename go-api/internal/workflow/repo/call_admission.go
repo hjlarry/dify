@@ -34,6 +34,18 @@ func callPredecessor(ctx context.Context, q *sqlc.Queries, p domain.CallParent, 
 	if !v.Finished {
 		return v, domain.ErrCallUnfinished
 	}
+	if a.Target.Kind == "external" {
+		if v.Busy {
+			return v, domain.ErrCallBusy
+		}
+		if !v.CurrentGeneration {
+			return v, domain.CallError("external_context_stale")
+		}
+		_, err := q.ExternalCallContinuation(ctx, sqlc.ExternalCallContinuationParams{Tenant: p.Tenant, Previous: a.Previous, ContextID: v.ContextID, Agent: a.Target.ID, Pin: v.Pin, Actor: p.User, App: p.App, ActorRole: p.StoredRole()})
+		if err != nil {
+			return v, noRow(err, domain.CallError("external_context_unavailable"))
+		}
+	}
 	if !v.Pinned || v.Pin == "" {
 		return v, domain.ErrCallPin
 	}
@@ -163,7 +175,7 @@ func (s Runs) AdmitCall(ctx context.Context, p domain.CallParent, a domain.CallA
 			return domain.ErrCallLimit
 		}
 		switch a.Target.Kind {
-		case "dify":
+		case "dify", "external":
 			if !slices.Contains(p.Config.Targets, a.Target) || p.Agent == a.Target.ID {
 				return domain.ErrTargetForbidden
 			}

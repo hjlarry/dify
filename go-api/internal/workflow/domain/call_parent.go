@@ -21,6 +21,8 @@ type CallTarget struct {
 	ID   string `json:"id"`
 }
 
+func (t CallTarget) Roster() bool { return t.Kind == "dify" || t.Kind == "external" }
+
 type TemporaryPlan struct {
 	Snapshot string         `json:"configuration_id"`
 	Kind     string         `json:"configuration_kind"`
@@ -100,11 +102,12 @@ func NewCallConfig(snapshot string, soul AgentSoul, origin string, uploads []str
 		kind, _ := ref["kind"].(string)
 		id, _ := ref["agent_id"].(string)
 		parsed, err := uuid.Parse(id)
-		if kind != "dify" || err != nil || seen[parsed.String()] {
+		target := CallTarget{Kind: kind, ID: parsed.String()}
+		if !target.Roster() || err != nil || seen[parsed.String()] {
 			return CallConfig{}, ErrAgentRequest
 		}
 		seen[parsed.String()] = true
-		cfg.Targets = append(cfg.Targets, CallTarget{Kind: kind, ID: parsed.String()})
+		cfg.Targets = append(cfg.Targets, target)
 	}
 	slices.SortFunc(cfg.Targets, func(a, b CallTarget) int { return strings.Compare(a.ID, b.ID) })
 	for _, id := range uploads {
@@ -169,7 +172,7 @@ func (p CallParent) Valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, t := range p.Config.Targets {
-		if t.Kind != "dify" || uuid.Validate(t.ID) != nil || seen[t.ID] {
+		if !t.Roster() || uuid.Validate(t.ID) != nil || seen[t.ID] {
 			return false
 		}
 		seen[t.ID] = true

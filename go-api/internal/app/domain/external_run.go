@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
+	run "github.com/langgenius/dify/go-api/internal/workflow/domain"
 )
 
 var (
@@ -21,6 +22,7 @@ var (
 )
 
 type ExternalRuntime interface {
+	QueueExternalCall(context.Context, run.CallWork, *ExternalRun, string) error
 	ReadyExternalDebug(context.Context) (*ExternalRun, string, error)
 	EnterExternalNode(context.Context, ExternalNodeRequest) (*ExternalRun, error)
 	StartExternal(context.Context, *ExternalRun) (*ExternalRun, error)
@@ -197,6 +199,10 @@ func (v *ExternalRun) Scope() Scope {
 }
 
 func (v *ExternalRun) Key() string {
+	if v.Owner.Origin == "agent_call" {
+		data, _ := json.Marshal([]string{"agent_call", v.ID})
+		return ExternalDigest(string(data))
+	}
 	data, _ := json.Marshal([]any{v.Owner.App, v.Identity.ID, v.Identity.Frame, v.Sequence})
 	return ExternalDigest(string(data))
 }

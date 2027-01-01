@@ -112,7 +112,7 @@ const lockResultReceipt = `-- name: LockResultReceipt :one
 SELECT coalesce(c.delivery_checkpoint,'')::text AS checkpoint,(c.delivery_consumed_at IS NOT NULL)::boolean AS consumed
 FROM agent_calls c
 WHERE c.tenant_id=$1::text::uuid AND c.parent_run_id=$2::text::uuid
- AND c.root_run_id=$3::text::uuid AND c.id=$4::text::uuid AND c.target_kind IN ('dify','temporary')
+ AND c.root_run_id=$3::text::uuid AND c.id=$4::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND c.delivery_token=$5::text::uuid AND c.terminal_at IS NOT NULL AND c.delivery_offered_at IS NOT NULL FOR UPDATE
 `
 

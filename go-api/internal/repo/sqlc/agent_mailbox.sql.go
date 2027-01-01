@@ -13,7 +13,7 @@ const agentCallDispatchOwner = `-- name: AgentCallDispatchOwner :one
 SELECT p.id, p.tenant_id, p.app_id, p.root_run_id, p.parent_agent_id, p.principal_kind, p.principal_id, p.surface, p.deadline_at, p.conversation_id, p.workflow_run_id, p.parent_node_execution_id, p.parent_call_id, p.closed_at, p.config, p.native_run_id, p.app_task_id, p.source_message_id, p.trace_run_id, p.trace_invocation_id, p.trace_capture_agent, p.trace_capture_content, p.output_sealed_at FROM agent_call_parent_runs p JOIN agent_calls c
  ON p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
 WHERE c.id=$1::text::uuid AND c.dispatch_token=$2::text::uuid
- AND c.target_kind IN ('dify','temporary')
+ AND c.target_kind IN ('dify','temporary','external')
 `
 
 type AgentCallDispatchOwnerParams struct {
@@ -262,7 +262,7 @@ func (q *Queries) LastAgentCallSupplement(ctx context.Context, arg LastAgentCall
 const lockAgentCall = `-- name: LockAgentCall :one
 SELECT c.id, c.tenant_id, c.parent_run_id, c.root_run_id, c.target_kind, c.target_id, c.idempotency_digest, c.request_fingerprint, c.status, c.context_id, c.context_generation, c.previous_call_id, c.snapshot_id, c.input_data, c.material_ids, c.dispatch_token, c.execution_ref, c.stop_requested_at, c.stop_confirmed_at, c.terminal_key, c.terminal_fingerprint, c.terminal_reason, c.output_data, c.terminal_at, c.delivery_token, c.delivery_offered_at, c.delivery_consumed_at, c.delivery_checkpoint, c.created_at, c.output_format, c.deadline_at, c.wait_ended_at, c.wait_ended_reason, c.stop_requested_reason, c.stop_confirmed_source, c.last_execution_state, c.terminal_message_sequence, c.dispatch_lease_until, c.capacity_parent_call_id, c.next_poll_at, c.poll_token, c.event_cursor, c.cancel_dispatched_at, c.external_supplement_sequence, c.log_input, c.log_output, c.task_name, c.output_file_slots, c.input_closed_sequence, c.input_closed_at FROM agent_calls c WHERE c.tenant_id=$1::text::uuid
  AND c.root_run_id=$2::text::uuid AND c.parent_run_id=$3::text::uuid
- AND c.id=$4::text::uuid AND c.target_kind IN ('dify','temporary') FOR UPDATE
+ AND c.id=$4::text::uuid AND c.target_kind IN ('dify','temporary','external') FOR UPDATE
 `
 
 type LockAgentCallParams struct {

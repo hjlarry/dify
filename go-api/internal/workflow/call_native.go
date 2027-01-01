@@ -199,5 +199,5 @@ func (s *Service) CallWorker() (usecase.CallWorker, error) {
 		return usecase.CallWorker{}, domain.ErrAgentUnavailable
 	}
 	limits := s.limits()
-	return usecase.CallWorker{Queue: s.Runs, Runtime: s, Backend: backend, Lease: limits.Lease, Retry: limits.Retry}, nil
+	return usecase.CallWorker{Queue: s.Runs, Runtime: s, Backend: backend, External: s.ExternalCalls, Lease: limits.Lease, Retry: limits.Retry}, nil
 }

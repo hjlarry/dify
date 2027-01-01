@@ -13,27 +13,28 @@ import (
 
 const agentCallCapacity = `-- name: AgentCallCapacity :one
 WITH slots AS (
- SELECT c.id,c.root_run_id,c.capacity_parent_call_id,p.parent_call_id,c.stop_requested_at,
+ SELECT c.id,c.target_kind,c.root_run_id,c.capacity_parent_call_id,p.parent_call_id,c.stop_requested_at,
  (c.dispatch_token IS NOT NULL AND c.terminal_at IS NULL AND c.status IN ('running','dispatching')
  AND coalesce(c.deadline_at,p.deadline_at)>timezone('UTC',statement_timestamp())-interval '1 minute') AS busy,
  (c.status='queued' AND c.stop_requested_at IS NULL AND p.closed_at IS NULL AND p.output_sealed_at IS NULL
  AND p.deadline_at>timezone('UTC',statement_timestamp())
  AND coalesce(c.deadline_at,p.deadline_at)>timezone('UTC',statement_timestamp())
- AND (c.created_at,c.id)<($3::timestamp,$4::text::uuid)) AS older
+ AND (c.created_at,c.id)<($4::timestamp,$5::text::uuid)) AS older
  FROM agent_calls c JOIN agent_call_parent_runs p
  ON p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
- WHERE c.tenant_id=$5::text::uuid AND c.target_kind IN ('dify','temporary')
+ WHERE c.tenant_id=$6::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND c.status IN ('queued','dispatching','running') AND c.terminal_at IS NULL)
 SELECT count(*) FILTER (WHERE busy AND capacity_parent_call_id IS NULL) AS occupied,
- count(*) FILTER (WHERE older) AS earlier,
- count(*) FILTER (WHERE busy AND root_run_id=$1::text::uuid AND stop_requested_at IS NULL
- AND id=nullif($2::text,'')::uuid) AS owner_active,
- count(*) FILTER (WHERE (busy AND root_run_id=$1::text::uuid AND capacity_parent_call_id=nullif($2::text,'')::uuid)
- OR (older AND parent_call_id=nullif($2::text,'')::uuid)) AS borrowers
+ count(*) FILTER (WHERE older AND (target_kind='external')=($1::text='external')) AS earlier,
+ count(*) FILTER (WHERE busy AND root_run_id=$2::text::uuid AND stop_requested_at IS NULL
+ AND id=nullif($3::text,'')::uuid) AS owner_active,
+ count(*) FILTER (WHERE (busy AND root_run_id=$2::text::uuid AND capacity_parent_call_id=nullif($3::text,'')::uuid)
+ OR (older AND parent_call_id=nullif($3::text,'')::uuid)) AS borrowers
 FROM slots
 `
 
 type AgentCallCapacityParams struct {
+	Kind     string           `json:"kind"`
 	Root     string           `json:"root"`
 	Owner    string           `json:"owner"`
 	QueuedAt pgtype.Timestamp `json:"queued_at"`
@@ -50,6 +51,7 @@ type AgentCallCapacityRow struct {
 
 func (q *Queries) AgentCallCapacity(ctx context.Context, arg AgentCallCapacityParams) (AgentCallCapacityRow, error) {
 	row := q.db.QueryRow(ctx, agentCallCapacity,
+		arg.Kind,
 		arg.Root,
 		arg.Owner,
 		arg.QueuedAt,
@@ -69,7 +71,7 @@ func (q *Queries) AgentCallCapacity(ctx context.Context, arg AgentCallCapacityPa
 const agentWorkOwner = `-- name: AgentWorkOwner :one
 SELECT p.id, p.tenant_id, p.app_id, p.root_run_id, p.parent_agent_id, p.principal_kind, p.principal_id, p.surface, p.deadline_at, p.conversation_id, p.workflow_run_id, p.parent_node_execution_id, p.parent_call_id, p.closed_at, p.config, p.native_run_id, p.app_task_id, p.source_message_id, p.trace_run_id, p.trace_invocation_id, p.trace_capture_agent, p.trace_capture_content, p.output_sealed_at FROM agent_calls c JOIN agent_call_parent_runs p
  ON p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
-WHERE c.id=$1::text::uuid AND c.target_kind IN ('dify','temporary')
+WHERE c.id=$1::text::uuid AND c.target_kind IN ('dify','temporary','external')
 `
 
 func (q *Queries) AgentWorkOwner(ctx context.Context, callID string) (AgentCallParentRun, error) {

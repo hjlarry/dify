@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	"golang.org/x/text/cases"
@@ -11,8 +12,9 @@ import (
 // inputs and skill identities belong in the model-facing candidate list.
 type CallRelease struct {
 	Agent, App, Creator, Name, Snapshot, Summary, Home string
-	Config                                             string    `json:"-"`
-	Soul                                               AgentSoul `json:"-"`
+	Config                                             string         `json:"-"`
+	Soul                                               AgentSoul      `json:"-"`
+	ExternalCard                                       map[string]any `json:"-"`
 	SkillIDs                                           []string
 }
 
@@ -27,6 +29,12 @@ func (r CallRelease) SupportsFiles() bool {
 }
 
 func (r CallRelease) card(name string) map[string]any {
+	if r.ExternalCard != nil {
+		card := maps.Clone(r.ExternalCard)
+		delete(card, "version")
+		card["target_id"], card["target_kind"], card["name"] = r.Agent, "external", name
+		return card
+	}
 	inputs, skills := []any{}, []any{}
 	inputModes := []string{"text/plain"}
 	if r.SupportsFiles() {
@@ -64,7 +72,11 @@ func CallLayer(capability string, temporary bool, releases []CallRelease) (Agent
 	for _, r := range releases {
 		name := r.Name
 		if counts[key(name)] > 1 {
-			suffix := "dify " + r.Agent[max(0, len(r.Agent)-8):]
+			kind := "dify"
+			if r.ExternalCard != nil {
+				kind = "external"
+			}
+			suffix := kind + " " + r.Agent[max(0, len(r.Agent)-8):]
 			name = r.Name + " (" + suffix + ")"
 			for n := 2; counts[key(name)] > 0; n++ {
 				name = fmt.Sprintf("%s (%s #%d)", r.Name, suffix, n)

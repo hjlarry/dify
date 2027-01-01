@@ -22,7 +22,7 @@ FROM agent_calls k LEFT JOIN agent_call_execution_usage u ON u.tenant_id=k.tenan
  AND u.execution_id=CASE WHEN replace(k.execution_ref,'-','') ~ '^[A-Fa-f0-9]{32}$'
      THEN replace(k.execution_ref,'-','')::uuid END
 WHERE k.tenant_id=$1::text::uuid AND k.root_run_id=$2::text::uuid
- AND k.parent_run_id=ANY($3::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
+ AND k.parent_run_id=ANY($3::text[]::uuid[]) AND k.target_kind IN ('dify','temporary','external')
  AND ($4::text='' OR k.id>nullif($4::text,'')::uuid)
 ORDER BY k.id LIMIT 100
 `
@@ -412,7 +412,7 @@ SELECT k.id::text AS call_id,k.parent_run_id::text AS parent,k.target_id::text A
 FROM agent_calls k JOIN agent_call_parent_runs p ON p.tenant_id=k.tenant_id AND p.root_run_id=k.root_run_id AND p.id=k.parent_run_id
 WHERE k.tenant_id=$2::text::uuid
  AND k.root_run_id=coalesce(nullif($1::text,'')::uuid,k.parent_run_id)
- AND k.parent_run_id=ANY($3::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
+ AND k.parent_run_id=ANY($3::text[]::uuid[]) AND k.target_kind IN ('dify','temporary','external')
  AND ($4::text='' OR k.id=nullif($4::text,'')::uuid)
  AND (NOT $5::boolean OR k.status NOT IN ('queued','dispatching','running'))
  AND ($6::text='' OR (k.created_at,k.id)>

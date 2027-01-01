@@ -74,7 +74,7 @@ const directLogCallOwner = `-- name: DirectLogCallOwner :one
 SELECT k.parent_run_id::text AS parent FROM agent_calls k
 WHERE k.id=$1::text::uuid AND k.tenant_id=$2::text::uuid
  AND k.root_run_id=$3::text::uuid AND k.parent_run_id=ANY($4::text[]::uuid[])
- AND k.target_kind IN ('dify','temporary')
+ AND k.target_kind IN ('dify','temporary','external')
 `
 
 type DirectLogCallOwnerParams struct {

@@ -33,7 +33,15 @@ type CallRuntime interface {
 	CheckpointCall(context.Context, domain.CallWork, domain.AgentEvent) error
 }
 
+// ExternalCalls registers a durable transport command and binds execution_ref
+// in one transaction. No external HTTP request is made by the Call worker.
+type ExternalCalls interface {
+	QueueExternalCall(context.Context, domain.CallWork) error
+	ObserveExternalCall(context.Context, domain.CallWork, bool) (domain.ExternalCallEvent, error)
+}
+
 type CallWorker struct {
+	External     ExternalCalls
 	Queue        CallQueue
 	Backend      domain.CallBackend
 	Runtime      CallRuntime
@@ -69,6 +77,17 @@ func (w CallWorker) submit(ctx context.Context, work domain.CallWork) error {
 	d := work.CallPermit
 	if !work.SubmissionAllowed(time.Now()) {
 		return w.Queue.RejectCall(ctx, d, "parent_not_active")
+	}
+	if work.Record.Target.Kind == "external" {
+		if w.External == nil {
+			return w.Queue.RejectCall(ctx, d, "external_execution_unavailable")
+		}
+		err := w.External.QueueExternalCall(ctx, work)
+		var denial domain.CallError
+		if errors.As(err, &denial) {
+			return w.Queue.RejectCall(ctx, d, string(denial))
+		}
+		return err
 	}
 	req, err := w.Runtime.PrepareCall(ctx, work)
 	if err != nil {
@@ -123,6 +142,16 @@ func (w CallWorker) recover(ctx context.Context, work domain.CallWork) error {
 	d := work.CallPermit
 	reserved, err := w.Queue.ReserveCallLookup(ctx, d, w.Lease, w.Retry)
 	if err != nil || !reserved {
+		return err
+	}
+	if work.Record.Target.Kind == "external" {
+		// Registration and binding are atomic. After the lease expires an
+		// unbound attempt cannot have sent a message. RejectCall locks and
+		// rechecks execution_ref before it releases the context.
+		err = w.Queue.RejectCall(ctx, d, "external_dispatch_expired")
+		if errors.Is(err, domain.ErrDispatchStarted) {
+			return nil
+		}
 		return err
 	}
 	stopping := !work.Record.StopRequested.IsZero()
@@ -180,6 +209,36 @@ func (w CallWorker) observe(ctx context.Context, d domain.CallPermit) (err error
 		}
 	}
 	afterGrace := !now.Before(boundary.Add(time.Minute))
+	if r.Target.Kind == "external" {
+		if w.External == nil || r.Execution != d.ID {
+			return w.Queue.UncertainCall(ctx, d, "external_execution_unavailable", false)
+		}
+		stop := due && !o.StopSent
+		event, e := w.External.ObserveExternalCall(ctx, work, stop)
+		if e != nil {
+			if afterGrace {
+				return w.Queue.UncertainCall(ctx, d, "external_outcome_unavailable", false)
+			}
+			return e
+		}
+		if stop {
+			if e = w.Queue.RecordCallCancellation(ctx, d); e != nil {
+				return e
+			}
+		}
+		if event.Terminal != nil {
+			err = w.Queue.FinishCall(ctx, d, *event.Terminal)
+			finished = err == nil
+			return err
+		}
+		if event.Unknown != "" {
+			return w.Queue.UncertainCall(ctx, d, event.Unknown, false)
+		}
+		if afterGrace {
+			return w.Queue.UncertainCall(ctx, d, "external_terminal_unconfirmed", false)
+		}
+		return nil
+	}
 	cancelDue := func() error {
 		if due && !o.StopSent && w.Backend.Cancel(ctx, r.Execution, "parent_stop_requested") == nil {
 			return w.Queue.RecordCallCancellation(ctx, d)

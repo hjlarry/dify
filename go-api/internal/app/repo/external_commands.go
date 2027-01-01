@@ -99,8 +99,12 @@ func (s *Store) ClaimExternal(ctx context.Context, now time.Time, lease time.Dur
 			_, err = tx.Exec(ctx, "UPDATE external_agent_commands SET state='done',lease_token=NULL,lease_until=NULL WHERE id=$1 AND tenant_id=$2", c.ID, v.Owner.Tenant)
 			return err
 		}
-		if !c.Background && v.Identity.WorkflowRun != "" && v.Owner.Origin != "agent_call" {
-			active, err := externalWorkflowActive(ctx, tx, v)
+		if !c.Background && (v.Identity.WorkflowRun != "" || v.Owner.Origin == "agent_call") {
+			check := externalWorkflowActive
+			if v.Owner.Origin == "agent_call" {
+				check = externalCallActive
+			}
+			active, err := check(ctx, tx, v)
 			if err != nil {
 				return err
 			}
@@ -140,7 +144,10 @@ func (s *Store) ClaimExternal(ctx context.Context, now time.Time, lease time.Dur
 				}
 			} else {
 				// Revalidate owner, generation and revision immediately before dispatch.
-				if err := externalRuntimeOwner(ctx, tx, v); err != nil {
+				if v.Owner.Origin != "agent_call" {
+					err = externalRuntimeOwner(ctx, tx, v)
+				}
+				if err != nil {
 					if !errors.Is(err, domain.ErrForbidden) {
 						return err
 					}
@@ -231,6 +238,11 @@ func (s *Store) FinishExternal(ctx context.Context, c *domain.ExternalCommand) e
 		}
 		if err != nil {
 			return err
+		}
+		if v.Owner.Origin == "agent_call" && v.Task != "" && latest.Task == "" {
+			if err = checkExternalTask(ctx, tx, c); err != nil {
+				return err
+			}
 		}
 		if version != v.Version {
 			if latest.State == "stopped" {

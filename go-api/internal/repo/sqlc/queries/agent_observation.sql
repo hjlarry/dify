@@ -2,7 +2,7 @@
 SELECT c.id::text FROM agent_calls c JOIN agent_call_parent_runs p
  ON p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
 JOIN go_agent_call_jobs j ON j.call_id=c.id AND j.tenant_id=c.tenant_id
-WHERE c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary')
+WHERE c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary','external')
  AND j.due_at<=timezone('UTC',statement_timestamp())
  AND (c.status='queued' OR (c.dispatch_token IS NOT NULL AND ((c.execution_ref IS NOT NULL AND c.status IN ('running','outcome_unknown','stop_unconfirmed')
  AND (c.status='running' OR coalesce(c.deadline_at,p.deadline_at)>=timezone('UTC',statement_timestamp())-interval '5 minutes')) OR (c.execution_ref IS NULL AND (
@@ -17,7 +17,7 @@ FROM agent_calls c,agent_call_parent_runs p
 WHERE j.call_id=c.id AND j.tenant_id=c.tenant_id AND p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
  AND c.id=sqlc.arg(call_id)::text::uuid AND c.dispatch_token=sqlc.arg(token)::text::uuid
  AND c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.parent_run_id=sqlc.arg(launch)::text::uuid
- AND c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary')
+ AND c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary','external')
  AND j.due_at<=timezone('UTC',statement_timestamp())
  AND c.execution_ref IS NULL AND (
  (c.status='dispatching' AND coalesce(c.dispatch_lease_until,c.created_at+sqlc.arg(lease_ms)::bigint*interval '1 millisecond')<=timezone('UTC',statement_timestamp()))
@@ -30,7 +30,7 @@ FROM agent_calls c,agent_call_parent_runs p
 WHERE j.call_id=c.id AND j.tenant_id=c.tenant_id AND p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
  AND c.id=sqlc.arg(call_id)::text::uuid AND c.dispatch_token=sqlc.arg(token)::text::uuid
  AND c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.parent_run_id=sqlc.arg(launch)::text::uuid
- AND c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary')
+ AND c.terminal_at IS NULL AND c.target_kind IN ('dify','temporary','external')
  AND j.due_at<=timezone('UTC',statement_timestamp())
  AND c.execution_ref IS NOT NULL AND c.status IN ('running','outcome_unknown','stop_unconfirmed')
  AND (c.status='running' OR coalesce(c.deadline_at,p.deadline_at)>=timezone('UTC',statement_timestamp())-interval '5 minutes')

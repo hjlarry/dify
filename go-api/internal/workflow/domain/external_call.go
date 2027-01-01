@@ -55,3 +55,10 @@ func ExternalCallCard(name, revision string, raw []byte) map[string]any {
 	return map[string]any{"name": name, "description": description, "version_id": revision, "version": version, "input_modes": list(card["defaultInputModes"]),
 		"output_modes": list(card["defaultOutputModes"]), "skills": skills, "inputs": []any{}}
 }
+
+// ExternalCallEvent contains the persisted result of one transport observation.
+// An uncertain provider action must retain its original dispatch and context.
+type ExternalCallEvent struct {
+	Terminal *CallTerminal
+	Unknown  string
+}

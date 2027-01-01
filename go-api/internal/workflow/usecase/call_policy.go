@@ -15,9 +15,10 @@ type CallAccess interface {
 }
 
 type CallPolicy struct {
-	Store      CallAccess
-	Enterprise commercial.EnterprisePort
-	RBAC       bool
+	Store           CallAccess
+	Enterprise      commercial.EnterprisePort
+	RBAC            bool
+	ExternalEnabled bool
 	// Historical is only for rechecking previously saved receipts. It
 	// never grants the ability to submit a call or write a file.
 	Historical bool
@@ -95,7 +96,7 @@ func (a CallPolicy) Parent(ctx context.Context, p domain.CallParent) (domain.Cal
 // must repeat both checks for dispatch, even for pinned continuations.
 func (a CallPolicy) Resolve(ctx context.Context, p domain.CallParent, v domain.CallActor, t domain.CallTarget, pin string) (domain.CallRelease, error) {
 	var empty domain.CallRelease
-	if t.Kind != "dify" || t.ID == p.Agent || !slices.Contains(p.Config.Targets, t) {
+	if !t.Roster() || t.Kind == "external" && !a.ExternalEnabled || t.ID == p.Agent || !slices.Contains(p.Config.Targets, t) {
 		return empty, domain.ErrTargetForbidden
 	}
 	release, err := a.Store.CallRelease(ctx, p, t, pin)

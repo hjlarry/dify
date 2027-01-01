@@ -1,7 +1,7 @@
 -- name: LockAgentCall :one
 SELECT c.* FROM agent_calls c WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid
  AND c.root_run_id=sqlc.arg(root)::text::uuid AND c.parent_run_id=sqlc.arg(launch)::text::uuid
- AND c.id=sqlc.arg(call_id)::text::uuid AND c.target_kind IN ('dify','temporary') FOR UPDATE;
+ AND c.id=sqlc.arg(call_id)::text::uuid AND c.target_kind IN ('dify','temporary','external') FOR UPDATE;
 
 -- name: LockAgentCallContext :one
 SELECT x.* FROM agent_call_contexts x
@@ -12,7 +12,7 @@ SELECT x.* FROM agent_call_contexts x
 SELECT p.* FROM agent_call_parent_runs p JOIN agent_calls c
  ON p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
 WHERE c.id=sqlc.arg(call_id)::text::uuid AND c.dispatch_token=sqlc.arg(token)::text::uuid
- AND c.target_kind IN ('dify','temporary');
+ AND c.target_kind IN ('dify','temporary','external');
 
 -- name: AgentCallMessageByKey :one
 SELECT m.* FROM agent_call_messages m

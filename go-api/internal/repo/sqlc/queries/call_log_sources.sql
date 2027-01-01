@@ -56,7 +56,7 @@ ORDER BY p.id;
 SELECT k.parent_run_id::text AS parent FROM agent_calls k
 WHERE k.id=sqlc.arg(call_id)::text::uuid AND k.tenant_id=sqlc.arg(tenant)::text::uuid
  AND k.root_run_id=sqlc.arg(root)::text::uuid AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[])
- AND k.target_kind IN ('dify','temporary');
+ AND k.target_kind IN ('dify','temporary','external');
 
 -- name: CallLogDeliveries :many
 -- An absent tool file is distinguishable from a denied file only for its owner.

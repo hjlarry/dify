@@ -1,7 +1,7 @@
 -- name: PublicationTargets :many
 -- Classify all direct references in a single snapshot. A missing tenant
 -- target is a confirmed deletion, distinct from a failed catalog read.
-SELECT g.id::text AS id,g.name,coalesce(r.id::text,v.id::text,'')::text AS version_id,
+SELECT g.id::text AS id,g.name,coalesce(g.created_by::text,'')::text AS creator,coalesce(r.id::text,v.id::text,'')::text AS version_id,
  (CASE WHEN g.agent_kind='external_a2a' THEN 'external' ELSE 'dify' END)::text AS kind,
  r.agent_card,coalesce(v.version,0)::int AS version,
  coalesce(v.summary,'')::text AS summary,

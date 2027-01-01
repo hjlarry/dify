@@ -72,7 +72,7 @@ func (r CallRequest) Prepare() (CallAdmission, error) {
 	if !CallUUID(r.Target.ID) || r.Previous != "" && !CallUUID(r.Previous) {
 		return empty, ErrCallUUID
 	}
-	if r.Target.Kind != "dify" && r.Target.Kind != "temporary" || len(r.Materials) > 100 || !CallFormat(r.Format) {
+	if !r.Target.Roster() && r.Target.Kind != "temporary" || len(r.Materials) > 100 || !CallFormat(r.Format) {
 		return empty, ErrCallOperation
 	}
 	if r.Materials == nil {

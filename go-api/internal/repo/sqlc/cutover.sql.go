@@ -43,7 +43,7 @@ SELECT
    AND NOT EXISTS(SELECT FROM active_jobs j JOIN active_runs r ON r.id=j.run_id
      WHERE j.run_id=l.workflow_run_id AND j.tenant_id=l.tenant_id AND j.app_id=l.app_id
       AND l.workflow_id=r.workflow_id)) AS unowned_triggers,
- (SELECT count(*) FROM agent_calls WHERE target_kind IN ('dify','temporary') AND terminal_at IS NULL) AS active_calls,
+ (SELECT count(*) FROM agent_calls WHERE target_kind IN ('dify','temporary','external') AND terminal_at IS NULL) AS active_calls,
  (SELECT count(*) FROM documents d JOIN datasets k ON k.id=d.dataset_id AND k.tenant_id=d.tenant_id
   WHERE k.provider='vendor' AND coalesce(k.runtime_mode,'general')='general'
    AND d.enabled AND NOT d.archived AND NOT coalesce(d.is_paused,false)

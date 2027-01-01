@@ -101,7 +101,7 @@ func (c lockedCall) refusal(w domain.CallWork, d domain.CallDecision, workspace 
 
 func (c lockedCall) capacity(ctx context.Context, q *sqlc.Queries, d domain.CallDecision) (string, bool, error) {
 	p := c.parent
-	slots, err := q.AgentCallCapacity(ctx, sqlc.AgentCallCapacityParams{Tenant: p.Tenant, Root: p.Root, Owner: p.Call, QueuedAt: c.row.CreatedAt, CallID: c.row.ID.String()})
+	slots, err := q.AgentCallCapacity(ctx, sqlc.AgentCallCapacityParams{Tenant: p.Tenant, Kind: c.row.TargetKind, Root: p.Root, Owner: p.Call, QueuedAt: c.row.CreatedAt, CallID: c.row.ID.String()})
 	if err != nil {
 		return "", false, err
 	}

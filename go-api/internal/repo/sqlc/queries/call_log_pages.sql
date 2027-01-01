@@ -35,7 +35,7 @@ SELECT k.id::text AS call_id,k.parent_run_id::text AS parent,k.target_id::text A
 FROM agent_calls k JOIN agent_call_parent_runs p ON p.tenant_id=k.tenant_id AND p.root_run_id=k.root_run_id AND p.id=k.parent_run_id
 WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid
  AND k.root_run_id=coalesce(nullif(sqlc.arg(root)::text,'')::uuid,k.parent_run_id)
- AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
+ AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[]) AND k.target_kind IN ('dify','temporary','external')
  AND (sqlc.arg(selected)::text='' OR k.id=nullif(sqlc.arg(selected)::text,'')::uuid)
  AND (NOT sqlc.arg(historical)::boolean OR k.status NOT IN ('queued','dispatching','running'))
  AND (sqlc.arg(after_id)::text='' OR (k.created_at,k.id)>
@@ -73,7 +73,7 @@ FROM agent_calls k LEFT JOIN agent_call_execution_usage u ON u.tenant_id=k.tenan
  AND u.execution_id=CASE WHEN replace(k.execution_ref,'-','') ~ '^[A-Fa-f0-9]{32}$'
      THEN replace(k.execution_ref,'-','')::uuid END
 WHERE k.tenant_id=sqlc.arg(tenant)::text::uuid AND k.root_run_id=sqlc.arg(root)::text::uuid
- AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[]) AND k.target_kind IN ('dify','temporary')
+ AND k.parent_run_id=ANY(sqlc.arg(parents)::text[]::uuid[]) AND k.target_kind IN ('dify','temporary','external')
  AND (sqlc.arg(after_id)::text='' OR k.id>nullif(sqlc.arg(after_id)::text,'')::uuid)
 ORDER BY k.id LIMIT 100;
 

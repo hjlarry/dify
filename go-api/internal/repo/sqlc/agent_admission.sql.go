@@ -156,10 +156,54 @@ func (q *Queries) EnqueueAgentCall(ctx context.Context, arg EnqueueAgentCallPara
 	return call_id, err
 }
 
+const externalCallContinuation = `-- name: ExternalCallContinuation :one
+SELECT i.remote_context_id::text AS carried
+FROM agent_calls c JOIN external_agent_invocations i ON i.id=c.id AND i.tenant_id=c.tenant_id AND i.agent_id=c.target_id
+ AND i.connection_revision_id::text=c.snapshot_id AND i.binding_epoch=c.context_id::text
+WHERE c.tenant_id=$1::text::uuid AND c.id=$2::text::uuid
+ AND c.context_id=$3::text::uuid AND c.target_kind='external'
+ AND c.target_id=$4::text::uuid AND c.snapshot_id=$5::text
+ AND c.execution_ref=c.id::text AND c.terminal_at IS NOT NULL AND i.origin='agent_call' AND i.deleted_at IS NULL
+ AND i.initiator_id=$6::text::uuid AND i.app_id=$7::text::uuid
+ AND i.runtime_snapshot->'scope'->>'actor_role'=$8::text
+ AND i.submission_state='accepted' AND i.remote_state IN ('completed','failed','rejected','canceled')
+ AND i.remote_task_id<>'' AND i.remote_context_id<>'' AND i.response_payload->>'state' IN ('completed','failed','canceled')
+ AND i.response_payload->>'task_id'=i.remote_task_id AND i.response_payload->>'context_id'=i.remote_context_id
+FOR SHARE OF i
+`
+
+type ExternalCallContinuationParams struct {
+	Tenant    string `json:"tenant"`
+	Previous  string `json:"previous"`
+	ContextID string `json:"context_id"`
+	Agent     string `json:"agent"`
+	Pin       string `json:"pin"`
+	Actor     string `json:"actor"`
+	App       string `json:"app"`
+	ActorRole string `json:"actor_role"`
+}
+
+func (q *Queries) ExternalCallContinuation(ctx context.Context, arg ExternalCallContinuationParams) (string, error) {
+	row := q.db.QueryRow(ctx, externalCallContinuation,
+		arg.Tenant,
+		arg.Previous,
+		arg.ContextID,
+		arg.Agent,
+		arg.Pin,
+		arg.Actor,
+		arg.App,
+		arg.ActorRole,
+	)
+	var carried string
+	err := row.Scan(&carried)
+	return carried, err
+}
+
 const lockCallPredecessor = `-- name: LockCallPredecessor :one
 SELECT x.id::text AS context_id,x.generation,(x.active_call_id IS NOT NULL)::boolean AS busy,(c.terminal_at IS NOT NULL)::boolean AS finished,
  coalesce(c.task_name,'')::text AS task_name,coalesce(c.snapshot_id,'')::text AS pin,
- coalesce(c.execution_ref IS NOT NULL AND x.snapshot_id=c.snapshot_id,false)::boolean AS pinned
+ coalesce(c.execution_ref IS NOT NULL AND x.snapshot_id=c.snapshot_id,false)::boolean AS pinned,
+ coalesce(c.context_generation=x.generation,false)::boolean AS current_generation
 FROM agent_calls c JOIN agent_call_contexts x ON x.id=c.context_id AND x.tenant_id=c.tenant_id
  AND c.target_kind=x.target_kind AND c.target_id=x.target_id
 JOIN agent_call_parent_runs p ON p.id=$1::text::uuid
@@ -180,13 +224,14 @@ type LockCallPredecessorParams struct {
 }
 
 type LockCallPredecessorRow struct {
-	ContextID  string `json:"context_id"`
-	Generation int32  `json:"generation"`
-	Busy       bool   `json:"busy"`
-	Finished   bool   `json:"finished"`
-	TaskName   string `json:"task_name"`
-	Pin        string `json:"pin"`
-	Pinned     bool   `json:"pinned"`
+	ContextID         string `json:"context_id"`
+	Generation        int32  `json:"generation"`
+	Busy              bool   `json:"busy"`
+	Finished          bool   `json:"finished"`
+	TaskName          string `json:"task_name"`
+	Pin               string `json:"pin"`
+	Pinned            bool   `json:"pinned"`
+	CurrentGeneration bool   `json:"current_generation"`
 }
 
 func (q *Queries) LockCallPredecessor(ctx context.Context, arg LockCallPredecessorParams) (LockCallPredecessorRow, error) {
@@ -206,6 +251,7 @@ func (q *Queries) LockCallPredecessor(ctx context.Context, arg LockCallPredecess
 		&i.TaskName,
 		&i.Pin,
 		&i.Pinned,
+		&i.CurrentGeneration,
 	)
 	return i, err
 }

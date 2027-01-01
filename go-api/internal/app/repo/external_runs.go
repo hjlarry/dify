@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
 	"github.com/langgenius/dify/go-api/internal/app/domain"
 )
 
@@ -42,9 +41,10 @@ func saveExternalRun(ctx context.Context, tx pgx.Tx, v *domain.ExternalRun) erro
  dispatched_at=$15,started_at=CASE WHEN $15::timestamp IS NULL THEN NULL ELSE $16::timestamp END,
  ended_at=$17,local_wait_ended_at=$18,wait_deadline=$19,tracking_deadline=$20,cancellation_deadline=$21,
  test_expires_at=CASE WHEN origin='overview_test' THEN coalesce(test_expires_at,$18::timestamp+interval '24 hours') END,
- background_queries=$22,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND version=$23 AND deleted_at IS NULL`,
+ background_queries=$22,updated_at=now(),
+ response_payload=CASE WHEN origin='agent_call' THEN $24::jsonb ELSE response_payload END WHERE tenant_id=$1 AND id=$2 AND version=$23 AND deleted_at IS NULL`,
 		v.Owner.Tenant, v.ID, v.Version, v, v.Job, v.Submission, v.State, v.Remote, v.Cancel, v.Task, v.Context, v.Outputs, v.Error, v.Description,
-		v.Dispatched, v.Started, v.Ended, v.WaitEnded, v.Wait, v.Track, v.CancelUntil, v.Queries, v.Version-1)
+		v.Dispatched, v.Started, v.Ended, v.WaitEnded, v.Wait, v.Track, v.CancelUntil, v.Queries, v.Version-1, v.CallObservation())
 	if err == nil && tag.RowsAffected() != 1 {
 		return domain.ErrExternalConflict
 	}
@@ -114,7 +114,10 @@ func pinExternalAsset(ctx context.Context, tx pgx.Tx, v *domain.ExternalRun) err
 	if v.Revision != "" && v.Revision != revision {
 		return domain.ErrExternalConflict
 	}
-	v.Revision, v.Tracing = revision, tracing
+	v.Revision = revision
+	if v.Owner.Origin != "agent_call" {
+		v.Tracing = tracing
+	}
 	return nil
 }
 
@@ -170,7 +173,7 @@ func (s *Store) ReadExternal(ctx context.Context, sc domain.Scope, id, origin st
 	err := s.Pool.QueryRow(ctx, `WITH anchor AS (SELECT i.* FROM external_agent_invocations i WHERE `+externalOwned+`),
  attempts AS (SELECT i.* FROM external_agent_invocations i JOIN anchor a ON i.tenant_id=a.tenant_id AND i.agent_id=a.agent_id
  AND i.initiator_id=a.initiator_id AND i.origin=a.origin AND i.app_id IS NOT DISTINCT FROM a.app_id
- AND i.execution_key=a.execution_key AND i.test_generation IS NOT DISTINCT FROM a.test_generation
+ AND (a.origin<>'agent_call' OR i.id=a.id) AND i.execution_key=a.execution_key AND i.test_generation IS NOT DISTINCT FROM a.test_generation
  AND i.workflow_run_id IS NOT DISTINCT FROM a.workflow_run_id AND i.node_id=a.node_id),
  latest AS (SELECT * FROM attempts ORDER BY sequence DESC LIMIT 1)
  SELECT l.runtime_snapshot,l.deleted_at IS NOT NULL OR a.deleted_at IS NOT NULL OR coalesce(least(l.test_expires_at,a.test_expires_at)<=now(),false),

@@ -19,29 +19,30 @@ import (
 )
 
 type Service struct {
-	ExternalDebug    func(context.Context, run.Principal, string, run.NodeRecord, []run.DraftValue) error
-	ExternalFiles    uploads.Files
-	ExternalGateway  domain.ExternalGateway
-	ExternalExporter TraceExporter
-	Creators         domain.CreatorsPlatform
-	Auth             *accounts.Console
-	Apps             domain.Store
-	Remote           domain.Downloader
-	Plugins          domain.PluginDependencies
-	Personal         *providers.Service
-	Resources        WorkflowResources
-	AgentTools       AgentDeclarations
-	WorkflowTools    WorkflowPublisher
-	Classic          ClassicCatalog
-	Vault            provider.Vault
-	TraceVerifier    TraceVerifier
-	ExportStorage    blob.Store
-	Archives         archive.Files
-	PackageStorage   blob.Store
-	PackageUploads   files.UploadLimits
-	PackageLimits    dsl.AgentLimits
-	AgentHomes       run.AgentHomes
-	Templates        domain.Templates
+	ExternalCallGrant func(context.Context, string) (string, error)
+	ExternalDebug     func(context.Context, run.Principal, string, run.NodeRecord, []run.DraftValue) error
+	ExternalFiles     uploads.Files
+	ExternalGateway   domain.ExternalGateway
+	ExternalExporter  TraceExporter
+	Creators          domain.CreatorsPlatform
+	Auth              *accounts.Console
+	Apps              domain.Store
+	Remote            domain.Downloader
+	Plugins           domain.PluginDependencies
+	Personal          *providers.Service
+	Resources         WorkflowResources
+	AgentTools        AgentDeclarations
+	WorkflowTools     WorkflowPublisher
+	Classic           ClassicCatalog
+	Vault             provider.Vault
+	TraceVerifier     TraceVerifier
+	ExportStorage     blob.Store
+	Archives          archive.Files
+	PackageStorage    blob.Store
+	PackageUploads    files.UploadLimits
+	PackageLimits     dsl.AgentLimits
+	AgentHomes        run.AgentHomes
+	Templates         domain.Templates
 }
 
 // Authorize is called after authentication and before any request body is read.

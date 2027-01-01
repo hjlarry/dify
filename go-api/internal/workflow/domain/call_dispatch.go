@@ -18,7 +18,7 @@ type CallDecision struct {
 }
 
 func (w CallWork) Pin() string {
-	if w.Record.Target.Kind == "dify" && w.Record.Previous == "" {
+	if w.Record.Target.Roster() && w.Record.Previous == "" {
 		return ""
 	}
 	return w.Record.Snapshot

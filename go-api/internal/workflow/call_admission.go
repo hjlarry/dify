@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/langgenius/dify/go-api/internal/workflow/adapter"
 	"github.com/langgenius/dify/go-api/internal/workflow/domain"
@@ -49,7 +50,7 @@ func (s *Service) selectCallWithPolicy(ctx context.Context, policy usecase.CallP
 	}
 	v.rootApp = actor.RootApp
 	switch t.Kind {
-	case "dify":
+	case "dify", "external":
 		if t.ID == p.Agent {
 			return v, domain.CallError("self_reference")
 		}
@@ -59,6 +60,9 @@ func (s *Service) selectCallWithPolicy(ctx context.Context, policy usecase.CallP
 		v.release, err = policy.Resolve(ctx, p, actor, t, pin)
 		if err != nil {
 			return v, err
+		}
+		if t.Kind == "external" && len(refs) != 0 {
+			return v, domain.CallError("external_material_policy_unavailable")
 		}
 		v.snapshot = v.release.Snapshot
 	case "temporary":
@@ -129,4 +133,20 @@ func (s *Service) SupplementCall(ctx context.Context, p domain.CallParent, id st
 		}
 	}
 	return s.Runs.SupplementCall(ctx, p, id, post)
+}
+
+// ExternalCallGrant reloads the original parent and its actor for both durable
+// registration and the actual send. No user-supplied scope can replace it.
+func (s *Service) ExternalCallGrant(ctx context.Context, id string) (string, error) {
+	w, err := s.Runs.InspectCall(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	r := w.Record
+	if w.Inactive || w.Token == "" || r.Target.Kind != "external" || !r.Terminal.IsZero() || !r.StopRequested.IsZero() ||
+		!(w.SubmissionAllowed(time.Now()) || r.Status == "running" && r.Execution == id && time.Now().Before(r.Deadline)) {
+		return "", domain.ErrCallInactive
+	}
+	selected, err := s.selectCall(ctx, w.Parent, r.Target, r.Snapshot, r.Materials)
+	return selected.rootApp, err
 }

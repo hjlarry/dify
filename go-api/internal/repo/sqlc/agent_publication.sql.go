@@ -142,7 +142,7 @@ func (q *Queries) EnablePublishedAgentApp(ctx context.Context, arg EnablePublish
 }
 
 const publicationTargets = `-- name: PublicationTargets :many
-SELECT g.id::text AS id,g.name,coalesce(r.id::text,v.id::text,'')::text AS version_id,
+SELECT g.id::text AS id,g.name,coalesce(g.created_by::text,'')::text AS creator,coalesce(r.id::text,v.id::text,'')::text AS version_id,
  (CASE WHEN g.agent_kind='external_a2a' THEN 'external' ELSE 'dify' END)::text AS kind,
  r.agent_card,coalesce(v.version,0)::int AS version,
  coalesce(v.summary,'')::text AS summary,
@@ -177,6 +177,7 @@ type PublicationTargetsParams struct {
 type PublicationTargetsRow struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
+	Creator   string   `json:"creator"`
 	VersionID string   `json:"version_id"`
 	Kind      string   `json:"kind"`
 	AgentCard []byte   `json:"agent_card"`
@@ -201,6 +202,7 @@ func (q *Queries) PublicationTargets(ctx context.Context, arg PublicationTargets
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Creator,
 			&i.VersionID,
 			&i.Kind,
 			&i.AgentCard,

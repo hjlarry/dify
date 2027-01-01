@@ -8,7 +8,7 @@ WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND parent_run_id=sqlc.arg(launch):
 -- name: ActiveBranchCalls :many
 SELECT c.id::text FROM agent_calls c WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid
  AND c.root_run_id=sqlc.arg(root)::text::uuid AND c.parent_run_id=sqlc.arg(launch)::text::uuid
- AND c.target_kind IN ('dify','temporary') ORDER BY c.id;
+ AND c.target_kind IN ('dify','temporary','external') ORDER BY c.id;
 
 -- name: CloseChildCallParents :many
 UPDATE agent_call_parent_runs p SET closed_at=coalesce(closed_at,timezone('UTC',clock_timestamp()))

@@ -116,6 +116,14 @@ func (s *Service) MaintainExternal(ctx context.Context) error {
 func (s *Service) exchangeExternal(ctx context.Context, c *domain.ExternalCommand) (domain.ExternalReceipt, error) {
 	v := c.Run
 	var empty domain.ExternalReceipt
+	if v.Owner.Origin == "agent_call" && c.Kind == "dispatch" {
+		if s.ExternalCallGrant == nil {
+			return empty, domain.ErrForbidden
+		}
+		if _, err := s.ExternalCallGrant(ctx, v.ID); err != nil {
+			return empty, domain.ErrForbidden
+		}
+	}
 	conn, err := s.Apps.RuntimeConnection(ctx, v.Scope(), v.Revision)
 	if err != nil {
 		return empty, err
@@ -290,6 +298,17 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 	}
 	switch v.Remote {
 	case "completed":
+		if v.Owner.Origin == "agent_call" {
+			output, quarantined := domain.ExternalCallOutput(receipt.Parts)
+			if output != nil {
+				v.Outputs = map[string]any{"result": output}
+			}
+			if quarantined {
+				v.Issue = "external_files_quarantined"
+			}
+			v.End(now, "succeeded", "", "")
+			return
+		}
 		result, err := s.externalOutputs(ctx, v, receipt)
 		if err != nil {
 			code := "output_validation_failed"
@@ -312,6 +331,9 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 			v.End(now, "ended", "external_task_canceled", "The agent confirmed cancellation. Actions already taken are not undone.")
 		}
 		v.Cancel = "confirmed"
+		if v.Owner.Origin == "agent_call" {
+			v.End(now, "stopped", "", "")
+		}
 	case "input_required", "auth_required":
 		v.End(now, "ended", "external_task_"+v.Remote, "The external task requires interaction.")
 		s.externalPoll(c, now)

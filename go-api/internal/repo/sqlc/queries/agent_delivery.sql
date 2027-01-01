@@ -23,7 +23,7 @@ WHERE r.recency<=20 ORDER BY m.call_id,m.sequence;
 SELECT coalesce(c.delivery_checkpoint,'')::text AS checkpoint,(c.delivery_consumed_at IS NOT NULL)::boolean AS consumed
 FROM agent_calls c
 WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.parent_run_id=sqlc.arg(launch)::text::uuid
- AND c.root_run_id=sqlc.arg(root)::text::uuid AND c.id=sqlc.arg(call_id)::text::uuid AND c.target_kind IN ('dify','temporary')
+ AND c.root_run_id=sqlc.arg(root)::text::uuid AND c.id=sqlc.arg(call_id)::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND c.delivery_token=sqlc.arg(token)::text::uuid AND c.terminal_at IS NOT NULL AND c.delivery_offered_at IS NOT NULL FOR UPDATE;
 
 -- name: AckAgentCallResult :execrows

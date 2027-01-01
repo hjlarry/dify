@@ -16,8 +16,23 @@ func (s Runs) CallRelease(ctx context.Context, p domain.CallParent, target domai
 
 func callRelease(ctx context.Context, q *sqlc.Queries, p domain.CallParent, target domain.CallTarget, pin string) (domain.CallRelease, error) {
 	var empty domain.CallRelease
-	if !p.Valid() || target.Kind != "dify" || target.ID == p.Agent || !slices.Contains(p.Config.Targets, target) || pin != "" && uuid.Validate(pin) != nil {
+	if !p.Valid() || !target.Roster() || target.ID == p.Agent || !slices.Contains(p.Config.Targets, target) || pin != "" && uuid.Validate(pin) != nil {
 		return empty, domain.ErrCallUnavailable
+	}
+	if target.Kind == "external" {
+		rows, err := q.PublicationTargets(ctx, sqlc.PublicationTargetsParams{Tenant: p.Tenant, Targets: []string{target.ID}, WithCard: true})
+		if err != nil {
+			return empty, err
+		}
+		if len(rows) != 1 || rows[0].Kind != target.Kind || rows[0].Reason != "" || pin != "" && pin != rows[0].VersionID {
+			return empty, domain.ErrCallUnavailable
+		}
+		row := rows[0]
+		card := domain.ExternalCallCard(row.Name, row.VersionID, row.AgentCard)
+		if card == nil {
+			return empty, domain.ErrCallUnavailable
+		}
+		return domain.CallRelease{Agent: target.ID, Creator: row.Creator, Name: row.Name, Snapshot: row.VersionID, ExternalCard: card}, nil
 	}
 	row, err := q.AgentCallRelease(ctx, sqlc.AgentCallReleaseParams{Tenant: p.Tenant, Agent: target.ID, Pin: pin})
 	if err != nil {

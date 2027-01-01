@@ -12,7 +12,7 @@ import (
 const activeBranchCalls = `-- name: ActiveBranchCalls :many
 SELECT c.id::text FROM agent_calls c WHERE c.tenant_id=$1::text::uuid
  AND c.root_run_id=$2::text::uuid AND c.parent_run_id=$3::text::uuid
- AND c.target_kind IN ('dify','temporary') ORDER BY c.id
+ AND c.target_kind IN ('dify','temporary','external') ORDER BY c.id
 `
 
 type ActiveBranchCallsParams struct {

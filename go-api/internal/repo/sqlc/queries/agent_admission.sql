@@ -15,7 +15,8 @@ WHERE p.tenant_id=sqlc.arg(tenant)::text::uuid AND p.app_id=sqlc.arg(app)::text:
 -- name: LockCallPredecessor :one
 SELECT x.id::text AS context_id,x.generation,(x.active_call_id IS NOT NULL)::boolean AS busy,(c.terminal_at IS NOT NULL)::boolean AS finished,
  coalesce(c.task_name,'')::text AS task_name,coalesce(c.snapshot_id,'')::text AS pin,
- coalesce(c.execution_ref IS NOT NULL AND x.snapshot_id=c.snapshot_id,false)::boolean AS pinned
+ coalesce(c.execution_ref IS NOT NULL AND x.snapshot_id=c.snapshot_id,false)::boolean AS pinned,
+ coalesce(c.context_generation=x.generation,false)::boolean AS current_generation
 FROM agent_calls c JOIN agent_call_contexts x ON x.id=c.context_id AND x.tenant_id=c.tenant_id
  AND c.target_kind=x.target_kind AND c.target_id=x.target_id
 JOIN agent_call_parent_runs p ON p.id=sqlc.arg(launch)::text::uuid
@@ -40,6 +41,21 @@ UPDATE agent_call_contexts x SET active_call_id=sqlc.arg(call_id)::text::uuid,ge
 WHERE x.id=sqlc.arg(context_id)::text::uuid AND x.tenant_id=sqlc.arg(tenant)::text::uuid AND x.active_call_id IS NULL
  AND x.generation=sqlc.arg(generation) AND x.snapshot_id=sqlc.arg(pin)::text
 RETURNING x.generation;
+
+-- name: ExternalCallContinuation :one
+SELECT i.remote_context_id::text AS carried
+FROM agent_calls c JOIN external_agent_invocations i ON i.id=c.id AND i.tenant_id=c.tenant_id AND i.agent_id=c.target_id
+ AND i.connection_revision_id::text=c.snapshot_id AND i.binding_epoch=c.context_id::text
+WHERE c.tenant_id=sqlc.arg(tenant)::text::uuid AND c.id=sqlc.arg(previous)::text::uuid
+ AND c.context_id=sqlc.arg(context_id)::text::uuid AND c.target_kind='external'
+ AND c.target_id=sqlc.arg(agent)::text::uuid AND c.snapshot_id=sqlc.arg(pin)::text
+ AND c.execution_ref=c.id::text AND c.terminal_at IS NOT NULL AND i.origin='agent_call' AND i.deleted_at IS NULL
+ AND i.initiator_id=sqlc.arg(actor)::text::uuid AND i.app_id=sqlc.arg(app)::text::uuid
+ AND i.runtime_snapshot->'scope'->>'actor_role'=sqlc.arg(actor_role)::text
+ AND i.submission_state='accepted' AND i.remote_state IN ('completed','failed','rejected','canceled')
+ AND i.remote_task_id<>'' AND i.remote_context_id<>'' AND i.response_payload->>'state' IN ('completed','failed','canceled')
+ AND i.response_payload->>'task_id'=i.remote_task_id AND i.response_payload->>'context_id'=i.remote_context_id
+FOR SHARE OF i;
 
 -- name: EnqueueAgentCall :one
 -- Keep classic recovery asleep for Go calls. The Go wakeup and call are committed together.

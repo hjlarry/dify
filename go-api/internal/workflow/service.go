@@ -47,6 +47,7 @@ type Service struct {
 	Telemetry                              *telemetry.Provider
 	Enterprise                             *telemetry.Enterprise
 	CallLimits                             usecase.CallLimits
+	ExternalCalls                          usecase.ExternalCalls
 	AgentShellEnabled                      bool
 	BuilderWorkers                         int
 	ModerationLimits                       moderation.Limits

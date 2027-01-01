@@ -15,7 +15,7 @@ const callQuestionAnchor = `-- name: CallQuestionAnchor :one
 SELECT m.call_id::text AS call_id,m.sequence FROM agent_call_messages m
  JOIN agent_calls c ON c.id=m.call_id AND c.tenant_id=m.tenant_id
 WHERE c.tenant_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
- AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary')
+ AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND m.id=$4::text::uuid AND m.kind='needs_input'
 `
 
@@ -45,7 +45,7 @@ func (q *Queries) CallQuestionAnchor(ctx context.Context, arg CallQuestionAnchor
 
 const callTerminalAnchor = `-- name: CallTerminalAnchor :one
 SELECT c.terminal_at FROM agent_calls c WHERE c.tenant_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
- AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary')
+ AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND c.id=$4::text::uuid AND c.terminal_at IS NOT NULL
 `
 
@@ -72,7 +72,7 @@ const confirmAgentCallQuestions = `-- name: ConfirmAgentCallQuestions :execrows
 UPDATE agent_call_messages m SET question_seen_at=coalesce(m.question_seen_at,timezone('UTC',clock_timestamp()))
 FROM agent_calls c, jsonb_to_recordset($4::jsonb) AS s(call_id uuid, sequence int)
 WHERE c.tenant_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
- AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary')
+ AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND m.tenant_id=c.tenant_id AND m.call_id=c.id AND m.kind='needs_input'
  AND m.call_id=s.call_id AND m.sequence=s.sequence
 `
@@ -99,7 +99,7 @@ func (q *Queries) ConfirmAgentCallQuestions(ctx context.Context, arg ConfirmAgen
 
 const hasLiveAgentCalls = `-- name: HasLiveAgentCalls :one
 SELECT EXISTS(SELECT 1 FROM agent_calls c WHERE c.tenant_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
- AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary') AND c.terminal_at IS NULL)::boolean
+ AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary','external') AND c.terminal_at IS NULL)::boolean
 `
 
 type HasLiveAgentCallsParams struct {
@@ -177,7 +177,7 @@ const parentInputGaps = `-- name: ParentInputGaps :many
 SELECT c.id::text AS call_id,coalesce(c.delivery_token::text,'')::text AS token,
  (c.terminal_at IS NULL)::boolean AS settling
 FROM agent_calls c WHERE c.tenant_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
- AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary')
+ AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND c.input_closed_sequence IS NOT NULL AND c.delivery_consumed_at IS NULL
  AND (c.terminal_at IS NOT NULL OR (c.input_closed_at>timezone('UTC',statement_timestamp())-interval '5 seconds'
  AND c.stop_requested_at IS NULL AND (c.deadline_at IS NULL OR c.deadline_at>timezone('UTC',statement_timestamp()))))
@@ -223,7 +223,7 @@ FROM agent_call_messages m JOIN agent_calls c ON c.id=m.call_id AND c.tenant_id=
  JOIN agent_call_contexts x ON x.id=c.context_id AND x.tenant_id=c.tenant_id
  AND x.active_call_id=c.id AND x.generation=c.context_generation
 WHERE c.tenant_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
- AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary')
+ AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND m.kind='needs_input' AND m.question_seen_at IS NULL
  AND ($4::text='' OR (c.id,m.sequence)>(nullif($4::text,'')::uuid,$5::int))
  AND jsonb_typeof(m.payload->'question')='string' AND btrim(m.payload->>'question',$6::text)<>''
@@ -290,7 +290,7 @@ func (q *Queries) PendingAgentQuestions(ctx context.Context, arg PendingAgentQue
 
 const pendingAgentTerminals = `-- name: PendingAgentTerminals :many
 SELECT c.id, c.tenant_id, c.parent_run_id, c.root_run_id, c.target_kind, c.target_id, c.idempotency_digest, c.request_fingerprint, c.status, c.context_id, c.context_generation, c.previous_call_id, c.snapshot_id, c.input_data, c.material_ids, c.dispatch_token, c.execution_ref, c.stop_requested_at, c.stop_confirmed_at, c.terminal_key, c.terminal_fingerprint, c.terminal_reason, c.output_data, c.terminal_at, c.delivery_token, c.delivery_offered_at, c.delivery_consumed_at, c.delivery_checkpoint, c.created_at, c.output_format, c.deadline_at, c.wait_ended_at, c.wait_ended_reason, c.stop_requested_reason, c.stop_confirmed_source, c.last_execution_state, c.terminal_message_sequence, c.dispatch_lease_until, c.capacity_parent_call_id, c.next_poll_at, c.poll_token, c.event_cursor, c.cancel_dispatched_at, c.external_supplement_sequence, c.log_input, c.log_output, c.task_name, c.output_file_slots, c.input_closed_sequence, c.input_closed_at FROM agent_calls c WHERE c.tenant_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
- AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary')
+ AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND c.terminal_at IS NOT NULL AND c.delivery_consumed_at IS NULL
  AND ($4::text='' OR (c.terminal_at,c.id)>($5::timestamp,nullif($4::text,'')::uuid))
 ORDER BY c.terminal_at,c.id LIMIT 100 FOR UPDATE
