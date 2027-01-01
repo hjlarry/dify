@@ -44,6 +44,7 @@ export function useTrace(appId: string, chat: boolean) {
   }
   return {
     trace,
+    clear: () => setTrace(null),
     run,
     requestStop,
     stopping: stop.isPending || stop.isSuccess,
