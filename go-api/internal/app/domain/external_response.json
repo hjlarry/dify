@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "ArtifactUpdateV1": {"additionalProperties": false, "properties": {"taskId": {"minLength": 1, "type": "string"}, "contextId": {"minLength": 1, "type": "string"}, "artifact": {"$ref": "#/$defs/ArtifactV1"}, "append": {"type": "boolean"}, "lastChunk": {"type": "boolean"}, "metadata": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}}, "required": ["taskId", "contextId", "artifact"], "type": "object"},
+    "ArtifactV1": {"additionalProperties": false, "properties": {"artifactId": {"minLength": 1, "type": "string"}, "parts": {"items": {"$ref": "#/$defs/PartV1"}, "minItems": 1, "type": "array"}, "name": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "description": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "metadata": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}, "extensions": {"items": {"type": "string"}, "type": "array"}}, "required": ["artifactId", "parts"], "type": "object"},
+    "JsonValue": {},
+    "MessageRoleV1": {"enum": ["ROLE_USER", "ROLE_AGENT"], "type": "string"},
+    "MessageV1": {"additionalProperties": false, "properties": {"messageId": {"minLength": 1, "type": "string"}, "role": {"$ref": "#/$defs/MessageRoleV1"}, "parts": {"items": {"$ref": "#/$defs/PartV1"}, "minItems": 1, "type": "array"}, "contextId": {"anyOf": [{"minLength": 1, "type": "string"}, {"type": "null"}]}, "taskId": {"anyOf": [{"minLength": 1, "type": "string"}, {"type": "null"}]}, "metadata": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}, "extensions": {"items": {"type": "string"}, "type": "array"}, "referenceTaskIds": {"items": {"type": "string"}, "type": "array"}}, "required": ["messageId", "role", "parts"], "type": "object"},
+    "PartV1": {"additionalProperties": false, "properties": {"text": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "raw": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "data": {"$ref": "#/$defs/JsonValue"}, "metadata": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}, "filename": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "mediaType": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "type": "object"},
+    "StatusUpdateV1": {"additionalProperties": false, "properties": {"taskId": {"minLength": 1, "type": "string"}, "contextId": {"minLength": 1, "type": "string"}, "status": {"$ref": "#/$defs/StatusV1"}, "metadata": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}}, "required": ["taskId", "contextId", "status"], "type": "object"},
+    "StatusV1": {"additionalProperties": false, "properties": {"state": {"$ref": "#/$defs/TaskStateV1"}, "message": {"anyOf": [{"$ref": "#/$defs/MessageV1"}, {"type": "null"}]}, "timestamp": {"anyOf": [{"type": "string"}, {"type": "null"}]}}, "required": ["state"], "type": "object"},
+    "TaskStateV1": {"enum": ["TASK_STATE_SUBMITTED", "TASK_STATE_WORKING", "TASK_STATE_COMPLETED", "TASK_STATE_FAILED", "TASK_STATE_CANCELED", "TASK_STATE_REJECTED", "TASK_STATE_INPUT_REQUIRED", "TASK_STATE_AUTH_REQUIRED"], "type": "string"},
+    "TaskV1": {"additionalProperties": false, "properties": {"id": {"minLength": 1, "type": "string"}, "status": {"$ref": "#/$defs/StatusV1"}, "contextId": {"anyOf": [{"minLength": 1, "type": "string"}, {"type": "null"}]}, "artifacts": {"items": {"$ref": "#/$defs/ArtifactV1"}, "type": "array"}, "history": {"items": {"$ref": "#/$defs/MessageV1"}, "type": "array"}, "metadata": {"additionalProperties": {"$ref": "#/$defs/JsonValue"}, "type": "object"}}, "required": ["id", "status"], "type": "object"}
+  },
+  "additionalProperties": false,
+  "properties": {
+    "task": {"anyOf": [{"$ref": "#/$defs/TaskV1"}, {"type": "null"}]},
+    "message": {"anyOf": [{"$ref": "#/$defs/MessageV1"}, {"type": "null"}]},
+    "statusUpdate": {"anyOf": [{"$ref": "#/$defs/StatusUpdateV1"}, {"type": "null"}]},
+    "artifactUpdate": {"anyOf": [{"$ref": "#/$defs/ArtifactUpdateV1"}, {"type": "null"}]}
+  },
+  "type": "object"
+}

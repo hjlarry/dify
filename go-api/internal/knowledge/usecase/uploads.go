@@ -32,6 +32,7 @@ type Uploads interface {
 }
 
 type Files struct {
+	ExternalPreview      func(context.Context, crypto.ExternalPreview) bool
 	Store                Uploads
 	Objects              blob.Store
 	Limits               domain.UploadLimits
@@ -117,12 +118,22 @@ func (f Files) URL(id, kind string, download bool) (string, error) {
 	return strings.TrimRight(f.BaseURL, "/") + rel, nil
 }
 func (f Files) Signed(ctx context.Context, id, kind, stamp, nonce, signature string) (domain.Upload, []byte, error) {
-	if !f.Preview.Verify(kind, id, stamp, nonce, signature, time.Now()) {
-		return domain.Upload{}, nil, domain.ErrPreview
-	}
-	tenant, err := f.Store.SignedTenant(ctx, id)
-	if err != nil {
-		return domain.Upload{}, nil, domain.ErrPreview
+	var tenant string
+	if strings.HasPrefix(nonce, "byoa.") {
+		claim, ok := f.Preview.VerifyExternal(id, stamp, nonce, signature, time.Now())
+		if !ok || kind != "file" || f.ExternalPreview == nil || !f.ExternalPreview(ctx, claim) {
+			return domain.Upload{}, nil, domain.ErrPreview
+		}
+		tenant = claim.Tenant
+	} else {
+		if !f.Preview.Verify(kind, id, stamp, nonce, signature, time.Now()) {
+			return domain.Upload{}, nil, domain.ErrPreview
+		}
+		var err error
+		tenant, err = f.Store.SignedTenant(ctx, id)
+		if err != nil {
+			return domain.Upload{}, nil, domain.ErrPreview
+		}
 	}
 	u, err := f.Store.Upload(ctx, tenant, id)
 	if err != nil {

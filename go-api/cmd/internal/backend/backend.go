@@ -131,12 +131,14 @@ func Open(ctx context.Context, cfg config.Config, mux *http.ServeMux) (*Backend,
 		b.Apps.Templates = adapter.NewTemplates(cfg.ConsoleWebURL)
 	}
 	b.Knowledge = knowledge.Register(mux, b.Storage, b.Console.Auth, b.Console.Required, knowledge.Dependencies{
-		RankClient: b.Daemon, SourcePlugins: b.Daemon, Generator: b.Daemon, Online: b.Daemon, Vault: b.Providers.Vault, TokenCounter: b.Daemon, Embedding: b.Daemon,
+		ExternalPreview: b.Apps.ExternalPreview,
+		RankClient:      b.Daemon, SourcePlugins: b.Daemon, Generator: b.Daemon, Online: b.Daemon, Vault: b.Providers.Vault, TokenCounter: b.Daemon, Embedding: b.Daemon,
 		Models: b.Providers, Tags: b.Apps.Apps, Objects: b.Objects, Extractor: b.Documents,
 	})
 	limits := skilldomain.Limits{Entries: cfg.SkillMaxEntries, Bytes: cfg.SkillMaxBytes, Readme: cfg.SkillMaxReadme, Archive: int64(b.Knowledge.Files.Limits.Skill) << 20}
 	b.Apps.Creators = adapter.NewCreators(cfg.CreatorsURL)
 	b.Apps.PackageStorage = b.Objects
+	b.Apps.ExternalFiles = b.Knowledge.Files
 	b.Apps.PackageUploads = b.Knowledge.Files.Limits
 	b.Apps.PackageLimits = dsl.AgentLimits{Tools: cfg.AgentPackageTools, Bytes: cfg.AgentPackageBytes, Document: cfg.AgentManifestBytes, Entries: cfg.AgentPackageEntries, Image: int64(b.Knowledge.Files.Limits.Image) << 20, Skill: limits}
 	b.Skills = &skillrepo.Store{Pool: b.Storage.PG, Objects: b.Objects, Limits: limits}

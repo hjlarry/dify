@@ -15,6 +15,8 @@ var (
 )
 
 type ExternalStore interface {
+	ExternalFileStore
+	ExternalRuntime
 	ExternalControl
 	ExternalRoster(context.Context, Scope, ExternalFilter) (ExternalPage, error)
 	ExternalDetail(context.Context, Scope) (View, Connection, error)

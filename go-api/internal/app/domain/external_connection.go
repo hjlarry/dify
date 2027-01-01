@@ -29,6 +29,8 @@ type ExternalControl interface {
 }
 
 type ExternalGateway interface {
+	FetchFile(context.Context, string, int) ([]byte, string, string, error)
+	Exchange(context.Context, Connection, string, ExternalExchange) (ExternalReceipt, error)
 	Verify(context.Context, ExternalVerify, string) (ExternalProof, error)
 }
 

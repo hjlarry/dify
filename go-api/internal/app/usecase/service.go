@@ -11,6 +11,7 @@ import (
 	identity "github.com/langgenius/dify/go-api/internal/identity/domain"
 	accounts "github.com/langgenius/dify/go-api/internal/identity/usecase"
 	files "github.com/langgenius/dify/go-api/internal/knowledge/domain"
+	uploads "github.com/langgenius/dify/go-api/internal/knowledge/usecase"
 	"github.com/langgenius/dify/go-api/internal/platform/blob"
 	provider "github.com/langgenius/dify/go-api/internal/provider/domain"
 	providers "github.com/langgenius/dify/go-api/internal/provider/usecase"
@@ -18,6 +19,7 @@ import (
 )
 
 type Service struct {
+	ExternalFiles   uploads.Files
 	ExternalGateway domain.ExternalGateway
 	Creators        domain.CreatorsPlatform
 	Auth            *accounts.Console

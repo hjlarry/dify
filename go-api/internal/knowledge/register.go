@@ -27,21 +27,22 @@ import (
 )
 
 type Dependencies struct {
-	RankClient    adapter.RankClient
-	Vectors       map[string]domain.VectorStore
-	SourcePlugins usecase.SourcePlugins
-	Generator     usecase.Generator
-	Notion        usecase.NotionReader
-	Online        usecase.OnlineDocuments
-	Web           domain.WebGateway
-	Vault         provider.Vault
-	Embedding     usecase.EmbeddingClient
-	TokenCounter  usecase.TokenCounter
-	External      domain.ExternalGateway
-	Models        usecase.ModelCatalog
-	Tags          app.Tags
-	Objects       blob.Store
-	Extractor     document.Extractor
+	ExternalPreview func(context.Context, crypto.ExternalPreview) bool
+	RankClient      adapter.RankClient
+	Vectors         map[string]domain.VectorStore
+	SourcePlugins   usecase.SourcePlugins
+	Generator       usecase.Generator
+	Notion          usecase.NotionReader
+	Online          usecase.OnlineDocuments
+	Web             domain.WebGateway
+	Vault           provider.Vault
+	Embedding       usecase.EmbeddingClient
+	TokenCounter    usecase.TokenCounter
+	External        domain.ExternalGateway
+	Models          usecase.ModelCatalog
+	Tags            app.Tags
+	Objects         blob.Store
+	Extractor       document.Extractor
 }
 
 func setting(key string, def int) int {
@@ -118,7 +119,7 @@ func Register(mux *http.ServeMux, storage *db.Connections, auth *accounts.Consol
 		store.Clusters = cloud
 		deps.Vectors = vectorStores(store)
 	}
-	files := usecase.Files{Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
+	files := usecase.Files{ExternalPreview: deps.ExternalPreview, Store: store, Objects: deps.Objects, Limits: uploadLimits(), Extractor: deps.Extractor,
 		BaseURL:     cmp.Or(os.Getenv("FILES_URL"), auth.Config.ConsoleAPIURL),
 		InternalURL: os.Getenv("INTERNAL_FILES_URL"),
 		Preview:     crypto.Preview{Secret: auth.Config.SecretKey, Timeout: time.Duration(setting("FILES_ACCESS_TIMEOUT", 300)) * time.Second}}

@@ -124,6 +124,7 @@ func strictObject(raw []byte) (map[string]any, error) {
 		return nil, domain.ErrExternalInput
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	var parse func(int) (any, error)
 	parse = func(depth int) (any, error) {
 		if depth > 128 {
@@ -132,6 +133,11 @@ func strictObject(raw []byte) (map[string]any, error) {
 		token, err := dec.Token()
 		if err != nil {
 			return nil, err
+		}
+		if n, ok := token.(json.Number); ok {
+			if _, err := n.Float64(); err != nil {
+				return nil, domain.ErrExternalInput
+			}
 		}
 		switch token {
 		case json.Delim('{'):

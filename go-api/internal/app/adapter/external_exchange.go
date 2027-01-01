@@ -1,0 +1,290 @@
+package adapter
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/langgenius/dify/go-api/internal/app/domain"
+)
+
+const maxExternalBody = 48 << 20
+
+func (g *ExternalGateway) Exchange(ctx context.Context, c domain.Connection, token string, x domain.ExternalExchange) (domain.ExternalReceipt, error) {
+	var receipt domain.ExternalReceipt
+	if err := checkedInterface(c.Endpoint, c.Interface); err != nil {
+		return receipt, domain.ErrExternalRequest
+	}
+	tenant, _ := c.Capabilities["remote_tenant"].(string)
+	if tenant == "." || tenant == ".." || x.Task == "." || x.Task == ".." {
+		return receipt, domain.ErrExternalRequest
+	}
+	required, _ := c.Capabilities["required_extensions"].([]any)
+	trace := x.Trace && c.Capabilities["traceability_supported"] == true
+	for _, ext := range required {
+		if ext != domain.TraceabilityURI {
+			return receipt, domain.ErrExternalRequest
+		}
+		trace = true
+	}
+	stream := false
+	method, op := "POST", ""
+	var body []byte
+	switch x.Operation {
+	case "dispatch":
+		parts := make([]any, len(x.Parts))
+		for i, part := range x.Parts {
+			parts[i] = part
+		}
+		msg := map[string]any{"messageId": x.Message, "role": "ROLE_USER", "parts": parts}
+		if x.Context != "" {
+			msg["contextId"] = x.Context
+		}
+		if x.Task != "" {
+			msg["taskId"] = x.Task
+		}
+		if !domain.ValidExternalResponse(map[string]any{"message": msg}) {
+			return receipt, domain.ErrExternalRequest
+		}
+		data, err := json.Marshal(map[string]any{"message": msg, "configuration": map[string]any{"acceptedOutputModes": []string{}, "historyLength": 0, "returnImmediately": true}})
+		if err != nil || len(data) > maxExternalBody {
+			return receipt, domain.ErrExternalRequest
+		}
+		body = data
+		stream = c.Capabilities["streaming"] == true
+		op = "message:send"
+		if stream {
+			op = "message:stream"
+		}
+	case "poll", "cancel":
+		if x.Task == "" {
+			return receipt, domain.ErrExternalRequest
+		}
+		op = "tasks/" + url.PathEscape(x.Task)
+		if x.Operation == "cancel" {
+			op += ":cancel"
+			body = []byte("{}")
+		} else {
+			method = "GET"
+		}
+	default:
+		return receipt, domain.ErrExternalRequest
+	}
+	fail := func(code string, uncertain, retryable bool) (domain.ExternalReceipt, error) {
+		return receipt, &domain.ExternalWireError{Code: code, Uncertain: uncertain && x.Operation == "dispatch", Retryable: retryable && method == "GET"}
+	}
+	response, err := g.request(ctx, method, operationURL(c.Interface, tenant, op), token, trace, stream, body)
+	if err != nil {
+		return fail("connection_failed", true, true)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		code := "remote_request_failed"
+		switch response.StatusCode {
+		case 401:
+			code = "authentication_failed"
+		case 403:
+			code = "permission_denied"
+		case 404:
+			code = "task_not_found"
+		case 405, 501:
+			code = "unsupported_operation"
+		case 429:
+			code = "rate_limited"
+		}
+		return fail(code, response.StatusCode >= 500, response.StatusCode == 429 || response.StatusCode >= 500)
+	}
+	if enc := response.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
+		return fail("unsupported_content_encoding", true, false)
+	}
+	if stream {
+		if domain.ExternalMediaType(response.Header.Get("Content-Type")) != "text/event-stream" {
+			return fail("invalid_content_type", true, false)
+		}
+		return externalStream(response.Body, token)
+	}
+	data, err := externalBody(response, maxExternalBody)
+	if err != nil {
+		return fail("invalid_response", true, false)
+	}
+	doc, err := strictObject(data)
+	if err != nil {
+		return fail("invalid_response", true, false)
+	}
+	if x.Operation != "dispatch" {
+		doc = map[string]any{"task": doc}
+	}
+	if issue := externalMessageIssue(doc); issue != "" {
+		return receipt, &domain.ExternalWireError{Code: "invalid_response", Uncertain: true, Issue: issue}
+	}
+	if !domain.ValidExternalResponse(doc) {
+		return fail("invalid_response", true, false)
+	}
+	receipt, err = externalReceipt(doc, token)
+	if err != nil {
+		return fail("invalid_response", true, false)
+	}
+	if x.Task != "" && receipt.Task != x.Task {
+		return fail("task_correlation_failed", false, false)
+	}
+	if x.Context != "" && receipt.Context != "" && x.Context != receipt.Context {
+		return fail("context_correlation_failed", false, false)
+	}
+	return receipt, nil
+}
+
+func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, error) {
+	var receipt domain.ExternalReceipt
+	if _, err := scrubExternal(doc, token); err != nil {
+		return receipt, err
+	}
+	if msg, ok := doc["message"].(map[string]any); ok {
+		receipt.Context, _ = msg["contextId"].(string)
+		if msg["role"] != "ROLE_AGENT" || receipt.Context == "" || utf8.RuneCountInString(receipt.Context) > 512 {
+			return receipt, domain.ErrExternalRequest
+		}
+		receipt.State = "completed"
+		if err := externalParts(&receipt, "message", "", msg["parts"]); err != nil {
+			return receipt, err
+		}
+		receipt.Tokens = externalUsage(msg, "message")
+		return receipt, nil
+	}
+	task, ok := doc["task"].(map[string]any)
+	if !ok {
+		return receipt, domain.ErrExternalRequest
+	}
+	receipt.Task, _ = task["id"].(string)
+	receipt.Context, _ = task["contextId"].(string)
+	if receipt.Task == "" || utf8.RuneCountInString(receipt.Task) > 512 || utf8.RuneCountInString(receipt.Context) > 512 || receipt.Task == "." || receipt.Task == ".." {
+		return receipt, domain.ErrExternalRequest
+	}
+	status, _ := task["status"].(map[string]any)
+	state, _ := status["state"].(string)
+	receipt.State = strings.ToLower(strings.TrimPrefix(state, "TASK_STATE_"))
+	switch receipt.State {
+	case "completed", "failed", "canceled", "rejected":
+		receipt.Tokens = externalUsage(task, "task")
+	}
+	artifacts, _ := task["artifacts"].([]any)
+	seen := map[string]bool{}
+	for _, raw := range artifacts {
+		item := raw.(map[string]any)
+		key := item["artifactId"].(string)
+		if seen[key] || utf8.RuneCountInString(key) > 512 {
+			return receipt, domain.ErrExternalAmbiguous
+		}
+		seen[key] = true
+		ext, _ := item["extensions"].([]any)
+		parts := item["parts"].([]any)
+		if slices.Contains(ext, any(domain.TraceabilityURI)) && traceParts(parts) {
+			for _, p := range parts {
+				receipt.Trace = append(receipt.Trace, p.(map[string]any)["data"].(map[string]any))
+			}
+			continue
+		}
+		if receipt.State != "completed" {
+			continue
+		}
+		name, _ := item["name"].(string)
+		if err := externalParts(&receipt, key, name, parts); err != nil {
+			return receipt, err
+		}
+	}
+	return receipt, nil
+}
+
+func traceParts(parts []any) bool {
+	if len(parts) == 0 {
+		return false
+	}
+	for _, p := range parts {
+		record, ok := p.(map[string]any)["data"].(map[string]any)
+		if !ok || len(record) != 2 || record["trace_id"] == nil || record["steps"] == nil {
+			return false
+		}
+	}
+	return true
+}
+
+func externalParts(receipt *domain.ExternalReceipt, key, name string, raw any) error {
+	parts, _ := raw.([]any)
+	for i, v := range parts {
+		p := v.(map[string]any)
+		count := 0
+		for _, k := range []string{"text", "data", "url", "raw"} {
+			if val, ok := p[k]; ok {
+				if val == nil && k != "data" {
+					return domain.ErrExternalRequest
+				}
+				count++
+			}
+		}
+		if count != 1 {
+			return domain.ErrExternalRequest
+		}
+		if text, ok := p["text"].(string); ok {
+			typ, _ := p["mediaType"].(string)
+			if domain.ExternalMediaType(typ) == "application/json" {
+				obj, err := strictObject([]byte(text))
+				if err != nil {
+					return domain.ErrExternalOutput
+				}
+				p = map[string]any{"data": obj}
+			}
+		}
+		receipt.Parts = append(receipt.Parts, domain.ExternalPart{Artifact: key, Name: name, Index: i, Data: p})
+	}
+	return nil
+}
+
+func externalUsage(doc map[string]any, kind string) *int64 {
+	meta, _ := doc["metadata"].(map[string]any)
+	usage, _ := meta["usage"].(map[string]any)
+	if _, ambiguous := usage["total_tokens"]; ambiguous {
+		return nil
+	}
+	if scope, ok := usage["scope"]; ok && scope != "call" && scope != "invocation" && scope != kind {
+		return nil
+	}
+	value, ok := usage["totalTokens"].(json.Number)
+	if !ok {
+		return nil
+	}
+	total, err := value.Int64()
+	if err != nil || total < 0 {
+		return nil
+	}
+	return &total
+}
+
+// Only return fixed diagnostics. Never pass a remote message through to a failure response.
+func externalMessageIssue(doc map[string]any) string {
+	msg, ok := doc["message"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	for k, v := range doc {
+		if k != "message" && (v != nil || k != "task" && k != "artifactUpdate" && k != "statusUpdate") {
+			return ""
+		}
+	}
+	context, _ := msg["contextId"].(string)
+	role, present := msg["role"]
+	switch {
+	case context == "" && role != "ROLE_AGENT":
+		return "message_context_id_and_role_invalid"
+	case msg["contextId"] == nil:
+		return "message_context_id_missing"
+	case context == "":
+		return "message_context_id_invalid"
+	case !present:
+		return "message_role_missing"
+	case role != "ROLE_AGENT":
+		return "message_role_invalid"
+	}
+	return ""
+}

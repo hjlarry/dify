@@ -12,6 +12,7 @@ import (
 
 func (a API) externalAgents(mux *http.ServeMux) {
 	a.externalWrites(mux)
+	a.externalTests(mux)
 	a.handle(mux, "GET", "/external-agents/capabilities", "", false, a.externalCapabilities)
 	a.handle(mux, "GET", "/external-agents", "", false, a.externalRoster)
 	a.handle(mux, "GET", "/external-agents/{agent}", "", false, a.externalDetail)
