@@ -336,8 +336,14 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 		result, err := s.externalOutputs(ctx, v, receipt)
 		if err != nil {
 			code := "output_validation_failed"
-			if errors.Is(err, domain.ErrExternalAmbiguous) {
+			var wire *domain.ExternalWireError
+			switch {
+			case errors.Is(err, domain.ErrExternalAmbiguous):
 				code = "ambiguous_output"
+			case errors.Is(err, domain.ErrExternalPageClosed), errors.Is(err, domain.ErrExternalGone):
+				code = "file_scope_expired"
+			case errors.As(err, &wire):
+				code = wire.Code
 			}
 			v.End(now, "failed", code, "The response did not match the declared outputs.")
 		} else {

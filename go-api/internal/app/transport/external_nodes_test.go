@@ -284,4 +284,6 @@ func TestExternalSingleStepWait(t *testing.T) {
 	if err != nil || len(values) != 1 || values[0].Body != "\"ready\"" {
 		t.Fatal(err, values)
 	}
+	pgtest.Exec(t, f.db, "UPDATE external_agent_heads SET enabled=false WHERE tenant_id=$1", f.tenant)
+	f.call("POST", "/apps/"+p.App+"/workflows/draft/nodes/task/run", `{"inputs":{"start.input":"Ada"}}`, 400)
 }

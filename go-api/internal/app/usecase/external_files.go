@@ -200,13 +200,13 @@ func (s *Service) externalOutputs(ctx context.Context, v *domain.ExternalRun, re
 		for _, part := range group {
 			count++
 			if count > cfg.Files.Count {
-				return nil, domain.ErrExternalOutput
+				return nil, &domain.ExternalWireError{Code: "too_many_files"}
 			}
 			media, _ := part.Data["mediaType"].(string)
 			name, _ := part.Data["filename"].(string)
 			data, _, issue := s.externalPartBytes(ctx, part, domain.ExternalMediaType(media), remaining)
 			if issue != "" {
-				return nil, domain.ErrExternalOutput
+				return nil, &domain.ExternalWireError{Code: issue}
 			}
 			remaining -= len(data)
 			page, _ := v.Job["page_session_id"].(string)

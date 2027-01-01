@@ -52,13 +52,16 @@ func bindTestInputs(ctx context.Context, tx pgx.Tx, v *domain.ExternalRun) error
 
 func (s *Store) PlanExternalFile(ctx context.Context, sc domain.Scope, f *domain.ExternalFile, count, total int) error {
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-		if f.Purpose == "input" {
+		// Serialize both input reservations and later output writes with page leave.
+		if f.Page != "" {
 			if err := externalWriter(ctx, tx, sc, true); err != nil {
 				return err
 			}
 			if err := externalPageActive(ctx, tx, sc, f.Page); err != nil {
 				return err
 			}
+		}
+		if f.Purpose == "input" {
 			var n, size int
 			err := tx.QueryRow(ctx, `SELECT count(*),coalesce(sum(bytes),0) FROM (
     SELECT file_id,max(size) bytes FROM external_agent_file_leases WHERE tenant_id=$1 AND owner_id=$2 AND agent_id=$3
@@ -131,13 +134,16 @@ func (s *Store) ExternalFileAccess(ctx context.Context, sc domain.Scope, kind, r
  WHERE l.tenant_id=$1 AND l.agent_id=$2 AND l.owner_id=$3 AND l.purpose=$4
  AND (($4='input' AND l.id=$5) OR ($4='output' AND l.invocation_id=$5 AND l.file_id=nullif($6,'')::uuid
  AND i.test_generation=h.test_display_generation AND i.local_state='succeeded'))
- AND l.page_session_id=$7 AND ($8::int=0 OR h.test_display_generation=$8) AND l.released_at IS NULL
+ AND l.page_session_id=$7 AND l.released_at IS NULL
  AND l.write_state='committed' AND (l.invocation_id IS NULL OR (i.id IS NOT NULL AND i.deleted_at IS NULL))
  AND least(l.expires_at,i.test_expires_at,i.retention_expires_at)>now()
- AND NOT EXISTS(SELECT 1 FROM external_agent_data_tombstones WHERE tenant_id=$1 AND owner_kind='test_page' AND owner_id=$9)
- `, sc.Tenant, sc.Agent, sc.Account, kind, resource, file, page, generation, domain.ExternalDigest(sc.Account+":"+page)).Scan(&f.File, &f.Page, &f.Generation, &f.Expires, &f.Role, &outputs)
+ AND NOT EXISTS(SELECT 1 FROM external_agent_data_tombstones WHERE tenant_id=$1 AND owner_kind='test_page' AND owner_id=$8)
+ `, sc.Tenant, sc.Agent, sc.Account, kind, resource, file, page, domain.ExternalDigest(sc.Account+":"+page)).Scan(&f.File, &f.Page, &f.Generation, &f.Expires, &f.Role, &outputs)
 	if err != nil {
 		return f, externalNotFound(err)
+	}
+	if generation != 0 && f.Generation != generation {
+		return f, domain.ErrExternalConflict
 	}
 	if kind == "output" && !domain.PublishedExternalFile(outputs, f.File) {
 		return f, domain.ErrAgentMissing
@@ -182,7 +188,8 @@ func (s *Store) LeaveExternalPage(ctx context.Context, sc domain.Scope, page str
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE external_agent_file_leases SET released_at=now(),cleanup_after=now()
-  WHERE tenant_id=$1 AND owner_id=$2 AND page_session_id=$3 AND released_at IS NULL AND purpose='input' AND invocation_id IS NULL`, sc.Tenant, sc.Account, page)
+  WHERE tenant_id=$1 AND owner_id=$2 AND page_session_id=$3 AND released_at IS NULL
+  AND ((purpose='input' AND invocation_id IS NULL) OR (purpose='output' AND write_state='planned'))`, sc.Tenant, sc.Account, page)
 		return err
 	})
 }

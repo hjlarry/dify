@@ -153,7 +153,7 @@ func (s *Store) ClaimExternal(ctx context.Context, now time.Time, lease time.Dur
 					}
 					v.End(now, "failed", "permission_denied", "The initiator no longer has access.")
 				} else if err = pinExternalAsset(ctx, tx, v); err != nil {
-					if !errors.Is(err, domain.ErrExternalConflict) && !errors.Is(err, domain.ErrExternalGone) && !errors.Is(err, domain.ErrAgentMissing) && !errors.Is(err, domain.ErrExternalTest) {
+					if !errors.Is(err, domain.ErrExternalConflict) && !errors.Is(err, domain.ErrExternalPageClosed) && !errors.Is(err, domain.ErrAgentMissing) && !errors.Is(err, domain.ErrExternalTest) {
 						return err
 					}
 					v.End(now, "failed", "agent_unavailable", "The verified Agent configuration is no longer available.")

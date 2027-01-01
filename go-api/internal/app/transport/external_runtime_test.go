@@ -189,6 +189,7 @@ func TestExternalFilePreview(t *testing.T) {
 	if !verify(upload["url"].(string)) {
 		t.Fatal("scoped grant missing")
 	}
+	f.call("GET", path+"/test-files/"+lease+"/access?page_session_id=page-1&expected_generation=2", "", 409)
 	f.call("GET", path+"/test-files/"+lease+"/access?page_session_id=other&expected_generation=1", "", 404)
 	id := f.call("POST", path+"/tests", strings.TrimSuffix(startExternalBody, "}")+`,"input_lease_ids":["`+lease+`"]}`, 202)["invocation_id"].(string)
 	f.call("DELETE", path+"/test-files/"+lease, "", 204)
@@ -467,6 +468,28 @@ func TestExternalRejectsFileDefaultsBeforeDispatch(t *testing.T) {
 	}
 	var count int
 	if err := f.db.QueryRow(t.Context(), "SELECT count(*) FROM external_agent_invocations WHERE tenant_id=$1", f.tenant).Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
+}
+
+func TestExternalPageLeaveBeforeOutput(t *testing.T) {
+	f := setup(t)
+	path := externalRuntime(f, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/a2a+json")
+		fmt.Fprint(w, `{"message":{"messageId":"response","role":"ROLE_AGENT","contextId":"ctx","parts":[{"raw":"bGF0ZQ==","mediaType":"text/plain","filename":"late.txt"}]}}`)
+	})
+	invocation := f.call("POST", path+"/tests", startExternalBody, 202)["invocation_id"].(string)
+	command := claimExternal(f)
+	f.call("POST", "/external-agent-tests/leave-page", `{"page_session_id":"page-1"}`, 202)
+	if err := f.apps.ExecuteExternal(t.Context(), command); err != nil {
+		t.Fatal(err)
+	}
+	got := f.call("GET", path+"/tests/"+invocation, "", 200)
+	if got["outputs"] != nil || got["error_code"] != "file_scope_expired" || got["metadata"].(map[string]any)["external_task_status"] != "completed" {
+		t.Fatal(got)
+	}
+	var count int
+	if err := f.db.QueryRow(t.Context(), "SELECT count(*) FROM external_agent_file_leases WHERE invocation_id=$1", invocation).Scan(&count); err != nil || count != 0 {
 		t.Fatal(count, err)
 	}
 }

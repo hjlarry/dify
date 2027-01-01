@@ -217,6 +217,10 @@ func (s *Service) SingleNode(ctx context.Context, r Request, id string) (json.Ra
 		tracer.CompletePreview(ctx, o, step.Started.ID)
 	}
 	if err != nil {
+		var failure *engine.NodeError
+		if n.Type == "agent" && n.Data()["agent_node_kind"] == "external_a2a" && errors.As(err, &failure) {
+			return nil, inputError(failure)
+		}
 		return nil, err
 	}
 	if step.Started.ID == "" {
