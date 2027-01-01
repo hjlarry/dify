@@ -26,9 +26,9 @@ When('I open the dataset from the knowledge list', async function (this: DifyWor
   await page.goto('/datasets')
   await waitForKnowledgeConsole(page)
 
-  const datasetName = page.getByRole('main').getByText(dataset.name, { exact: true })
-  await expect(datasetName).toBeVisible()
-  await datasetName.click()
+  const main = page.getByRole('main')
+  await expect(main.getByText(dataset.name, { exact: true })).toBeVisible()
+  await main.getByRole('link', { name: dataset.name, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/datasets/${datasetId}/documents(?:\\?.*)?$`))
 })
 
