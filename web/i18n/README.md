@@ -33,7 +33,7 @@ Do not copy the language registry into documentation. Read the current source fi
 1. Add the locale metadata to `languages.ts`.
 2. Add a matching `web/i18n/locales/<locale>/` directory with every source namespace.
 3. Add the required mappings in `language.ts`.
-4. Add the locale and its default timezone to [the backend registry](../../go-api/internal/identity/domain/languages.go) and include [email translations](../../go-api/internal/identity/usecase/email/copy.json).
+4. Add the locale and its default timezone to [the backend registry] and include [email translations].
 5. Run the complete i18n check before submitting the change.
 
 `supportedLocales` is populated from the supported entries in `languages.ts`. `language.ts` exposes the existing `LanguagesSupported` and `I18nText` contracts.
@@ -189,5 +189,7 @@ checklist, guide, or recovery prompt is visible. Preserve all existing locale
 values and language-specific plural forms when moving keys.
 
 [`i18next-resources-for-ts`]: https://github.com/i18next/i18next-resources-for-ts
+[email translations]: ../../go-api/internal/identity/usecase/email/copy.json
 [official TypeScript guidance]: https://www.i18next.com/overview/typescript
 [plural rules]: https://www.i18next.com/translation-function/plurals
+[the backend registry]: ../../go-api/internal/identity/domain/languages.go

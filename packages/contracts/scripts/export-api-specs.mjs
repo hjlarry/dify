@@ -56,7 +56,10 @@ for (const [name, file] of Object.entries(inputs)) {
     // Append after the baseline to preserve the generated operation names.
     Object.assign(document.paths, overlay.paths)
     Object.assign(document.components.schemas, schemas)
-    Object.assign(document.components.schemas.ConsoleFeatureResponse.properties, ConsoleFeatureResponse.properties)
+    Object.assign(
+      document.components.schemas.ConsoleFeatureResponse.properties,
+      ConsoleFeatureResponse.properties,
+    )
   }
   // The guest passport preflight keeps the 1.21.1 response schema, while
   // standalone Web App login and its status endpoint are retired.
