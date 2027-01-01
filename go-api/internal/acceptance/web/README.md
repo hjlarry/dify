@@ -42,6 +42,14 @@ node internal/acceptance/web/dual.mjs
 node internal/acceptance/web/capabilities.mjs
 ```
 
+To exercise workspace isolation, pass the ID of a second disposable workspace
+managed by the same test account to `node internal/acceptance/web/dual.mjs "$CONTROL_WORKSPACE_ID"`.
+The script creates a published workflow and key in each workspace. It checks
+that an old settings tab receives `409 workspace_changed` after changing
+workspaces, restores the active workspace and runs both keys after each
+version switch. The other workspace keeps its own effective version. Keep
+the rollout percentage stable during each run.
+
 The second check creates a text generator on classic and checks read-only
 access on Go. It also creates a chat app, follows old links on Go, and checks
 the studio, logs, configuration, integration and monitoring requests.

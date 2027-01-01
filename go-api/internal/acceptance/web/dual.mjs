@@ -30,6 +30,25 @@ async function publishEcho(call) {
   return { token, url: web + '/workflow/' + site.access_token }
 }
 
+async function prepareControl({ call, tenant }, control) {
+  assert.notEqual(control, tenant, 'the control must be a different workspace')
+  await call('POST', 'workspaces/switch', { tenant_id: control })
+  try {
+    const before = await call('GET', preference)
+    assert.equal(before.workspace_id, control)
+    // A settings tab opened before the account switched cannot update this workspace.
+    const stale = await call('PUT', preference, {
+      workspace_id: tenant, engine: before.engine === 'go' ? 'python' : 'go',
+    }, 409)
+    assert.equal(stale.code, 'workspace_changed')
+    const { token } = await publishEcho(call)
+    return { token, engine: before.engine }
+  }
+  finally {
+    await call('POST', 'workspaces/switch', { tenant_id: tenant })
+  }
+}
+
 async function runEcho(context, token, engine) {
   const client = await context.browser().newContext()
   try {
@@ -78,6 +97,7 @@ await withBrowser(async (ui) => {
   })
   const account = await call('GET', 'account/profile')
   const start = await call('GET', preference)
+  const control = process.argv[2] ? await prepareControl(ui, process.argv[2]) : null
   const { token, url } = await publishEcho(call)
   const guest = await localContext(context.browser())
   const visitor = await guest.newPage()
@@ -102,9 +122,13 @@ await withBrowser(async (ui) => {
       assert.equal(profile.headers()['x-dify-engine'], engine)
       assert.equal((await profile.json()).id, account.id)
       await runEcho(context, token, engine)
+      if (control)
+        await runEcho(context, control.token, control.engine)
       await visit(visitor, url, engine)
       console.log('Workspace settings, authenticated profile, WebApp and Service API workflow', engine)
     }
+    if (control)
+      console.log('Independent control workspace API key stayed on', control.engine)
     assert.equal(logins, 0)
     assert.deepEqual(errors, [])
   }
