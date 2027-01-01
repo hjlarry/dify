@@ -155,6 +155,7 @@ it('updates retrieval depth without dropping reranking options', async () => {
 // spec: workspace-engine-selection/inspect-a-run-with-unsupported-editors
 it('shows only structure for an unsupported node, with no editable fields or credential values', async () => {
   const { screen } = await setup({ type: 'custom-tool', inputs: { secret: 'do-not-show' } })
+  await expect.element(screen.getByText(/studioV2\.classic/)).toBeVisible()
   await expect.element(screen.getByText('inputs')).toBeVisible()
   await expect.element(screen.getByText(/do-not-show/)).not.toBeInTheDocument()
   await expect.element(screen.getByRole('textbox')).not.toBeInTheDocument()
