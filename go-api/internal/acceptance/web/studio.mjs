@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { submit, until, web, withBrowser } from './client.mjs'
+import { createWorkflow } from './workflow.mjs'
+import { preference, switchTo } from './workspace-version.mjs'
+
+const versionPath = web + '/apps?settings=workspace-version'
+const promptOf = graph => graph.nodes.find(n => n.data.type === 'llm').data.prompt_template[0]
+
+// Copy the configured model from an actual classic canvas. Only edit a new app.
+async function cloneClassic(ui, seed) {
+  const { call, p, text } = ui
+  if (!seed) {
+    await p.goto(web + '/')
+    await text('Open workspace menu').first().waitFor({ state: 'attached' })
+    seed = await createWorkflow(ui)
+  }
+  assert.match(seed, /^[0-9a-f-]{36}$/)
+  const { graph, features } = await call('GET', 'apps/' + seed + '/workflows/draft')
+  const app = await call('POST', 'apps', { name: 'Studio coexistence ' + Date.now(), mode: 'workflow' }, 201)
+  const path = 'apps/' + app.id + '/workflows/draft'
+  graph.comments = [{ id: randomUUID(), message: 'Retain across versions' }]
+  graph.extension = { version: 42 }
+  promptOf(graph).extension = ['keep']
+  const variable = { value_type: 'string', description: 'keep', value: 'unchanged' }
+  await call('POST', path, {
+    graph, features,
+    conversation_variables: [{ ...variable, name: 'topic', id: randomUUID() }],
+    environment_variable_patch: { environment_variables: [{ ...variable, name: 'category', id: randomUUID() }] },
+  })
+  const draft = await call('GET', path)
+  assert.deepEqual(draft.graph, graph)
+  assert.equal(draft.environment_variables[0].value, variable.value)
+  assert.equal(draft.conversation_variables[0].value, variable.value)
+  return { id: app.id, path, draft }
+}
+
+async function exerciseStudio(ui, app) {
+  const { id, draft, path } = app
+  const { p, button, call, text } = ui
+  const next = 'Reply with hello world. Keep it short.'
+  await p.goto(web + '/app/' + id + '/workflow')
+  await text('Logic view').waitFor()
+  await button('LLM').click()
+  const prompt = p.getByRole('textbox', { name: /prompt.*system/i })
+  assert.equal(await prompt.inputValue(), promptOf(draft.graph).text)
+  await prompt.fill(next)
+  assert.ok(await button('Test Run').isDisabled())
+  const update = await submit(p, 'POST', '/' + path, () => button('Save').click())
+  assert.notEqual(update.hash, draft.hash)
+  const saved = await call('GET', path)
+  assert.equal(saved.hash, update.hash)
+  const expected = structuredClone(draft.graph)
+  promptOf(expected).text = next
+  assert.deepEqual(saved.graph, expected)
+  for (const field of ['features', 'conversation_variables', 'environment_variables'])
+    assert.deepEqual(saved[field], draft[field], field)
+
+  await button('Test Run').click()
+  const panel = p.getByRole('complementary', { name: 'Test Run' })
+  await panel.getByRole('button', { name: 'Test Run' }).click()
+  await panel.getByRole('status').getByText('Success').waitFor({ timeout: 45_000 })
+  assert.match(await panel.getByRole('status').textContent(), /Total Tokens7/)
+  assert.equal(await panel.locator('summary').count(), 3)
+  const step = panel.locator('details').filter({ hasText: 'LLM' })
+  await step.locator('summary').click()
+  await step.getByText('Input', { exact: true }).waitFor()
+  await step.getByText('Output', { exact: true }).waitFor()
+  assert.match(await step.innerText(), /hello world/)
+  assert.equal(await p.locator('.react-flow__node').filter({ hasText: 'Success' }).count(), 3)
+  return saved
+}
+
+async function checkConflict(ui, app, saved) {
+  const { p, call, button, text, expectDraftConflict } = ui
+  const { path, id } = app
+  await button('LLM').click()
+  const prompt = p.getByRole('textbox', { name: /prompt.*system/i })
+  await prompt.fill('Keep this local edit')
+  const graph = structuredClone(saved.graph)
+  const other = 'Reply with hello world. Edited by another author.'
+  promptOf(graph).text = other
+  const { features, conversation_variables, hash } = saved
+  await call('POST', path, { graph, features, conversation_variables, hash })
+  expectDraftConflict(id)
+  await submit(p, 'POST', '/' + path, () => button('Save').click(), 409)
+  await text('Resolve conflict').waitFor()
+  assert.equal(await prompt.inputValue(), 'Keep this local edit')
+  assert.equal(promptOf((await call('GET', path)).graph).text, other)
+  await button('Resolve conflict').click()
+  await button('Discard changes and reload').click()
+  await until('newer draft reloaded', async () => await prompt.inputValue() === other)
+  await prompt.fill(promptOf(saved.graph).text)
+  await submit(p, 'POST', '/' + path, () => button('Save').click())
+  await until('save acknowledged', async () => button('Test Run').isEnabled())
+}
+
+async function startFromBlank({ p, call, button, text }, mode) {
+  const { id } = await call('POST', 'apps', { name: 'Create ' + mode + ' ' + Date.now(), mode }, 201)
+  const path = 'apps/' + id + '/workflows/draft'
+  let writes = 0
+  const count = (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/' + path))
+      writes++
+  }
+  p.on('request', count)
+  await p.goto(web + '/app/' + id + '/workflow')
+  await text('Logic view').waitFor()
+  await button('Create').click()
+  await button('LLM').click()
+  const prompt = p.getByRole('textbox', { name: /prompt.*user/i })
+  const value = await prompt.inputValue()
+  assert.match(value, mode === 'workflow' ? /#\d+\.query#/ : /#sys\.query#/)
+  await prompt.fill('Reply with hello world. ' + value)
+  assert.equal(writes, 0)
+  await submit(p, 'POST', '/' + path, () => button('Save').click())
+  await button('Test Run').click()
+  const panel = p.getByRole('complementary', { name: 'Test Run' })
+  await panel.getByRole('textbox', { name: /query/i }).fill('hello')
+  await panel.getByRole('button', { name: 'Test Run' }).click()
+  await panel.getByRole('status').getByText('Success').waitFor({ timeout: 45_000 })
+  assert.match(await panel.innerText(), /hello world/)
+  await button('Publish').click()
+  await submit(p, 'POST', '/workflows/publish', () =>
+    p.getByRole('alertdialog').getByRole('button', { name: 'Publish' }).click())
+  assert.equal(writes, 1)
+  p.off('request', count)
+  return { id, path, draft: await call('GET', path) }
+}
+
+async function reopenClassic({ p, call, text }, app, saved) {
+  const classic = await call('GET', app.path)
+  assert.deepEqual(classic.graph, saved.graph)
+  assert.equal(classic.hash, saved.hash)
+  await p.goto(web + '/app/' + app.id + '/workflow')
+  const llm = p.locator('.react-flow__node').filter({ hasText: 'dify-local-chat' }).first()
+  await llm.click()
+  // Lexical renders variable selectors as chips rather than raw template text.
+  const [literal, reference] = promptOf(saved.graph).text.split('{{#')
+  const editor = p.locator('[contenteditable=true]:visible').filter({ hasText: literal.trim() }).first()
+  await editor.waitFor()
+  if (reference) {
+    assert.match(reference, /^(?:sys|\d+)\.query#}}$/)
+    await editor.getByText('query', { exact: true }).waitFor()
+  }
+  assert.equal(await text('Logic view').count(), 0)
+}
+
+// spec: workspace-engine-selection/edit-a-prompt-and-reopen-in-classic
+await withBrowser(async (ui) => {
+  const { p, call, tenant } = ui
+  const start = await call('GET', preference)
+  try {
+    if (start.engine === 'go') {
+      await p.goto(versionPath)
+      await switchTo(ui, 'python')
+    }
+    const app = await cloneClassic(ui, process.argv[2])
+    await p.goto(versionPath)
+    await switchTo(ui, 'go')
+    const saved = await exerciseStudio(ui, app)
+    await checkConflict(ui, app, saved)
+    const workflow = await startFromBlank(ui, 'workflow')
+    const chat = await startFromBlank(ui, 'advanced-chat')
+    await p.goto(versionPath)
+    await switchTo(ui, 'python')
+    await reopenClassic(ui, app, saved)
+    await reopenClassic(ui, workflow, workflow.draft)
+    await reopenClassic(ui, chat, chat.draft)
+    console.log(JSON.stringify({ app: app.id, classic: true, trace: 3, tokens: 7, conflict: 409 }))
+  }
+  finally {
+    if ((await call('GET', preference)).engine !== start.engine)
+      await call('PUT', preference, { workspace_id: tenant, engine: start.engine })
+  }
+}, false, { gateway: true })

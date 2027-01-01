@@ -54,6 +54,7 @@ export async function withBrowser(fn, install = false, { gateway = false } = {})
     const errors = []
     const missingDraft = new Set()
     const expected = []
+    let conflict
     let authenticated = false
     p.on('pageerror', err => errors.push(err.message.slice(0, 180)))
     p.on('response', (res) => {
@@ -64,7 +65,12 @@ export async function withBrowser(fn, install = false, { gateway = false } = {})
       const match = u.pathname.match(/^\/console\/api\/apps\/([a-f0-9-]+)\/workflows\/draft$/)
       if (match && res.request().method() === 'GET' && res.status() === 404 && !missingDraft.has(match[1])) {
         missingDraft.add(match[1])
-        expected.push(res.json().then(body => body.code, () => 'unreadable'))
+        expected.push([res.json().then(body => body.code, () => 'unreadable'), 'draft_workflow_not_exist'])
+        return
+      }
+      if (match && match[1] === conflict && res.request().method() === 'POST' && res.status() === 409) {
+        conflict = undefined
+        expected.push([res.json().then(body => body.code, () => 'unreadable'), 'draft_workflow_not_sync'])
         return
       }
       errors.push(res.request().method() + ' ' + u.pathname + ' ' + res.status())
@@ -113,9 +119,11 @@ export async function withBrowser(fn, install = false, { gateway = false } = {})
     const active = workspaces.find(w => w.current)
     assert.ok(active?.id, 'missing current workspace')
     await call('POST', 'workspaces/switch', { tenant_id: active.id })
-    const result = await fn({ p, context, call, text, button, input, tenant: active.id })
-    for (const code of await Promise.all(expected))
-      assert.equal(code, 'draft_workflow_not_exist')
+    const expectDraftConflict = (appId) => { conflict = appId }
+    const result = await fn({ p, context, call, text, button, input, tenant: active.id, expectDraftConflict })
+    assert.equal(conflict, undefined, 'missing expected draft conflict')
+    for (const [response, code] of expected)
+      assert.equal(await response, code)
     assert.deepEqual(errors, [], 'Web client errors: ' + errors.join(', '))
     return result
   }

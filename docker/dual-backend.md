@@ -71,6 +71,26 @@ Access to the switch is controlled by the deployment setting
 `NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH`. The selected experience comes
 from the authenticated features response.
 
+## Choose an editor and check a draft
+
+A workspace routed to Go in dual mode uses the logic editor. Classic and
+standalone deployments retain the original canvas. The new editor lays out
+a copy of the graph for display. Save writes the original graph with only
+the edited fields changed. It sends the draft hash and keeps unsaved edits
+on a conflict. Reloading the newer draft explicitly discards those edits.
+Test runs use the saved draft. Publication is a separate confirmed action.
+
+The first release edits existing user input, LLM, answer, output, condition,
+tool and retrieval nodes. It starts new workflows and chatflows from a
+three-node template. For structural changes, advanced configuration and
+other node editors, save or discard edits and ask an owner or admin to
+choose classic in **Workspace settings → Workspace version**. The choice
+applies to everyone in the workspace. Coordinate pending work before switching.
+
+Before adding a cohort, run the [switch, capability and editor checks](../go-api/internal/acceptance/web/README.md#dual-workspace-switch)
+in a disposable environment. Confirm that the original canvas can reopen
+edits and that an existing Service API key works in both directions.
+
 ## Roll out or return to classic
 
 Use the application's Redis database. Prepend `REDIS_KEY_PREFIX:` to each

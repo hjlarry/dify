@@ -3,7 +3,12 @@ import { api, web, submit, until } from './client.mjs'
 
 export async function createWorkflow({ p, call, text, button, input }) {
   await text('Studio').first().click()
-  await text('Create from Blank').first().click()
+  const blank = text('Create from Blank').first()
+  const create = button('Create').first()
+  await blank.or(create).first().waitFor()
+  if (!await blank.isVisible())
+    await create.click()
+  await blank.click()
   await text('Agentic flow for intelligent automations').last().click()
   await input('name').fill('Go workflow')
   const app = await submit(p, 'POST', '/apps', () => button(/^Create/).last().click(), 201)

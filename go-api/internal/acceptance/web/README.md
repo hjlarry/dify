@@ -46,6 +46,27 @@ It fails on calls to retired endpoints, unavailable tracing providers,
 HTTP errors or uncaught browser errors. It then checks the classic entries
 on the same workspace and restores the original choice.
 
+### Cross-version workflow editing
+
+Configure the signed Ollama plugin and default chat model above on the
+shared workspace. Run the classic workflow execution worker as well as the
+Go worker. The test creates new applications. Use a disposable database.
+
+```sh
+node internal/acceptance/web/studio.mjs
+```
+
+The test creates a three-node canvas in classic. To reuse an existing
+classic canvas from `application.mjs`, pass its app ID as the first argument.
+The test copies that graph to a fresh app, adds opaque metadata and both
+kinds of variables, and changes one prompt in the new studio. It checks
+the entire saved graph, the run trace and an intentional competing write.
+It expects exactly one conflict for that app and checks that the editor
+keeps the local changes until the author chooses to reload. It also
+creates, tests and publishes a workflow and a chatflow from blank drafts.
+All three drafts must open in classic with the same graph and hash, and
+the classic editor must render the saved prompts and variable chips.
+
 ## Upgrade a populated copy
 
 Start with a separate 1.21.1 checkout at `59bbccaa06b23ffe56217a00dce158bc640de818` and its pinned Python dependencies. Use a new, private PostgreSQL 16 database named `go_before_test` migrated to the original Alembic head. Use a disposable Redis on loopback port 55993 with unused databases 8 and 10. Never connect a production broker or a Celery worker to these queues. Run the daemon on 55994 and the model fixture on 55996. This setup step does not require the Web server or Go services.
