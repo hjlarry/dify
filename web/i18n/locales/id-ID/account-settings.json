@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "Aplikasi",
   "resourceAccessToken.tabKnowledgeBases": "Basis pengetahuan",
   "resourceAccessToken.token": "Token",
-  "resourceAccessToken.total": "Total {{total}}"
+  "resourceAccessToken.total": "Total {{total}}",
+  "workspaceVersion.description": "Semua anggota ruang kerja akan menggunakan backend Go dan editor alur kerja baru. Nonaktifkan untuk kembali ke versi klasik.",
+  "workspaceVersion.override": "Operator mengalihkan sementara semua ruang kerja ke versi klasik.",
+  "workspaceVersion.pending": "Selesaikan persetujuan yang tertunda ({{total}}) di versi saat ini sebelum beralih.",
+  "workspaceVersion.save": "Simpan dan muat ulang",
+  "workspaceVersion.title": "Versi ruang kerja",
+  "workspaceVersion.useNew": "Gunakan versi baru"
 }

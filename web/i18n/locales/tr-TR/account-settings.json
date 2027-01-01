@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "Uygulamalar",
   "resourceAccessToken.tabKnowledgeBases": "Bilgi tabanları",
   "resourceAccessToken.token": "Belirteç",
-  "resourceAccessToken.total": "Toplam {{total}}"
+  "resourceAccessToken.total": "Toplam {{total}}",
+  "workspaceVersion.description": "Çalışma alanındaki herkes Go sunucusunu ve yeni iş akışı düzenleyicisini kullanır. Klasik sürüme dönmek için kapatın.",
+  "workspaceVersion.override": "Operatör tüm çalışma alanlarını geçici olarak klasik sürüme geçirdi.",
+  "workspaceVersion.pending": "Sürüm değiştirmeden önce bekleyen onayları ({{total}}) mevcut sürümde tamamlayın.",
+  "workspaceVersion.save": "Kaydet ve yeniden yükle",
+  "workspaceVersion.title": "Çalışma alanı sürümü",
+  "workspaceVersion.useNew": "Yeni sürümü kullan"
 }

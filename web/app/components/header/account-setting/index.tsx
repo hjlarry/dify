@@ -18,7 +18,11 @@ import { canViewBillingAtom } from '@/app/components/billing/permissions'
 import CustomPage from '@/app/components/custom/custom-page'
 import { useDocLink } from '@/context/i18n'
 import { workspacePermissionKeysAtom } from '@/context/permission-state'
-import { currentWorkspaceAtom, isCurrentWorkspaceOwnerAtom } from '@/context/workspace-state'
+import {
+  currentWorkspaceAtom,
+  isCurrentWorkspaceManagerAtom,
+  isCurrentWorkspaceOwnerAtom,
+} from '@/context/workspace-state'
 import { env } from '@/env'
 import { selectIMCentrallyManaged } from '@/features/contacts/im-capability'
 import { isContactsImPlatformEnabled } from '@/features/contacts/im-platform/feature-flag'
@@ -38,6 +42,8 @@ import ResourceAccessTokenPage from './resource-access-token-page'
 import { RolesAndPermissionsPage } from './roles-and-permissions-page'
 import WorkflowLogArchivesPage from './workflow-log-archives-page'
 import { canViewWorkflowLogArchivesAtom } from './workflow-log-archives-page/permissions'
+
+const WorkspaceVersionPage = lazy(() => import('./workspace-version-page'))
 
 const ContactsImPlatformAccountSettingPage = lazy(() =>
   import('@/features/contacts/im-platform/account-setting-page').then((module) => ({
@@ -105,6 +111,8 @@ function AccountSettingContent({
   const workspacePermissionKeys = useAtomValue(workspacePermissionKeysAtom)
   const currentWorkspace = useAtomValue(currentWorkspaceAtom)
   const isCurrentWorkspaceOwner = useAtomValue(isCurrentWorkspaceOwnerAtom)
+  const isManager = useAtomValue(isCurrentWorkspaceManagerAtom)
+  const canSwitchVersion = env.NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH && isManager
   const canViewBilling = useAtomValue(canViewBillingAtom)
   const canViewWorkflowLogArchives = useAtomValue(canViewWorkflowLogArchivesAtom)
   const isRbacEnabled = systemFeatures.rbac_enabled
@@ -119,6 +127,8 @@ function AccountSettingContent({
     isContactsImPlatformEnabled(selectIMCentrallyManaged(featuresQuery.data))
   const canViewIpPolicies = useAtomValue(canReadNetworkAccessAtom)
   const activeMenu = (() => {
+    if (activeTab === ACCOUNT_SETTING_TAB.WORKSPACE_VERSION && !canSwitchVersion)
+      return ACCOUNT_SETTING_TAB.MEMBERS
     if (activeTab === ACCOUNT_SETTING_TAB.IP_POLICIES && !canViewIpPolicies)
       return ACCOUNT_SETTING_TAB.MEMBERS
     if (activeTab === ACCOUNT_SETTING_TAB.BILLING && !canViewBilling)
@@ -148,6 +158,12 @@ function AccountSettingContent({
       name: t(($) => $['settings.members'], { ns: 'navigation' }),
       icon: <span className={cn('i-ri-group-2-line', iconClassName)} />,
       activeIcon: <span className={cn('i-ri-group-2-fill', iconClassName)} />,
+    },
+    {
+      key: ACCOUNT_SETTING_TAB.WORKSPACE_VERSION,
+      name: t(($) => $['workspaceVersion.title'], { ns: 'accountSettings' }),
+      icon: <span className={cn('i-ri-git-branch-line', iconClassName)} />,
+      activeIcon: <span className={cn('i-ri-git-branch-fill', iconClassName)} />,
     },
     {
       key: ACCOUNT_SETTING_TAB.ROLES_AND_PERMISSIONS,
@@ -218,6 +234,7 @@ function AccountSettingContent({
     const visibleTabs: AccountSettingTab[] = []
 
     visibleTabs.push(ACCOUNT_SETTING_TAB.MEMBERS)
+    if (canSwitchVersion) visibleTabs.push(ACCOUNT_SETTING_TAB.WORKSPACE_VERSION)
     if (canManageWorkspaceRoles) visibleTabs.push(ACCOUNT_SETTING_TAB.ROLES_AND_PERMISSIONS)
 
     if (canViewIpPolicies) visibleTabs.push(ACCOUNT_SETTING_TAB.IP_POLICIES)
@@ -357,6 +374,13 @@ function AccountSettingContent({
                       )}
                     >
                       {deferredMenu === ACCOUNT_SETTING_TAB.MEMBERS && <MembersPage />}
+                      {deferredMenu === ACCOUNT_SETTING_TAB.WORKSPACE_VERSION &&
+                        canSwitchVersion && (
+                          <WorkspaceVersionPage
+                            key={currentWorkspace.id}
+                            workspaceId={currentWorkspace.id}
+                          />
+                        )}
                       {deferredMenu === ACCOUNT_SETTING_TAB.IM_PLATFORM &&
                         canViewContactsImPlatform && (
                           <ContactsImPlatformAccountSettingPage

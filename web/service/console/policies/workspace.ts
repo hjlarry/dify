@@ -77,6 +77,13 @@ export function workspacePolicies(consoleQuery: ConsoleQuery): ConsolePolicies['
       },
     },
     current: {
+      enginePreference: {
+        put: {
+          mutationOptions: {
+            meta: { alsoInvalidate: ['features'] },
+          },
+        },
+      },
       logExports: {
         results: {
           byExportKind: {

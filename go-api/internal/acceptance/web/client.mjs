@@ -39,7 +39,7 @@ export async function submit(page, method, suffix, act, status = 200) {
   return status === 204 ? null : res.json()
 }
 
-export async function withBrowser(fn, install = false) {
+export async function withBrowser(fn, install = false, { gateway = false } = {}) {
   const browser = await chromium.launch({ headless: true, args: ['--no-proxy-server', '--disable-background-networking'] })
   try {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 1000 } })
@@ -81,8 +81,14 @@ export async function withBrowser(fn, install = false) {
     const text = name => p.getByText(name, { exact: true })
     const button = name => p.getByRole('button', { name, exact: typeof name === 'string' })
     const input = name => p.locator('input[name="' + name + '"]')
-    const health = await context.request.get(api + '/health', { maxRedirects: 0 })
-    assert.equal((await health.json()).pid, 'go-api')
+    if (gateway) {
+      const setup = await context.request.get(api + '/console/api/setup', { maxRedirects: 0 })
+      assert.equal(setup.headers()['x-dify-engine'], 'python')
+    }
+    else {
+      const health = await context.request.get(api + '/health', { maxRedirects: 0 })
+      assert.equal((await health.json()).pid, 'go-api')
+    }
     assert.equal((await call('GET', 'setup')).step, install ? 'not_started' : 'finished')
     if (install) {
       await p.goto(web + '/install')

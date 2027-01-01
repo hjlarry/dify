@@ -190,5 +190,11 @@
   "resourceAccessToken.tabApps": "Aplicativos",
   "resourceAccessToken.tabKnowledgeBases": "Bases de conhecimento",
   "resourceAccessToken.token": "Token",
-  "resourceAccessToken.total": "{{total}} no total"
+  "resourceAccessToken.total": "{{total}} no total",
+  "workspaceVersion.description": "Todo o espaço de trabalho usará o backend Go e o novo editor de fluxos. Desative para voltar à versão clássica.",
+  "workspaceVersion.override": "O operador restaurou temporariamente a versão clássica em todos os espaços de trabalho.",
+  "workspaceVersion.pending": "Conclua as aprovações pendentes ({{total}}) na versão atual antes de mudar.",
+  "workspaceVersion.save": "Salvar e recarregar",
+  "workspaceVersion.title": "Versão do espaço de trabalho",
+  "workspaceVersion.useNew": "Usar a nova versão"
 }

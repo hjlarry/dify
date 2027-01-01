@@ -196,5 +196,11 @@
   "resourceAccessToken.tabApps": "تطبيقات",
   "resourceAccessToken.tabKnowledgeBases": "قواعد المعرفة",
   "resourceAccessToken.token": "الرمز",
-  "resourceAccessToken.total": "الإجمالي {{total}}"
+  "resourceAccessToken.total": "الإجمالي {{total}}",
+  "workspaceVersion.description": "سيستخدم جميع أعضاء مساحة العمل خادم Go ومحرر سير العمل الجديد. أوقف هذا الخيار للعودة إلى الإصدار الكلاسيكي.",
+  "workspaceVersion.override": "أعاد المشغّل جميع مساحات العمل مؤقتًا إلى الإصدار الكلاسيكي.",
+  "workspaceVersion.pending": "يُرجى إكمال الموافقات المعلّقة ({{total}}) في الإصدار الحالي قبل التبديل.",
+  "workspaceVersion.save": "حفظ وإعادة التحميل",
+  "workspaceVersion.title": "إصدار مساحة العمل",
+  "workspaceVersion.useNew": "استخدام الإصدار الجديد"
 }

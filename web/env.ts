@@ -78,6 +78,7 @@ const clientSchema = {
   NEXT_PUBLIC_DEPLOY_ENV: z.enum(['DEVELOPMENT', 'PRODUCTION', 'TESTING']).optional(),
   NEXT_PUBLIC_DISABLE_UPLOAD_IMAGE_AS_ICON: coercedBoolean.default(false),
   NEXT_PUBLIC_ENABLE_ACCESS_TOKEN: coercedBoolean.default(false),
+  NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH: coercedBoolean.default(false),
   NEXT_PUBLIC_ENABLE_AGENT_V2: coercedBoolean.default(false),
   NEXT_PUBLIC_ENABLE_AGENTATION: coercedBoolean.default(true),
   /**
@@ -264,6 +265,9 @@ export const env = createEnv({
     NEXT_PUBLIC_ENABLE_ACCESS_TOKEN: isServer
       ? process.env.NEXT_PUBLIC_ENABLE_ACCESS_TOKEN
       : getRuntimeEnv('enableAccessToken'),
+    NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH: isServer
+      ? process.env.NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH
+      : getRuntimeEnv('enableWorkspaceEngineSwitch'),
     NEXT_PUBLIC_ENABLE_AGENT_V2: isServer
       ? process.env.NEXT_PUBLIC_ENABLE_AGENT_V2
       : getRuntimeEnv('enableAgentV2'),

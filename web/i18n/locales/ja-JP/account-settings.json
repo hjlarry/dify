@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "アプリ",
   "resourceAccessToken.tabKnowledgeBases": "ナレッジベース",
   "resourceAccessToken.token": "トークン",
-  "resourceAccessToken.total": "合計 {{total}} 件"
+  "resourceAccessToken.total": "合計 {{total}} 件",
+  "workspaceVersion.description": "このワークスペースの全員が Go バックエンドと新しいワークフローエディターを使います。オフにすると従来版に戻ります。",
+  "workspaceVersion.override": "現在、運用担当者がすべてのワークスペースを一時的に従来版に切り替えています。",
+  "workspaceVersion.pending": "承認待ちのタスクが {{total}} 件あります。切り替える前に現在のバージョンで処理してください。",
+  "workspaceVersion.save": "保存して再読み込み",
+  "workspaceVersion.title": "ワークスペースのバージョン",
+  "workspaceVersion.useNew": "新しいバージョンを使う"
 }

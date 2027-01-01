@@ -190,5 +190,11 @@
   "resourceAccessToken.tabApps": "Applications",
   "resourceAccessToken.tabKnowledgeBases": "Bases de connaissances",
   "resourceAccessToken.token": "Jeton",
-  "resourceAccessToken.total": "{{total}} au total"
+  "resourceAccessToken.total": "{{total}} au total",
+  "workspaceVersion.description": "Tout l’espace de travail utilisera le serveur Go et le nouvel éditeur de workflows. Désactivez cette option pour revenir à la version classique.",
+  "workspaceVersion.override": "L’opérateur a temporairement rétabli la version classique pour tous les espaces de travail.",
+  "workspaceVersion.pending": "Veuillez traiter les approbations en attente ({{total}}) dans la version actuelle avant de changer de version.",
+  "workspaceVersion.save": "Enregistrer et recharger",
+  "workspaceVersion.title": "Version de l’espace de travail",
+  "workspaceVersion.useNew": "Utiliser la nouvelle version"
 }

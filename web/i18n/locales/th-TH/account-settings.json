@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "แอป",
   "resourceAccessToken.tabKnowledgeBases": "ฐานความรู้",
   "resourceAccessToken.token": "โทเค็น",
-  "resourceAccessToken.total": "ทั้งหมด {{total}} รายการ"
+  "resourceAccessToken.total": "ทั้งหมด {{total}} รายการ",
+  "workspaceVersion.description": "ทุกคนในพื้นที่ทำงานจะใช้เซิร์ฟเวอร์ Go และตัวแก้ไขเวิร์กโฟลว์ใหม่ ปิดเพื่อกลับไปใช้เวอร์ชันคลาสสิก",
+  "workspaceVersion.override": "ผู้ดูแลระบบเปลี่ยนทุกพื้นที่ทำงานกลับเป็นเวอร์ชันคลาสสิกชั่วคราว",
+  "workspaceVersion.pending": "โปรดดำเนินการอนุมัติที่ค้างอยู่ {{total}} รายการในเวอร์ชันปัจจุบันก่อนเปลี่ยน",
+  "workspaceVersion.save": "บันทึกและโหลดใหม่",
+  "workspaceVersion.title": "เวอร์ชันพื้นที่ทำงาน",
+  "workspaceVersion.useNew": "ใช้เวอร์ชันใหม่"
 }

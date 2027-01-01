@@ -23,6 +23,20 @@ Installation drives the setup page, signs in, selects the current workspace thro
 
 The existing mode also accepts an upgraded copy containing the test owner, a published workflow returning the Ollama fixture's text as `answer` and exactly one application key. It creates a run without editing the app, issuing a key or changing the model. The Cloud quota protocol and cross-workspace denial are checked independently by `TestPublishedAppJourney`.
 
+## Dual workspace switch
+
+Use a disposable [dual deployment](../../../../docker/dual-backend.md) with the
+test owner above and a database created by the **original** 1.21.1 Alembic
+migrations. Point `DIFY_ACCEPTANCE_API` at its gateway and `DIFY_ACCEPTANCE_WEB`
+at the matching Web build. Start with a saved workspace preference and no
+operator override. The check creates a published workflow with a key, saves
+a workspace choice in the browser, and invokes the same workflow from a
+separate client on each backend. It returns to the starting version.
+
+```sh
+node internal/acceptance/web/dual.mjs
+```
+
 ## Upgrade a populated copy
 
 Start with a separate 1.21.1 checkout at `59bbccaa06b23ffe56217a00dce158bc640de818` and its pinned Python dependencies. Use a new, private PostgreSQL 16 database named `go_before_test` migrated to the original Alembic head. Use a disposable Redis on loopback port 55993 with unused databases 8 and 10. Never connect a production broker or a Celery worker to these queues. Run the daemon on 55994 and the model fixture on 55996. This setup step does not require the Web server or Go services.

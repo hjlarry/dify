@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "Ứng dụng",
   "resourceAccessToken.tabKnowledgeBases": "Cơ sở tri thức",
   "resourceAccessToken.token": "Mã truy cập",
-  "resourceAccessToken.total": "Tổng cộng {{total}}"
+  "resourceAccessToken.total": "Tổng cộng {{total}}",
+  "workspaceVersion.description": "Mọi người sẽ dùng máy chủ Go và trình chỉnh sửa quy trình mới. Tắt tùy chọn này để quay về phiên bản cổ điển.",
+  "workspaceVersion.override": "Quản trị viên hệ thống đã tạm chuyển tất cả không gian làm việc về phiên bản cổ điển.",
+  "workspaceVersion.pending": "Hãy xử lý các yêu cầu đang chờ phê duyệt ({{total}}) trong phiên bản hiện tại trước khi chuyển.",
+  "workspaceVersion.save": "Lưu và tải lại",
+  "workspaceVersion.title": "Phiên bản không gian làm việc",
+  "workspaceVersion.useNew": "Dùng phiên bản mới"
 }

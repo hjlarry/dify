@@ -12,7 +12,11 @@ import { SettingsModal } from '../settings-modal'
 
 const renderWithConsoleQuery = createRouterTestRenderer(renderWithConsoleQueryWithoutRouter)
 
-const featureFlags = vi.hoisted(() => ({ NEXT_PUBLIC_ENABLE_ACCESS_TOKEN: true }))
+const featureFlags = vi.hoisted(() => ({
+  NEXT_PUBLIC_ENABLE_ACCESS_TOKEN: true,
+  NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH: false,
+}))
+const getVersion = vi.hoisted(() => vi.fn())
 const imPlatformChunkGate = vi.hoisted(() => ({ wait: null as Promise<void> | null }))
 vi.mock('@/features/contacts/im-platform/account-setting-page', async () => {
   if (imPlatformChunkGate.wait) await imPlatformChunkGate.wait
@@ -26,6 +30,9 @@ vi.mock('@/env', async (importOriginal) => {
     ...actual,
     env: {
       ...actual.env,
+      get NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH() {
+        return featureFlags.NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH
+      },
       get NEXT_PUBLIC_ENABLE_ACCESS_TOKEN() {
         return featureFlags.NEXT_PUBLIC_ENABLE_ACCESS_TOKEN
       },
@@ -42,6 +49,7 @@ vi.mock('@/service/console', async (importOriginal) => {
   return {
     ...actual,
     consoleQuery: withConsoleResponses(actual.consoleQuery, {
+      'workspaces.current.enginePreference.get': getVersion,
       'workspaces.current.networkAccessGroups.get': async () => ({
         tenant_id: 'workspace-1',
         entitled: true,
@@ -168,6 +176,8 @@ it('places Roles & Permissions directly below Members in the settings sidebar', 
 
 beforeEach(() => {
   featureFlags.NEXT_PUBLIC_ENABLE_ACCESS_TOKEN = true
+  featureFlags.NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH = false
+  getVersion.mockReset()
   imPlatformChunkGate.wait = null
 })
 
@@ -297,6 +307,66 @@ it.each([
     ).toBeInTheDocument()
   },
 )
+
+// spec: workspace-engine-selection/a-member-cannot-change-the-choice
+it.each([
+  { enabled: false, role: 'owner' as const },
+  { enabled: true, role: 'normal' as const },
+])('does not request a workspace version with %o', async ({ enabled, role }) => {
+  featureFlags.NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH = enabled
+  renderSettings(TAB.WORKSPACE_VERSION, { currentWorkspace: { role } })
+  const dialog = await findSettings()
+  expect(await expectMembers()).toBeInTheDocument()
+  expect(
+    within(dialog).queryByRole('button', { name: 'accountSettings.workspaceVersion.title' }),
+  ).toBeNull()
+  expect(getVersion).not.toHaveBeenCalled()
+})
+
+// spec: workspace-engine-selection/a-manager-switches-with-pending-approvals
+it('rechecks pending approvals and lets an admin cancel before saving', async () => {
+  const user = userEvent.setup()
+  featureFlags.NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH = true
+  const preference = {
+    workspace_id: 'workspace-1',
+    engine: 'python',
+    preference: '',
+    source: 'default',
+  }
+  getVersion
+    .mockResolvedValueOnce({ ...preference, pending_approvals: 0 })
+    .mockResolvedValue({ ...preference, pending_approvals: 3 })
+  renderSettings(TAB.WORKSPACE_VERSION, { currentWorkspace: { id: 'workspace-1', role: 'admin' } })
+  const control = await screen.findByRole('switch', {
+    name: 'accountSettings.workspaceVersion.useNew',
+  })
+  expect(control).not.toBeChecked()
+  await user.click(control)
+  expect(await screen.findByText(/accountSettings.workspaceVersion.pending/)).toBeVisible()
+  const save = await screen.findByRole('button', { name: 'accountSettings.workspaceVersion.save' })
+  expect(save).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'common.operation.cancel' }))
+  expect(save).not.toBeInTheDocument()
+  expect(control).not.toBeChecked()
+})
+
+it('keeps the switch off during an operator override without losing the saved choice', async () => {
+  featureFlags.NEXT_PUBLIC_ENABLE_WORKSPACE_ENGINE_SWITCH = true
+  getVersion.mockResolvedValue({
+    workspace_id: 'workspace-1',
+    engine: 'python',
+    preference: 'go',
+    source: 'override',
+    pending_approvals: 0,
+  })
+  renderSettings(TAB.WORKSPACE_VERSION, { currentWorkspace: { id: 'workspace-1' } })
+  const control = await screen.findByRole('switch', {
+    name: 'accountSettings.workspaceVersion.useNew',
+  })
+  expect(control).toHaveAttribute('aria-disabled', 'true')
+  expect(control).not.toBeChecked()
+  expect(screen.getByText('accountSettings.workspaceVersion.override')).toBeVisible()
+})
 
 it.each(['feature disabled', 'admin workspace role'])(
   'rejects direct access tokens with %s',

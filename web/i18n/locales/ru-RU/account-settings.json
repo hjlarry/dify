@@ -192,5 +192,11 @@
   "resourceAccessToken.tabApps": "Приложения",
   "resourceAccessToken.tabKnowledgeBases": "Базы знаний",
   "resourceAccessToken.token": "Токен",
-  "resourceAccessToken.total": "Всего: {{total}}"
+  "resourceAccessToken.total": "Всего: {{total}}",
+  "workspaceVersion.description": "Все участники перейдут на сервер Go и новый редактор процессов. Отключите эту настройку, чтобы вернуться к классической версии.",
+  "workspaceVersion.override": "Оператор временно перевёл все рабочие пространства на классическую версию.",
+  "workspaceVersion.pending": "Завершите ожидающие согласования ({{total}}) в текущей версии до переключения.",
+  "workspaceVersion.save": "Сохранить и перезагрузить",
+  "workspaceVersion.title": "Версия рабочего пространства",
+  "workspaceVersion.useNew": "Использовать новую версию"
 }

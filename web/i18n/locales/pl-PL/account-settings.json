@@ -192,5 +192,11 @@
   "resourceAccessToken.tabApps": "Aplikacje",
   "resourceAccessToken.tabKnowledgeBases": "Bazy wiedzy",
   "resourceAccessToken.token": "Token",
-  "resourceAccessToken.total": "Łącznie: {{total}}"
+  "resourceAccessToken.total": "Łącznie: {{total}}",
+  "workspaceVersion.description": "Cały obszar roboczy będzie korzystać z serwera Go i nowego edytora przepływów. Wyłącz tę opcję, aby wrócić do wersji klasycznej.",
+  "workspaceVersion.override": "Operator tymczasowo przywrócił wersję klasyczną we wszystkich obszarach roboczych.",
+  "workspaceVersion.pending": "Przed zmianą wersji zakończ oczekujące zatwierdzenia ({{total}}) w bieżącej wersji.",
+  "workspaceVersion.save": "Zapisz i odśwież",
+  "workspaceVersion.title": "Wersja obszaru roboczego",
+  "workspaceVersion.useNew": "Użyj nowej wersji"
 }

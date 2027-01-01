@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "應用",
   "resourceAccessToken.tabKnowledgeBases": "知識庫",
   "resourceAccessToken.token": "權杖",
-  "resourceAccessToken.total": "共 {{total}} 筆"
+  "resourceAccessToken.total": "共 {{total}} 筆",
+  "workspaceVersion.description": "開啟後，整個工作區將使用 Go 後端和新版工作流程編輯器。關閉即可切回經典版。",
+  "workspaceVersion.override": "維運人員已將所有工作區暫時切回經典版。",
+  "workspaceVersion.pending": "目前有 {{total}} 個待審批任務，建議先在目前版本處理完再切換。",
+  "workspaceVersion.save": "儲存並重新載入",
+  "workspaceVersion.title": "工作區版本",
+  "workspaceVersion.useNew": "使用新版"
 }

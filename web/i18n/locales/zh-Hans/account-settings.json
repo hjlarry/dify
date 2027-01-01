@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "应用",
   "resourceAccessToken.tabKnowledgeBases": "知识库",
   "resourceAccessToken.token": "令牌",
-  "resourceAccessToken.total": "共 {{total}} 条"
+  "resourceAccessToken.total": "共 {{total}} 条",
+  "workspaceVersion.description": "开启后，整个工作区将使用 Go 后端和新版工作流编辑器。关闭即可切回经典版。",
+  "workspaceVersion.override": "运维人员已将所有工作区临时切回经典版。",
+  "workspaceVersion.pending": "当前有 {{total}} 个待审批任务，建议在当前版本处理完再切换。",
+  "workspaceVersion.save": "保存并刷新",
+  "workspaceVersion.title": "工作区版本",
+  "workspaceVersion.useNew": "使用新版"
 }

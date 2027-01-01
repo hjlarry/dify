@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "Apps",
   "resourceAccessToken.tabKnowledgeBases": "Knowledge bases",
   "resourceAccessToken.token": "Token",
-  "resourceAccessToken.total": "{{total}} total"
+  "resourceAccessToken.total": "{{total}} total",
+  "workspaceVersion.description": "Everyone in this workspace will use the Go backend and the new workflow editor. Turn this off to return to the classic version.",
+  "workspaceVersion.override": "The operator has temporarily switched all workspaces to the classic version.",
+  "workspaceVersion.pending": "Pending approvals ({{total}}) should be completed in the current version before switching.",
+  "workspaceVersion.save": "Save and reload",
+  "workspaceVersion.title": "Workspace version",
+  "workspaceVersion.useNew": "Use the new version"
 }

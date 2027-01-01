@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "Anwendungen",
   "resourceAccessToken.tabKnowledgeBases": "Wissensdatenbanken",
   "resourceAccessToken.token": "Token",
-  "resourceAccessToken.total": "{{total}} insgesamt"
+  "resourceAccessToken.total": "{{total}} insgesamt",
+  "workspaceVersion.description": "Alle im Arbeitsbereich verwenden das Go-Backend und den neuen Workflow-Editor. Deaktiviere diese Option, um zur klassischen Version zurückzukehren.",
+  "workspaceVersion.override": "Der Betreiber hat alle Arbeitsbereiche vorübergehend auf die klassische Version umgestellt.",
+  "workspaceVersion.pending": "Offene Genehmigungen ({{total}}) sollten vor dem Wechsel in der aktuellen Version abgeschlossen werden.",
+  "workspaceVersion.save": "Speichern und neu laden",
+  "workspaceVersion.title": "Version des Arbeitsbereichs",
+  "workspaceVersion.useNew": "Neue Version verwenden"
 }

@@ -190,5 +190,11 @@
   "resourceAccessToken.tabApps": "Aplicații",
   "resourceAccessToken.tabKnowledgeBases": "Baze de cunoștințe",
   "resourceAccessToken.token": "Token",
-  "resourceAccessToken.total": "{{total}} în total"
+  "resourceAccessToken.total": "{{total}} în total",
+  "workspaceVersion.description": "Toți membrii vor folosi serverul Go și noul editor de fluxuri. Dezactivează această opțiune pentru a reveni la versiunea clasică.",
+  "workspaceVersion.override": "Operatorul a trecut temporar toate spațiile de lucru la versiunea clasică.",
+  "workspaceVersion.pending": "Finalizează aprobările în așteptare ({{total}}) în versiunea actuală înainte de schimbare.",
+  "workspaceVersion.save": "Salvează și reîncarcă",
+  "workspaceVersion.title": "Versiunea spațiului de lucru",
+  "workspaceVersion.useNew": "Folosește versiunea nouă"
 }

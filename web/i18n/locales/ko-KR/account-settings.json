@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "앱",
   "resourceAccessToken.tabKnowledgeBases": "지식 베이스",
   "resourceAccessToken.token": "토큰",
-  "resourceAccessToken.total": "총 {{total}}개"
+  "resourceAccessToken.total": "총 {{total}}개",
+  "workspaceVersion.description": "워크스페이스의 모든 구성원이 Go 백엔드와 새 워크플로 편집기를 사용합니다. 끄면 기존 버전으로 돌아갑니다.",
+  "workspaceVersion.override": "운영자가 모든 워크스페이스를 일시적으로 기존 버전으로 전환했습니다.",
+  "workspaceVersion.pending": "승인 대기 중인 작업이 {{total}}개 있습니다. 전환하기 전에 현재 버전에서 처리하세요.",
+  "workspaceVersion.save": "저장 후 새로고침",
+  "workspaceVersion.title": "워크스페이스 버전",
+  "workspaceVersion.useNew": "새 버전 사용"
 }

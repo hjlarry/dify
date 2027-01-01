@@ -10,6 +10,7 @@ describe('settingsQueryParser', () => {
   it.each([
     ['roles-and-permissions', 'roles-and-permissions'],
     ['ip-policies', 'ip-policies'],
+    ['workspace-version', 'workspace-version'],
     ['access-token', 'access-token'],
     ['preferences', 'preferences'],
     ['provider', 'provider'],

@@ -188,5 +188,11 @@
   "resourceAccessToken.tabApps": "Apps",
   "resourceAccessToken.tabKnowledgeBases": "Kennisbanken",
   "resourceAccessToken.token": "Token",
-  "resourceAccessToken.total": "{{total}} in totaal"
+  "resourceAccessToken.total": "{{total}} in totaal",
+  "workspaceVersion.description": "Iedereen in deze werkruimte gebruikt de Go-backend en de nieuwe workflow-editor. Schakel dit uit om terug te keren naar de klassieke versie.",
+  "workspaceVersion.override": "De beheerder heeft alle werkruimten tijdelijk teruggezet naar de klassieke versie.",
+  "workspaceVersion.pending": "Rond de openstaande goedkeuringen ({{total}}) af in de huidige versie voordat je overschakelt.",
+  "workspaceVersion.save": "Opslaan en opnieuw laden",
+  "workspaceVersion.title": "Versie van de werkruimte",
+  "workspaceVersion.useNew": "Nieuwe versie gebruiken"
 }
