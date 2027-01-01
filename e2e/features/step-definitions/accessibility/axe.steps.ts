@@ -20,9 +20,12 @@ const formatFindings = (findings: AxeResults['violations']) =>
     .join('\n\n')
 
 const checkCurrentPage = async (world: DifyWorld, level: WcagLevel) => {
-  const results = await new AxeBuilder({ page: world.getPage() })
-    .withTags(wcagTagsByLevel[level])
-    .analyze()
+  const page = world.getPage()
+  // Dialogs receive focus while fading and scaling in. Check their final contrast and target size.
+  const dialogs = page.getByRole('dialog').or(page.getByRole('alertdialog'))
+  for (const dialog of await dialogs.all()) await expect(dialog).toHaveCSS('opacity', '1')
+
+  const results = await new AxeBuilder({ page }).withTags(wcagTagsByLevel[level]).analyze()
   const formattedViolations = formatFindings(results.violations)
   const formattedIncomplete = formatFindings(results.incomplete)
 
