@@ -121,5 +121,6 @@ python3 tests/dual_gateway.py
 
 The first command renders copied Compose inputs. The second starts a local
 nginx with two loopback HTTP fixtures. It checks header isolation, method and
-body preservation, fallback and error handling. Neither command starts the
-full application stack.
+body preservation, fallback and error handling. It also holds an SSE request
+open on Go, switches the next request to classic and verifies that the first
+stream finishes on Go. Neither command starts the full application stack.

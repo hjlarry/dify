@@ -70,6 +70,14 @@ class Backend(BaseHTTPRequestHandler):
         self.server.writes.append((self.command, self.path, body))
         self.send_response(self.server.status)
         self.send_header("X-Dify-Engine", "upstream")
+        if self.headers.get("Accept") == "text/event-stream":
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(f"data: {self.server.engine}-started\n\n".encode())
+            self.wfile.flush()
+            if self.server.finish_stream.wait(timeout=5):
+                self.wfile.write(f"data: {self.server.engine}-finished\n\n".encode())
+            return
         self.end_headers()
         data = {"path": self.path, "engine": self.server.engine, "headers": dict(self.headers)}
         self.wfile.write(json.dumps(data).encode())
@@ -115,6 +123,7 @@ class Gateway(unittest.TestCase):
         self.go.decision = 204, "go", 0
         for server in (self.go, self.classic):
             server.status = 200
+            server.finish_stream = threading.Event()
             server.decisions.clear()
             server.writes.clear()
 
@@ -207,6 +216,25 @@ class Gateway(unittest.TestCase):
             self.request("POST", "/v1/workflows/run", "python")
             self.assertEqual(self.classic.writes.pop(), ("POST", "/v1/workflows/run", b"request-body"))
             self.assertFalse(self.go.writes)
+
+    # spec: workspace-engine-selection/switching-does-not-restart-work
+    def test_switch_keeps_an_in_flight_stream_on_its_original_backend(self):
+        path = "/v1/workflows/run"
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
+        self.addCleanup(conn.close)
+        self.addCleanup(self.go.finish_stream.set)
+        conn.request("POST", path, b"first-run", {"Accept": "text/event-stream"})
+        with conn.getresponse() as stream:
+            self.assertEqual(stream.getheader("X-Dify-Engine"), "go")
+            self.assertEqual(stream.readline(), b"data: go-started\n")
+            self.assertEqual(stream.readline(), b"\n")
+            self.go.decision = 204, "python", 0
+            self.assertEqual(self.request("POST", path, "python"), path)
+            self.go.finish_stream.set()
+            self.assertEqual(stream.read(), b"data: go-finished\n\n")
+        self.assertEqual(self.go.writes, [("POST", path, b"first-run")])
+        self.assertEqual(self.classic.writes, [("POST", path, b"request-body")])
+        self.assertEqual(len(self.go.decisions), 2)
 
     def test_no_replay_after_business_failure(self):
         for status in (401, 403, 500, 503):
