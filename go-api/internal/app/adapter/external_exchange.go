@@ -243,6 +243,8 @@ func externalCallAction(r *domain.ExternalReceipt, m map[string]any, endpoint st
 	if r.State != "auth_required" && r.State != "input_required" {
 		return nil
 	}
+	// Agent Calls persist the 1.21.1 wire spelling in both ledgers.
+	r.State = strings.ReplaceAll(r.State, "_", "-")
 	var text []string
 	parts, _ := m["parts"].([]any)
 	for _, part := range parts {
@@ -254,7 +256,7 @@ func externalCallAction(r *domain.ExternalReceipt, m map[string]any, endpoint st
 	q := []rune(strings.TrimSpace(strings.Join(text, "\n")))
 	question := string(q[:min(2048, len(q))])
 	meta, _ := m["metadata"].(map[string]any)
-	if r.State == "input_required" {
+	if r.State == "input-required" {
 		if question == "" {
 			question = "The external Agent requests more input."
 		}

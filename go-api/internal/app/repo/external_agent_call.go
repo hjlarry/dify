@@ -123,7 +123,7 @@ func checkExternalTask(ctx context.Context, tx pgx.Tx, c *domain.ExternalCommand
 // so a lost receipt can only lead to a read of the known remote task.
 func claimExternalSupplement(ctx context.Context, tx pgx.Tx, c *domain.ExternalCommand) error {
 	v := c.Run
-	if v.Owner.Origin != "agent_call" || c.Background || c.Kind != "poll" || v.Remote != "input_required" || v.Task == "" || v.Context == "" || v.Cancel != "none" || v.Job["agent_call_can_supplement"] != true {
+	if v.Owner.Origin != "agent_call" || c.Background || c.Kind != "poll" || v.Remote != "input-required" || v.Task == "" || v.Context == "" || v.Cancel != "none" || v.Job["agent_call_can_supplement"] != true {
 		return nil
 	}
 	var value any

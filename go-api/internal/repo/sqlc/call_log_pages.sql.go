@@ -259,7 +259,11 @@ func (q *Queries) HistoryMessageRoots(ctx context.Context, arg HistoryMessageRoo
 }
 
 const logCallContents = `-- name: LogCallContents :one
-SELECT k.log_input,k.log_output,k.input_data,k.output_data,k.output_file_slots,k.terminal_message_sequence,k.execution_ref
+SELECT k.log_input,k.log_output,k.input_data,k.output_data,k.output_file_slots,k.terminal_message_sequence,k.execution_ref,
+ (CASE WHEN k.target_kind='external' THEN (SELECT coalesce(nullif(m.log_payload,'null'::jsonb),m.payload)
+  FROM agent_call_messages m WHERE m.tenant_id=k.tenant_id AND m.call_id=k.id
+  AND m.kind='needs_input' AND m.payload->>'kind'='authorization_required'
+  ORDER BY m.sequence DESC LIMIT 1) END)::jsonb AS authorization_action
 FROM agent_calls k WHERE k.tenant_id=$1::text::uuid AND k.id=$2::text::uuid
  AND k.parent_run_id=$3::text::uuid AND k.root_run_id=$4::text::uuid
 `
@@ -279,6 +283,7 @@ type LogCallContentsRow struct {
 	OutputFileSlots         []byte  `json:"output_file_slots"`
 	TerminalMessageSequence *int32  `json:"terminal_message_sequence"`
 	ExecutionRef            *string `json:"execution_ref"`
+	AuthorizationAction     []byte  `json:"authorization_action"`
 }
 
 func (q *Queries) LogCallContents(ctx context.Context, arg LogCallContentsParams) (LogCallContentsRow, error) {
@@ -297,6 +302,7 @@ func (q *Queries) LogCallContents(ctx context.Context, arg LogCallContentsParams
 		&i.OutputFileSlots,
 		&i.TerminalMessageSequence,
 		&i.ExecutionRef,
+		&i.AuthorizationAction,
 	)
 	return i, err
 }

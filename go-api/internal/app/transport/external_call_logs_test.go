@@ -23,12 +23,9 @@ func TestExternalAgentCallLogs(t *testing.T) {
 	})
 	ctx := t.Context()
 	p := h.parent
-	pgtest.Exec(t, h.db, `UPDATE workflows SET version='draft' WHERE app_id=$1`, p.App)
-	pgtest.Exec(t, h.db, `INSERT INTO workflow_node_executions(id,tenant_id,app_id,workflow_id,triggered_from,index,node_id,node_type,title,status,created_by_role,created_by,node_execution_id)
-	SELECT $1::uuid,tenant_id,id,workflow_id,'single-step',1,'caller','agent','Agent','running','account',$2,$1::uuid::text FROM apps WHERE id=$3`, p.Execution, p.User, p.App)
 	pgtest.Exec(t, h.db, `UPDATE external_agent_connection_revisions SET capabilities='{"traceability_supported":true}' WHERE tenant_id=$1`, p.Tenant)
 	pgtest.Exec(t, h.db, `UPDATE external_agent_heads SET tracing_enabled=true WHERE tenant_id=$1`, p.Tenant)
-	path := "/apps/" + p.App + "/workflows/draft/nodes/caller/last-run/" + p.Execution + "/agent-calls?"
+	path := h.draftCallLog()
 	dispatch := func(name string, trace, capture bool) string {
 		t.Helper()
 		pgtest.Exec(t, h.db, `UPDATE agent_call_parent_runs SET trace_capture_agent=$1,trace_capture_content=$2 WHERE id=$3`, trace, capture, p.ID)
@@ -109,4 +106,13 @@ func TestExternalAgentCallLogs(t *testing.T) {
 	}
 	pgtest.Exec(t, h.db, `UPDATE external_agent_heads SET deleted_at=now() WHERE agent_id=$1`, h.target.ID)
 	log(untraced, "view=internal_trace", 404)
+}
+
+func (h *externalCallHost) draftCallLog() string {
+	t, p := h.t, h.parent
+	pgtest.Exec(t, h.db, `UPDATE workflows SET version='draft' WHERE app_id=$1`, p.App)
+	pgtest.Exec(t, h.db, `INSERT INTO workflow_node_executions(id,tenant_id,app_id,workflow_id,triggered_from,index,node_id,node_type,title,status,created_by_role,created_by,node_execution_id)
+	SELECT $1::uuid,tenant_id,id,workflow_id,'single-step',1,'caller','agent','Agent','running','account',$2,$1::uuid::text FROM apps WHERE id=$3`, p.Execution, p.User, p.App)
+	path := "/apps/" + p.App + "/workflows/draft/nodes/caller/last-run/" + p.Execution + "/agent-calls?"
+	return path
 }

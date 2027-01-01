@@ -65,8 +65,13 @@ func TestExternalAgentCallSupplement(t *testing.T) {
 			id := h.submit("weather", "")
 			h.turn(id)
 			runExternal(h.fixture)
-			if r := h.turn(id); r.Status != "running" || r.LastState != "input_required" {
+			if r := h.turn(id); r.Status != "running" || r.LastState != "input-required" {
 				t.Fatalf("input %s %s %s", r.Status, r.LastState, r.Reason)
+			}
+			path := h.draftCallLog()
+			d := h.call("GET", path+"call_id="+id, "", 200)["detail"].(map[string]any)
+			if d["status"] != "input_required" || d["status_details"].(map[string]any)["lifecycle_status"] != "running" || d["messages"].([]any)[1].(map[string]any)["type"] != "input_required" {
+				t.Fatal("input action", d)
 			}
 			h.wake(id)
 			runExternal(h.fixture)
@@ -134,6 +139,19 @@ func TestExternalAgentCallBlockedAction(t *testing.T) {
 			}
 			if state.WaitReason != reason || state.StopReason != reason || state.CanSupplement {
 				t.Fatal(state.Status, state.Reason, state.WaitReason, state.StopReason)
+			}
+			path := h.draftCallLog()
+			d := h.call("GET", path+"call_id="+id, "", 200)["detail"].(map[string]any)
+			m := d["messages"].([]any)
+			if m[len(m)-1].(map[string]any)["type"] != kind || strings.Contains(fmt.Sprint(d), "other.invalid") {
+				t.Fatal(d)
+			}
+			if auth {
+				d = h.call("GET", path+"call_id="+id+"&after_sequence=99", "", 200)["detail"].(map[string]any)
+				a := d["status_details"].(map[string]any)["authorization"].(map[string]any)
+				if d["status"] != "authorization_required" || a["path"] != nil || a["path_available"] != false || a["reason"] != "Action required" {
+					t.Fatal("authorization", d)
+				}
 			}
 			inbox, err := h.flows.Runs.PollCalls(t.Context(), h.parent, run.CallPoll{})
 			if err != nil || len(inbox.Results) != 1 || inbox.Results[0].Kind != "actionable" {

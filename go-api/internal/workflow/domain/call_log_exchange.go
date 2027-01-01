@@ -23,19 +23,19 @@ type CallLogSummary struct {
 }
 
 type CallLogStatus struct {
-	Lifecycle        string  `json:"lifecycle_status"`
-	Reason           *string `json:"reason"`
-	State            *string `json:"last_execution_state"`
-	WaitReason       *string `json:"wait_ended_reason"`
-	StopReason       *string `json:"stop_requested_reason"`
-	StopSource       *string `json:"stop_confirmed_source"`
-	Deadline         *string `json:"deadline_at"`
-	WaitEnded        *string `json:"wait_ended_at"`
-	StopRequested    *string `json:"stop_requested_at"`
-	CancelDispatched *string `json:"cancel_dispatched_at"`
-	StopConfirmed    *string `json:"stop_confirmed_at"`
-	Terminal         *string `json:"terminal_at"`
-	Authorization    *string `json:"authorization"`
+	Lifecycle        string                `json:"lifecycle_status"`
+	Reason           *string               `json:"reason"`
+	State            *string               `json:"last_execution_state"`
+	WaitReason       *string               `json:"wait_ended_reason"`
+	StopReason       *string               `json:"stop_requested_reason"`
+	StopSource       *string               `json:"stop_confirmed_source"`
+	Deadline         *string               `json:"deadline_at"`
+	WaitEnded        *string               `json:"wait_ended_at"`
+	StopRequested    *string               `json:"stop_requested_at"`
+	CancelDispatched *string               `json:"cancel_dispatched_at"`
+	StopConfirmed    *string               `json:"stop_confirmed_at"`
+	Terminal         *string               `json:"terminal_at"`
+	Authorization    *CallLogAuthorization `json:"authorization"`
 }
 
 var callReason = regexp.MustCompile("^[a-z][a-z0-9_:-]{0,95}$")

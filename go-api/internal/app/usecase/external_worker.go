@@ -347,10 +347,6 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 			v.End(now, "stopped", "", "")
 		}
 	case "input_required", "auth_required":
-		if v.Owner.Origin == "agent_call" {
-			s.externalPoll(c, now)
-			return
-		}
 		v.End(now, "ended", "external_task_"+v.Remote, "The external task requires interaction.")
 		s.externalPoll(c, now)
 	default:

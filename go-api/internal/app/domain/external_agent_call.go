@@ -156,10 +156,8 @@ func (v *ExternalRun) CallState() string {
 		return "failed"
 	case v.State == "succeeded":
 		return "completed"
-	case v.Remote == "input_required":
-		return "input-required"
-	case v.Remote == "auth_required":
-		return "auth-required"
+	case v.Remote == "input-required" || v.Remote == "auth-required":
+		return v.Remote
 	case v.State == "waiting":
 		return "working"
 	default:
@@ -225,7 +223,7 @@ func (v *ExternalRun) CallPosts() (run.ExternalCallEvent, error) {
 	if action, ok := v.Job["agent_call_action"].(map[string]any); ok {
 		body := maps.Clone(action)
 		switch {
-		case v.Remote == "auth_required":
+		case v.Remote == "auth-required":
 			body["kind"] = "authorization_required"
 			event.Blocked = "external_auth_required"
 		case v.Job["agent_call_can_supplement"] != true:

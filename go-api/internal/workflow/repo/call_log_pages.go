@@ -30,7 +30,7 @@ func logSummary(r sqlc.PageCallLogsRow) domain.CallLogSummary {
 		CancelDispatched: callLogTime(r.CancelDispatchedAt), StopConfirmed: callLogTime(r.StopConfirmedAt), Terminal: callLogTime(r.TerminalAt),
 	}
 	summary := domain.CallLogSummary{ID: r.CallID, TargetKind: r.TargetKind, Target: r.Target, Context: logUUID(r.ContextID),
-		Previous: logUUID(r.PreviousCallID), Created: callLogTime(r.CreatedAt), Last: r.LastSequence, Status: r.Status, Details: status, Reply: status.Reply(r.Received)}
+		Previous: logUUID(r.PreviousCallID), Created: callLogTime(r.CreatedAt), Last: r.LastSequence, Status: status.Display(r.TargetKind), Details: status, Reply: status.Reply(r.Received)}
 	if r.TargetKind == "temporary" {
 		summary.TaskName = optionalValue(r.TaskName)
 		if summary.TaskName == "" {
@@ -138,6 +138,9 @@ func readCallExchange(ctx context.Context, q *sqlc.Queries, tenant, root, parent
 	}
 	d.Input = domain.PublicLogValue(content.LogInput, content.InputData)
 	d.Output = domain.PublicLogValue(content.LogOutput, content.OutputData)
+	if d.TargetKind == "external" {
+		_, _, d.Details.Authorization = domain.ExternalLogAction(domain.PublicLogValue(content.AuthorizationAction, nil))
+	}
 	d.Next = filter.Sequence
 	d.StatusMessage, _ = d.Details.Messages()
 	d.Gap = d.Details.InputGap(content.OutputData)
@@ -272,7 +275,7 @@ func logEvents(ctx context.Context, q *sqlc.Queries, tenant string, d *domain.Ca
 	repair := map[int32]int{}
 	var through int32
 	for i, r := range rows {
-		event, repairNeeded := logEvent(r)
+		event, repairNeeded := logEvent(d.TargetKind, r)
 		if repairNeeded {
 			repair[r.Sequence] = i
 			through = r.Sequence
@@ -280,7 +283,7 @@ func logEvents(ctx context.Context, q *sqlc.Queries, tenant string, d *domain.Ca
 		d.Messages[i] = event
 		d.Next = r.Sequence
 	}
-	if d.Status != "failed" || d.Output != nil {
+	if d.TargetKind == "external" || d.Status != "failed" || d.Output != nil {
 		terminal = 0
 	}
 	if through == 0 && terminal == 0 {

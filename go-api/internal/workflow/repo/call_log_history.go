@@ -18,17 +18,20 @@ func applyDisplay(d *domain.CallExchange, r sqlc.LogTargetDisplayRow) {
 	d.TargetIcon = logIcon(r)
 }
 
-func logEvent(r sqlc.AgentCallMessage) (domain.CallLogEvent, bool) {
+func logEvent(kind string, r sqlc.AgentCallMessage) (domain.CallLogEvent, bool) {
 	event := domain.CallLogEvent{Sequence: r.Sequence, Role: "subagent", Type: r.Kind, Created: callLogTime(r.CreatedAt)}
 	if r.Kind == "supplement" {
 		event.Role = "parent"
 	}
-	if r.Kind == "progress" && strings.HasPrefix(r.MessageKey, domain.ProgressPrefix) {
+	if kind != "external" && r.Kind == "progress" && strings.HasPrefix(r.MessageKey, domain.ProgressPrefix) {
 		log, ok := domain.ReadProgressLog(r.LogPayload)
 		event.Payload = map[string]string{"text": log.Text}
 		return event, !ok
 	}
 	event.Payload = domain.PublicLogValue(r.LogPayload, r.Payload)
+	if kind == "external" && r.Kind == "needs_input" {
+		event.Type, event.Payload, _ = domain.ExternalLogAction(event.Payload)
+	}
 	return event, false
 }
 
@@ -39,7 +42,7 @@ func historyExchange(r sqlc.PageCallLogsRow, c sqlc.HistoryCallContentsRow, even
 	d.Gap = d.Details.InputGap(c.OutputData)
 	var partial domain.PartialCallLog
 	terminal := optionalValue(c.TerminalMessageSequence)
-	recoverOutput := r.Status == "failed" && d.Output == nil && terminal > 0
+	recoverOutput := r.TargetKind != "external" && r.Status == "failed" && d.Output == nil && terminal > 0
 	replay := domain.NewProgressLog()
 	for _, row := range events {
 		if recoverOutput && row.Sequence <= terminal && row.Kind == "progress" && strings.HasPrefix(row.MessageKey, domain.ProgressPrefix) {
@@ -48,7 +51,7 @@ func historyExchange(r sqlc.PageCallLogsRow, c sqlc.HistoryCallContentsRow, even
 		if len(d.Messages) >= 100 {
 			continue
 		}
-		event, legacy := logEvent(row)
+		event, legacy := logEvent(r.TargetKind, row)
 		if legacy && replay.Remaining > 0 {
 			replay = replay.Replay(row.LogPayload)
 			event.Payload = map[string]string{"text": replay.Text}
