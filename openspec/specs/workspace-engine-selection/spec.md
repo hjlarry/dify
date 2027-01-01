@@ -65,7 +65,7 @@ The new version SHALL use the existing workflow and chatflow editor with a compa
 #### Scenario: Work directly on the compact canvas
 
 - **WHEN** an author opens an existing workflow in the new version
-- **THEN** they see equal-sized steps aligned in rows and columns, joined by orthogonal connectors with short branch labels
+- **THEN** they see equal-sized steps aligned in rows and columns, joined by orthogonal lines without arrowheads, with short labels on branches
 - **AND** configuration details remain in the existing editor panels
 - **AND** the author can select, move, connect and insert steps on the canvas and use the existing undo, test and publish controls
 

@@ -130,16 +130,6 @@ const CustomEdge = ({
             strokeDasharray: data._isTemp ? '8 8' : undefined,
           }}
         />
-        {route && (
-          <path
-            aria-hidden
-            pointerEvents="none"
-            transform={`translate(${route.end.x - 7} ${route.end.y})`}
-            d="M -8 -4 L 0 0 L -8 4 Z"
-            fill={linearGradientId ? getEdgeColor(_targetRunningStatus) : stroke}
-            opacity={data._dimmed ? 0.3 : data._waitingRun ? 0.7 : 1}
-          />
-        )}
       </g>
       <EdgeLabelRenderer>
         {route && !isTriggerVisible && sourceHandleId && (

@@ -126,7 +126,6 @@ function allocateTrackIndex(
 export type Route = {
   path: string
   label: GridPoint
-  end: GridPoint
 }
 
 function groupEdges(edges: LayoutEdge[], by: 'source' | 'target') {
@@ -220,7 +219,7 @@ export function routeEdges(positions: Map<string, GridPoint>, edges: LayoutEdge[
         ? { x: (x + start.x) / 2, y: start.y }
         : { x: ((bend ? x : start.x) + end.x) / 2, y: end.y }
     }
-    routes.set(edge.id, { path: buildRoundedOrthogonalPath(points), label, end })
+    routes.set(edge.id, { path: buildRoundedOrthogonalPath(points), label })
   }
   return routes
 }

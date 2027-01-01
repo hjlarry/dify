@@ -128,10 +128,10 @@ it('routes around intermediate cards and keeps parallel branches independently s
   const skip = forward.get('a-c-0')!
   expect(skip.path).toContain('A')
   expect(skip.label.y).toBeLessThan(0)
-  expect(skip.end).toEqual({ x: COLUMN * 2, y: CARD_HEIGHT / 2 })
+  expect(skip.path.endsWith(`L ${COLUMN * 2} ${CARD_HEIGHT / 2}`)).toBe(true)
   expect(forward.get('c-a-0')!.path).not.toMatch(/NaN|Infinity/)
   points.set('b', { x: 460, y: 40 })
   const moved = routeEdges(points, [link('a', 'b')]).get('a-b-0')!
   expect(moved.path.startsWith(`M ${CARD_WIDTH} ${CARD_HEIGHT / 2}`)).toBe(true)
-  expect(moved.end).toEqual({ x: 460, y: 40 + CARD_HEIGHT / 2 })
+  expect(moved.path.endsWith(`L 460 ${40 + CARD_HEIGHT / 2}`)).toBe(true)
 })
