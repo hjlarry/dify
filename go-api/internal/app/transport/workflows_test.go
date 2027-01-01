@@ -199,6 +199,41 @@ func TestDraftBeaconValidation(t *testing.T) {
 	}
 }
 
+func TestClassicCanvasGraphOnlySave(t *testing.T) {
+	f := setup(t)
+	draft := f.workflow("advanced-chat") + "/draft"
+	// A classic canvas can still flush a save after its workspace switches
+	// to Go. Creation seeds the whole draft, including variables.
+	first := strings.Replace(firstDraft, `{"graph":`, `{"_is_collaborative":true,"graph":`, 1)
+	created := f.call("POST", draft, first, 200)
+	f.call("POST", draft+"/features", `{"features":{"opening_statement":"newer"}}`, 200)
+	f.call("POST", draft+"/conversation-variables", `{"conversation_variables":[{"id":"cv","name":"score","value_type":"number","value":5}]}`, 200)
+
+	// The graph hash does not include the separately saved settings. An old
+	// copy of either field in the page-close request must not replace them.
+	graph := strings.Replace(draftGraph, "输入", "Updated", 1)
+	body := fmt.Sprintf(`{"_is_collaborative":true,"graph":%s,"features":{"opening_statement":"old"},"conversation_variables":[],"hash":%q,"environment_variable_patch":{"environment_variables":[{"id":"level","name":"LEVEL","value_type":"number","value":3}]}}`, graph, created["hash"])
+	f.call("POST", draft, strings.Replace(body, "_is_collaborative", "unexpected", 1), 422)
+	f.call("POST", draft, strings.Replace(body, `{"opening_statement":"old"}`, `[]`, 1), 422)
+	saved := f.call("POST", draft, body, 200)
+	f.call("POST", draft, body, 409)
+	doc := f.call("GET", draft, "", 200)
+	if saved["hash"] == created["hash"] || saved["hash"] != doc["hash"] || doc["features"].(map[string]any)["opening_statement"] != "newer" {
+		t.Fatal(doc)
+	}
+	vars := doc["conversation_variables"].([]any)
+	if len(vars) != 1 || fmt.Sprint(vars[0].(map[string]any)["value"]) != "5" || len(doc["environment_variables"].([]any)) != 2 {
+		t.Fatal(doc)
+	}
+
+	normal := fmt.Sprintf(`{"_is_collaborative":false,"graph":%s,"features":{},"conversation_variables":[],"hash":%q}`, graph, saved["hash"])
+	f.call("POST", draft, normal, 200)
+	doc = f.call("GET", draft, "", 200)
+	if len(doc["features"].(map[string]any)) != 0 || len(doc["conversation_variables"].([]any)) != 0 {
+		t.Fatal(doc)
+	}
+}
+
 func TestDraftDefinitionIsolation(t *testing.T) {
 	f := setup(t)
 	draft := f.workflow("advanced-chat") + "/draft"

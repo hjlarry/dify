@@ -26,6 +26,7 @@ type Draft struct {
 	Features           json.RawMessage `json:"features"`
 	Hash               *string         `json:"hash"`
 	Force              bool            `json:"force"`
+	GraphOnly          bool            `json:"_is_collaborative"`
 	Patch              *PatchVariables `json:"environment_variable_patch"`
 	Conversation       Variables       `json:"conversation_variables"`
 }

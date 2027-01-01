@@ -78,14 +78,26 @@ func (s *Store) saveDraft(ctx context.Context, q *sqlc.Queries, scope domain.Sco
 	if err != nil {
 		return domain.Change{}, err
 	}
-	if err := domain.ValidateFeatures(in.Features); err != nil {
-		return domain.Change{}, err
-	}
 	typ := "workflow"
 	if mode == "advanced-chat" {
 		typ = "chat"
 	}
-	next := sqlc.Workflow{Type: typ, Graph: string(in.Graph), Features: string(in.Features), EnvironmentVariables: old.EnvironmentVariables}
+	next := sqlc.Workflow{Type: typ, Graph: string(in.Graph), EnvironmentVariables: old.EnvironmentVariables}
+	if in.GraphOnly && old.ID.Valid {
+		// A 1.21.1 canvas may flush after a version switch. Its hash covers
+		// the graph only, so keep the separately saved settings under lock.
+		next.Features = old.Features
+		next.ConversationVariables = old.ConversationVariables
+	} else {
+		if err := domain.ValidateFeatures(in.Features); err != nil {
+			return domain.Change{}, err
+		}
+		next.Features = string(in.Features)
+		next.ConversationVariables, err = in.Conversation.Conversation()
+		if err != nil {
+			return domain.Change{}, err
+		}
+	}
 	if next.EnvironmentVariables == "" {
 		next.EnvironmentVariables = "{}"
 	}
@@ -94,11 +106,6 @@ func (s *Store) saveDraft(ctx context.Context, q *sqlc.Queries, scope domain.Sco
 			return domain.Change{}, err
 		}
 	}
-	conv, err := in.Conversation.Conversation()
-	if err != nil {
-		return domain.Change{}, err
-	}
-	next.ConversationVariables = conv
 	row, err := writeDraft(ctx, q, scope, old, next)
 	if err != nil {
 		return domain.Change{}, err

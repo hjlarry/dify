@@ -94,7 +94,7 @@ func (a API) draft(w http.ResponseWriter, r *http.Request, s domain.Scope) error
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil || len(in.Graph) == 0 || len(in.Features) == 0 {
+	if err := dec.Decode(&in); err != nil || len(in.Graph) == 0 || len(in.Features) == 0 || in.Features[0] != '{' {
 		return identity.Reject(422, "unprocessable_entity", "Invalid workflow draft.")
 	}
 	change, err := a.Service.Apps.SaveDraft(r.Context(), s, in)
