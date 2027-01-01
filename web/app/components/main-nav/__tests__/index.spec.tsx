@@ -689,7 +689,7 @@ describe('MainNav', () => {
       extra: <GotoAnything />,
     })
 
-    await user.click(screen.getByRole('button', { name: 'app.gotoAnything.searchTitle' }))
+    await user.click(screen.getByRole('button', { name: /^app\.gotoAnything\.searchTitle / }))
 
     expect(
       await screen.findByRole('dialog', { name: 'app.gotoAnything.searchTitle' }),

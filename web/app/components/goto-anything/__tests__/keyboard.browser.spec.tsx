@@ -91,7 +91,7 @@ describe('desktop dialog', () => {
 
   it('opens with focus in the search field and returns focus to its trigger after one Escape', async () => {
     renderPalette()
-    const trigger = page.getByRole('button', { name: searchTitle })
+    const trigger = page.getByRole('button', { name: searchTitle, exact: false })
     await trigger.click()
     await expect.element(searchField()).toHaveFocus()
 
@@ -318,7 +318,7 @@ describe('narrow bottom sheet', () => {
 
   it('offers scopes in the dialog when a sidebar trigger opens it on a narrow screen', async () => {
     renderPalette()
-    await page.getByRole('button', { name: searchTitle }).click()
+    await page.getByRole('button', { name: searchTitle, exact: false }).click()
 
     await expect
       .element(page.getByRole('dialog', { name: searchTitle }))
