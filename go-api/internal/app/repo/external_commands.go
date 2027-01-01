@@ -206,6 +206,9 @@ func (s *Store) ClaimExternal(ctx context.Context, now time.Time, lease time.Dur
 				return err
 			}
 		}
+		if err = claimExternalSupplement(ctx, tx, c); err != nil {
+			return err
+		}
 		if c.Kind == "cancel" {
 			if v.CancelStarted {
 				c.Kind = "poll"
@@ -267,6 +270,12 @@ func (s *Store) FinishExternal(ctx context.Context, c *domain.ExternalCommand) e
 		}
 		if err := saveExternalRun(ctx, tx, v); err != nil {
 			return err
+		}
+		if v.Owner.Origin == "agent_call" && !c.Background && (v.State != "waiting" || latest.Remote != v.Remote || v.Job["agent_call_action"] != nil) {
+			if _, err = tx.Exec(ctx, `UPDATE go_agent_call_jobs SET due_at=timezone('UTC',clock_timestamp())
+ WHERE tenant_id=$1 AND call_id=$2 AND observer IS NULL`, v.Owner.Tenant, v.ID); err != nil {
+				return err
+			}
 		}
 		if err := settleExternalContext(ctx, tx, v); err != nil {
 			return err

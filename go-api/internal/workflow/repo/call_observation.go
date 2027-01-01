@@ -46,3 +46,25 @@ func (s Runs) AdvanceCall(ctx context.Context, o domain.CallObservation, cursor 
 	}
 	return err
 }
+
+// Persist a correlated provider observation and its progress or question
+// under the original Call permit. Replaying a poll reuses the message keys.
+func (s Runs) RecordExternalCall(ctx context.Context, d domain.CallPermit, e domain.ExternalCallEvent) error {
+	return s.withDispatch(ctx, d, func(q *sqlc.Queries, c lockedCall) error {
+		if c.row.TargetKind != "external" || optionalValue(c.row.ExecutionRef) != d.ID {
+			return domain.ErrCallUnavailable
+		}
+		if !c.feedable(time.Now()) {
+			return nil
+		}
+		for _, post := range e.Posts {
+			if post.Kind != "progress" && post.Kind != "needs_input" {
+				return domain.ErrCallOperation
+			}
+			if _, err := c.appendPost(ctx, q, post, nil); err != nil {
+				return err
+			}
+		}
+		return expectOne(q.RecordExternalCallState(ctx, sqlc.RecordExternalCallStateParams{Tenant: c.parent.Tenant, CallID: d.ID, Token: d.Token, RemoteState: e.State, Blocked: e.Blocked}))
+	})
+}

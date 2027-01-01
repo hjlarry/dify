@@ -1369,6 +1369,7 @@ type Querier interface {
 	RecordCutoverDelta(ctx context.Context, arg RecordCutoverDeltaParams) (int64, error)
 	RecordCutoverSmoke(ctx context.Context, arg RecordCutoverSmokeParams) (int64, error)
 	RecordEndUserHandoff(ctx context.Context, account string) error
+	RecordExternalCallState(ctx context.Context, arg RecordExternalCallStateParams) (int64, error)
 	RecordFreeDebit(ctx context.Context, arg RecordFreeDebitParams) (int64, error)
 	RecordGuestToolUse(ctx context.Context, arg RecordGuestToolUseParams) (int64, error)
 	RecordInstanceEvent(ctx context.Context, arg RecordInstanceEventParams) error

@@ -24,6 +24,7 @@ type CallQueue interface {
 	AppendCallProgress(context.Context, domain.CallPermit, []domain.CallDelta) error
 	StopCall(context.Context, domain.CallParent, string, string) error
 	RecordCallCancellation(context.Context, domain.CallPermit) error
+	RecordExternalCall(context.Context, domain.CallPermit, domain.ExternalCallEvent) error
 	FinishCall(context.Context, domain.CallPermit, domain.CallTerminal) error
 }
 
@@ -171,6 +172,39 @@ func (w CallWorker) recover(ctx context.Context, work domain.CallWork) error {
 	return ctx.Err()
 }
 
+func (w CallWorker) observeExternal(ctx context.Context, work domain.CallWork, o domain.CallObservation, due, afterGrace bool) (bool, error) {
+	d := work.CallPermit
+	if w.External == nil || work.Record.Execution != d.ID {
+		return false, w.Queue.UncertainCall(ctx, d, "external_execution_unavailable", false)
+	}
+	stop := due && !o.StopSent
+	event, err := w.External.ObserveExternalCall(ctx, work, stop)
+	if err != nil {
+		if afterGrace {
+			return false, w.Queue.UncertainCall(ctx, d, "external_outcome_unavailable", false)
+		}
+		return false, err
+	}
+	if stop {
+		if err = w.Queue.RecordCallCancellation(ctx, d); err != nil {
+			return false, err
+		}
+	}
+	switch {
+	case event.Terminal != nil:
+		err = w.Queue.FinishCall(ctx, d, *event.Terminal)
+		return err == nil, err
+	case event.Unknown != "":
+		return false, w.Queue.UncertainCall(ctx, d, event.Unknown, false)
+	case afterGrace:
+		return false, w.Queue.UncertainCall(ctx, d, "external_terminal_unconfirmed", false)
+	case !due && event.State != "" && (event.State != work.Record.LastState || len(event.Posts) > 0):
+		return false, w.Queue.RecordExternalCall(ctx, d, event)
+	default:
+		return false, nil
+	}
+}
+
 func (w CallWorker) observe(ctx context.Context, d domain.CallPermit) (err error) {
 	o, err := w.Queue.ObserveCall(ctx, d)
 	if err != nil || o.Observer == "" {
@@ -210,34 +244,8 @@ func (w CallWorker) observe(ctx context.Context, d domain.CallPermit) (err error
 	}
 	afterGrace := !now.Before(boundary.Add(time.Minute))
 	if r.Target.Kind == "external" {
-		if w.External == nil || r.Execution != d.ID {
-			return w.Queue.UncertainCall(ctx, d, "external_execution_unavailable", false)
-		}
-		stop := due && !o.StopSent
-		event, e := w.External.ObserveExternalCall(ctx, work, stop)
-		if e != nil {
-			if afterGrace {
-				return w.Queue.UncertainCall(ctx, d, "external_outcome_unavailable", false)
-			}
-			return e
-		}
-		if stop {
-			if e = w.Queue.RecordCallCancellation(ctx, d); e != nil {
-				return e
-			}
-		}
-		if event.Terminal != nil {
-			err = w.Queue.FinishCall(ctx, d, *event.Terminal)
-			finished = err == nil
-			return err
-		}
-		if event.Unknown != "" {
-			return w.Queue.UncertainCall(ctx, d, event.Unknown, false)
-		}
-		if afterGrace {
-			return w.Queue.UncertainCall(ctx, d, "external_terminal_unconfirmed", false)
-		}
-		return nil
+		finished, err = w.observeExternal(ctx, work, o, due, afterGrace)
+		return err
 	}
 	cancelDue := func() error {
 		if due && !o.StopSent && w.Backend.Cancel(ctx, r.Execution, "parent_stop_requested") == nil {

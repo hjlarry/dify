@@ -220,17 +220,18 @@ const pendingAgentQuestions = `-- name: PendingAgentQuestions :many
 SELECT m.id::text AS message_id,m.call_id::text AS call_id,m.sequence,m.payload,
  (c.input_closed_sequence IS NOT NULL)::boolean AS expired
 FROM agent_call_messages m JOIN agent_calls c ON c.id=m.call_id AND c.tenant_id=m.tenant_id
- JOIN agent_call_contexts x ON x.id=c.context_id AND x.tenant_id=c.tenant_id
+ LEFT JOIN agent_call_contexts x ON x.id=c.context_id AND x.tenant_id=c.tenant_id
  AND x.active_call_id=c.id AND x.generation=c.context_generation
 WHERE c.tenant_id=$1::text::uuid AND c.root_run_id=$2::text::uuid
  AND c.parent_run_id=$3::text::uuid AND c.target_kind IN ('dify','temporary','external')
  AND m.kind='needs_input' AND m.question_seen_at IS NULL
  AND ($4::text='' OR (c.id,m.sequence)>(nullif($4::text,'')::uuid,$5::int))
  AND jsonb_typeof(m.payload->'question')='string' AND btrim(m.payload->>'question',$6::text)<>''
- AND c.terminal_at IS NULL AND c.stop_requested_at IS NULL
+ AND ((c.target_kind='external' AND m.payload->>'kind' IN ('authorization_required','input_unavailable')) OR
+ (x.id IS NOT NULL AND c.terminal_at IS NULL AND c.stop_requested_at IS NULL
  AND (c.input_closed_sequence IS NULL OR c.input_closed_sequence=m.sequence)
  AND (c.deadline_at IS NULL OR c.deadline_at>timezone('UTC',statement_timestamp()))
- AND (c.status IN ('queued','dispatching','running') OR (c.status='outcome_unknown' AND c.execution_ref IS NOT NULL))
+ AND (c.status IN ('queued','dispatching','running') OR (c.target_kind<>'external' AND c.status='outcome_unknown' AND c.execution_ref IS NOT NULL))))
  AND NOT EXISTS(SELECT 1 FROM agent_call_messages r WHERE r.tenant_id=c.tenant_id AND r.call_id=c.id
   AND r.kind='supplement' AND r.question_sequence=m.sequence)
 ORDER BY c.id,m.sequence LIMIT $7::int

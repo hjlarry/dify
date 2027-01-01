@@ -55,7 +55,7 @@ func (g *ExternalGateway) Exchange(ctx context.Context, c domain.Connection, tok
 			return receipt, domain.ErrExternalRequest
 		}
 		body = data
-		stream = c.Capabilities["streaming"] == true
+		stream = x.Task == "" && c.Capabilities["streaming"] == true
 		op = "message:send"
 		if stream {
 			op = "message:stream"
@@ -101,11 +101,15 @@ func (g *ExternalGateway) Exchange(ctx context.Context, c domain.Connection, tok
 	if enc := response.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
 		return fail("unsupported_content_encoding", true, false)
 	}
+	agentEndpoint := ""
+	if x.AgentCall {
+		agentEndpoint = c.Endpoint
+	}
 	if stream {
 		if domain.ExternalMediaType(response.Header.Get("Content-Type")) != "text/event-stream" {
 			return fail("invalid_content_type", true, false)
 		}
-		return externalStream(response.Body, token)
+		return externalStream(response.Body, token, agentEndpoint)
 	}
 	data, err := externalBody(response, maxExternalBody)
 	if err != nil {
@@ -124,7 +128,7 @@ func (g *ExternalGateway) Exchange(ctx context.Context, c domain.Connection, tok
 	if !domain.ValidExternalResponse(doc) {
 		return fail("invalid_response", true, false)
 	}
-	receipt, err = externalReceipt(doc, token)
+	receipt, err = externalReceipt(doc, token, agentEndpoint)
 	if err != nil {
 		return fail("invalid_response", true, false)
 	}
@@ -137,7 +141,7 @@ func (g *ExternalGateway) Exchange(ctx context.Context, c domain.Connection, tok
 	return receipt, nil
 }
 
-func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, error) {
+func externalReceipt(doc map[string]any, token, agentEndpoint string) (domain.ExternalReceipt, error) {
 	var receipt domain.ExternalReceipt
 	if _, err := scrubExternal(doc, token); err != nil {
 		return receipt, err
@@ -154,7 +158,7 @@ func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, 
 	readTrace(doc, "response")
 	if msg, ok := doc["message"].(map[string]any); ok {
 		receipt.Context, _ = msg["contextId"].(string)
-		if msg["role"] != "ROLE_AGENT" || receipt.Context == "" || utf8.RuneCountInString(receipt.Context) > 512 {
+		if agentEndpoint != "" && msg["taskId"] != nil || msg["role"] != "ROLE_AGENT" || receipt.Context == "" || utf8.RuneCountInString(receipt.Context) > 512 {
 			return receipt, domain.ErrExternalRequest
 		}
 		readTrace(msg, "message")
@@ -180,6 +184,11 @@ func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, 
 	readTrace(statusMessage, "status-message")
 	state, _ := status["state"].(string)
 	receipt.State = strings.ToLower(strings.TrimPrefix(state, "TASK_STATE_"))
+	if agentEndpoint != "" {
+		if err := externalCallAction(&receipt, statusMessage, agentEndpoint); err != nil {
+			return receipt, err
+		}
+	}
 	switch receipt.State {
 	case "completed", "failed", "canceled", "rejected":
 		receipt.Tokens = externalUsage(task, "task")
@@ -202,7 +211,7 @@ func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, 
 			}
 			continue
 		}
-		if receipt.State != "completed" {
+		if agentEndpoint == "" && receipt.State != "completed" {
 			continue
 		}
 		name, _ := item["name"].(string)
@@ -210,7 +219,49 @@ func externalReceipt(doc map[string]any, token string) (domain.ExternalReceipt, 
 			return receipt, err
 		}
 	}
+	if agentEndpoint != "" && receipt.State == "completed" && len(receipt.Parts) == 0 && statusMessage != nil {
+		if err := externalParts(&receipt, "status", "", statusMessage["parts"]); err != nil {
+			return receipt, err
+		}
+	}
 	return receipt, nil
+}
+
+func externalCallAction(r *domain.ExternalReceipt, m map[string]any, endpoint string) error {
+	if m != nil && (m["role"] != "ROLE_AGENT" || m["taskId"] != nil && m["taskId"] != r.Task || m["contextId"] != nil && m["contextId"] != r.Context) {
+		return domain.ErrExternalRequest
+	}
+	if r.State != "auth_required" && r.State != "input_required" {
+		return nil
+	}
+	var text []string
+	parts, _ := m["parts"].([]any)
+	for _, part := range parts {
+		obj, _ := part.(map[string]any)
+		if value, ok := obj["text"].(string); ok {
+			text = append(text, value)
+		}
+	}
+	q := []rune(strings.TrimSpace(strings.Join(text, "\n")))
+	question := string(q[:min(2048, len(q))])
+	meta, _ := m["metadata"].(map[string]any)
+	if r.State == "input_required" {
+		if question == "" {
+			question = "The external Agent requests more input."
+		}
+		r.Action = map[string]any{"question": question}
+		r.CanSupplement = r.Context != "" && meta["supplementSupported"] != false
+	} else {
+		if question == "" {
+			question = "The external Agent requires authorization."
+		}
+		r.Action = map[string]any{"question": question, "path_available": false}
+		link, _ := meta["authorizationUrl"].(string)
+		if len(link) <= 2048 && !strings.Contains(link, "[REDACTED]") && checkedInterface(endpoint, link) == nil {
+			r.Action["authorization_url"], r.Action["path_available"] = link, true
+		}
+	}
+	return nil
 }
 
 func traceParts(parts []any) bool {

@@ -248,25 +248,30 @@ func (v *ExternalRun) End(now time.Time, state, code, description string) {
 type ExternalCapacity struct{ WorkspaceConcurrency, EndpointConcurrency, QueryDefer, CancelWindow int }
 
 type ExternalCommand struct {
-	Run             *ExternalRun
-	ID, Lease, Kind string
-	Next            string
-	Due             time.Time
-	Background      bool
-	Receipt         *ExternalReceipt
-	TraceInputs     map[string]any
-	Observations    []ExternalObservation
-	Retry           *ExternalRun
+	Run                *ExternalRun
+	Supplement         string
+	SupplementSequence int32
+	ID, Lease, Kind    string
+	Next               string
+	Due                time.Time
+	Background         bool
+	Receipt            *ExternalReceipt
+	TraceInputs        map[string]any
+	Observations       []ExternalObservation
+	Retry              *ExternalRun
 }
 
 type ExternalExchange struct {
 	Operation, Message, Task, Context string
+	AgentCall                         bool
 	Parts                             []map[string]any
 	Trace                             bool
 }
 
 type ExternalReceipt struct {
 	Task, Context, State string
+	Action               map[string]any
+	CanSupplement        bool
 	Parts                []ExternalPart
 	Trace                []ExternalCarrier
 	Tokens               *int64

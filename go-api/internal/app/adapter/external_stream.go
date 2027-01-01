@@ -10,7 +10,7 @@ import (
 
 // A bounded SSE window can end before the task. Once an ID is known we
 // continue with GetTask, never a second business Send.
-func externalStream(r io.Reader, token string) (domain.ExternalReceipt, error) {
+func externalStream(r io.Reader, token, agentEndpoint string) (domain.ExternalReceipt, error) {
 	var task map[string]any
 	var data bytes.Buffer
 	var last domain.ExternalReceipt
@@ -32,7 +32,7 @@ func externalStream(r io.Reader, token string) (domain.ExternalReceipt, error) {
 			return false, domain.ErrExternalRequest
 		}
 		if task == nil {
-			first, err := externalReceipt(doc, token)
+			first, err := externalReceipt(doc, token, agentEndpoint)
 			if err != nil {
 				return false, err
 			}
@@ -51,7 +51,7 @@ func externalStream(r io.Reader, token string) (domain.ExternalReceipt, error) {
 		case "TASK_STATE_SUBMITTED", "TASK_STATE_WORKING":
 			return false, nil
 		}
-		last, err = externalReceipt(map[string]any{"task": task}, token)
+		last, err = externalReceipt(map[string]any{"task": task}, token, agentEndpoint)
 		return true, err
 	}
 	for scanner.Scan() {

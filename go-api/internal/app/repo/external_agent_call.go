@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -115,4 +116,54 @@ func checkExternalTask(ctx context.Context, tx pgx.Tx, c *domain.ExternalCommand
 	v.End(time.Now().UTC(), "failed", "task_correlation_failed", "The task already belongs to another invocation.")
 	c.Next, c.Receipt, c.Observations, c.Retry = "", nil, nil, nil
 	return nil
+}
+
+// A supplement is an explicit second business message, not a retry. Commit
+// its sequence before network I/O and leave the durable command as a poll,
+// so a lost receipt can only lead to a read of the known remote task.
+func claimExternalSupplement(ctx context.Context, tx pgx.Tx, c *domain.ExternalCommand) error {
+	v := c.Run
+	if v.Owner.Origin != "agent_call" || c.Background || c.Kind != "poll" || v.Remote != "input_required" || v.Task == "" || v.Context == "" || v.Cancel != "none" || v.Job["agent_call_can_supplement"] != true {
+		return nil
+	}
+	var value any
+	var unavailable bool
+	var sequence int32
+	err := tx.QueryRow(ctx, `WITH question AS (
+ SELECT sequence,message_key,payload FROM agent_call_messages WHERE tenant_id=$1 AND call_id=$2 AND kind='needs_input'
+ ORDER BY sequence DESC LIMIT 1
+ ), answer AS (
+ SELECT m.sequence,m.payload,m.unavailable FROM agent_call_messages m
+ JOIN question q ON q.message_key=$3 AND q.payload->>'kind'='input_required'
+ JOIN agent_calls a ON a.tenant_id=m.tenant_id AND a.id=m.call_id
+ WHERE m.tenant_id=$1 AND m.call_id=$2 AND m.kind='supplement'
+ AND m.sequence>greatest(q.sequence,coalesce(a.external_supplement_sequence,0))
+ AND (m.question_sequence IS NULL OR m.question_sequence=q.sequence)
+ ORDER BY m.sequence LIMIT 1
+ )
+ UPDATE agent_calls c SET external_supplement_sequence=a.sequence FROM answer a
+ WHERE c.tenant_id=$1 AND c.id=$2 AND c.target_kind='external' AND c.status='running'
+ AND c.execution_ref=c.id::text AND c.dispatch_token IS NOT NULL AND c.terminal_at IS NULL AND c.stop_requested_at IS NULL
+ AND coalesce(c.external_supplement_sequence,0)<a.sequence
+ RETURNING a.sequence,a.payload,a.unavailable`, v.Owner.Tenant, v.ID, fmt.Sprintf("external-action:%d", v.CallActionVersion())).Scan(&sequence, &value, &unavailable)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	v.Job["agent_call_supplement_sequence"] = sequence
+	text, err := domain.ExternalCallText(value)
+	if err != nil || unavailable {
+		v.Job["agent_call_can_supplement"] = false
+		v.Job["agent_call_action_version"] = v.Version + 1
+		if err = saveExternalRun(ctx, tx, v); err != nil {
+			return err
+		}
+		// The call worker will deliver the unavailable action and stop this task.
+		c.Kind = "wake"
+		return nil
+	}
+	c.Supplement, c.SupplementSequence = text, sequence
+	return saveExternalRun(ctx, tx, v)
 }

@@ -13,7 +13,7 @@ const agentCallDispatchOwner = `-- name: AgentCallDispatchOwner :one
 SELECT p.id, p.tenant_id, p.app_id, p.root_run_id, p.parent_agent_id, p.principal_kind, p.principal_id, p.surface, p.deadline_at, p.conversation_id, p.workflow_run_id, p.parent_node_execution_id, p.parent_call_id, p.closed_at, p.config, p.native_run_id, p.app_task_id, p.source_message_id, p.trace_run_id, p.trace_invocation_id, p.trace_capture_agent, p.trace_capture_content, p.output_sealed_at FROM agent_call_parent_runs p JOIN agent_calls c
  ON p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
 WHERE c.id=$1::text::uuid AND c.dispatch_token=$2::text::uuid
- AND c.target_kind IN ('dify','temporary','external')
+ AND c.target_kind IN ('dify','temporary')
 `
 
 type AgentCallDispatchOwnerParams struct {
@@ -369,6 +369,38 @@ func (q *Queries) LockAgentCallContext(ctx context.Context, arg LockAgentCallCon
 		&i.NativeCheckpointFingerprint,
 	)
 	return i, err
+}
+
+const recordExternalCallState = `-- name: RecordExternalCallState :execrows
+UPDATE agent_calls SET last_execution_state=$1::text,
+ wait_ended_at=CASE WHEN $2::text<>'' THEN coalesce(wait_ended_at,timezone('UTC',clock_timestamp())) ELSE wait_ended_at END,
+ wait_ended_reason=coalesce(wait_ended_reason,nullif($2::text,'')),
+ stop_requested_at=CASE WHEN $2::text<>'' THEN coalesce(stop_requested_at,timezone('UTC',clock_timestamp())) ELSE stop_requested_at END,
+ stop_requested_reason=coalesce(stop_requested_reason,nullif($2::text,''))
+WHERE id=$3::text::uuid AND tenant_id=$4::text::uuid
+ AND dispatch_token=$5::text::uuid AND target_kind='external' AND terminal_at IS NULL
+`
+
+type RecordExternalCallStateParams struct {
+	RemoteState string `json:"remote_state"`
+	Blocked     string `json:"blocked"`
+	CallID      string `json:"call_id"`
+	Tenant      string `json:"tenant"`
+	Token       string `json:"token"`
+}
+
+func (q *Queries) RecordExternalCallState(ctx context.Context, arg RecordExternalCallStateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordExternalCallState,
+		arg.RemoteState,
+		arg.Blocked,
+		arg.CallID,
+		arg.Tenant,
+		arg.Token,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const sealAgentCallInput = `-- name: SealAgentCallInput :execrows

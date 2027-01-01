@@ -43,7 +43,8 @@ func (s *Service) ObserveExternalCall(ctx context.Context, w run.CallWork, stop 
 	terminal := run.CallTerminal{Reason: v.Error, State: v.Remote, Output: v.Outputs["result"]}
 	state := v.CallState()
 	switch state {
-	case "working":
+	case "working", "input-required", "auth-required":
+		return v.CallPosts()
 	case "canceled":
 		terminal.Status, terminal.Source = "stopped", "a2a_task_state"
 		if v.Submission == "rejected" {

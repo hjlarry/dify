@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -116,7 +117,7 @@ func (s *Service) MaintainExternal(ctx context.Context) error {
 func (s *Service) exchangeExternal(ctx context.Context, c *domain.ExternalCommand) (domain.ExternalReceipt, error) {
 	v := c.Run
 	var empty domain.ExternalReceipt
-	if v.Owner.Origin == "agent_call" && c.Kind == "dispatch" {
+	if v.Owner.Origin == "agent_call" && (c.Kind == "dispatch" || c.SupplementSequence != 0) {
 		if s.ExternalCallGrant == nil {
 			return empty, domain.ErrForbidden
 		}
@@ -141,13 +142,17 @@ func (s *Service) exchangeExternal(ctx context.Context, c *domain.ExternalComman
 	} else if conn.AuthType != "none" {
 		return empty, domain.ErrExternalInput
 	}
-	request := domain.ExternalExchange{Operation: c.Kind, Message: v.Message, Task: v.Task, Context: v.Context, Trace: v.Tracing}
+	request := domain.ExternalExchange{AgentCall: v.Owner.Origin == "agent_call", Operation: c.Kind, Message: v.Message, Task: v.Task, Context: v.Context, Trace: v.Tracing}
 	if c.Kind == "dispatch" {
 		request.Parts, err = s.externalInputParts(ctx, v, conn)
 		if err != nil {
 			return empty, err
 		}
 		request.Context = v.Carried
+	} else if c.SupplementSequence != 0 {
+		request.Operation = "dispatch"
+		request.Message = fmt.Sprintf("%s:%d", v.ID, c.SupplementSequence)
+		request.Parts = []map[string]any{{"text": c.Supplement, "mediaType": "text/plain"}}
 	}
 	limits := s.Auth.Config.ExternalAgents.Limits
 	timeout := limits.Timeout
@@ -241,6 +246,13 @@ func (s *Service) externalWireFailure(c *domain.ExternalCommand, now time.Time, 
 	if !errors.As(err, &wire) {
 		wire = &domain.ExternalWireError{Code: "external_request_failed"}
 	}
+	if c.SupplementSequence != 0 {
+		// The task remains queryable after an ambiguous answer. Never
+		// reclaim or repeat the supplement on a later worker turn.
+		v.ObservationError = wire.Code
+		s.externalPoll(c, now)
+		return
+	}
 	if c.Kind == "dispatch" {
 		v.Submission, v.Issue = "rejected", wire.Issue
 		if wire.Uncertain {
@@ -279,6 +291,9 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 			c.Observations = append(c.Observations, carrier.Normalize())
 		}
 	}
+	if v.Owner.Origin == "agent_call" {
+		v.ApplyCallReceipt(receipt)
+	}
 	v.Submission, v.Remote, v.Task = "accepted", receipt.State, receipt.Task
 	if receipt.Context != "" {
 		v.Context = receipt.Context
@@ -299,13 +314,6 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 	switch v.Remote {
 	case "completed":
 		if v.Owner.Origin == "agent_call" {
-			output, quarantined := domain.ExternalCallOutput(receipt.Parts)
-			if output != nil {
-				v.Outputs = map[string]any{"result": output}
-			}
-			if quarantined {
-				v.Issue = "external_files_quarantined"
-			}
 			v.End(now, "succeeded", "", "")
 			return
 		}
@@ -335,6 +343,10 @@ func (s *Service) acceptExternal(ctx context.Context, c *domain.ExternalCommand,
 			v.End(now, "stopped", "", "")
 		}
 	case "input_required", "auth_required":
+		if v.Owner.Origin == "agent_call" {
+			s.externalPoll(c, now)
+			return
+		}
 		v.End(now, "ended", "external_task_"+v.Remote, "The external task requires interaction.")
 		s.externalPoll(c, now)
 	default:

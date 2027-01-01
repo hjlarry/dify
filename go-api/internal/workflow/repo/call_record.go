@@ -79,7 +79,7 @@ func (c lockedCall) parentActive(now time.Time) bool {
 
 func (c lockedCall) feedable(now time.Time) bool {
 	r := c.row
-	live := r.Status == "queued" || r.Status == "dispatching" || r.Status == "running" || r.Status == "outcome_unknown" && r.ExecutionRef != nil
+	live := r.Status == "queued" || r.Status == "dispatching" || r.Status == "running" || r.Status == "outcome_unknown" && r.ExecutionRef != nil && r.TargetKind != "external"
 	return live && c.parentActive(now) && now.Before(c.deadline()) && !r.TerminalAt.Valid && !r.StopRequestedAt.Valid && c.ownsContext()
 }
 

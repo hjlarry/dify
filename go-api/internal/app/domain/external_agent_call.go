@@ -3,6 +3,9 @@ package domain
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
+	"maps"
+	"reflect"
 	"strings"
 	"time"
 
@@ -173,7 +176,66 @@ func (v *ExternalRun) CallObservation() map[string]any {
 	}
 	return map[string]any{
 		"invocation_id": v.ID, "state": v.CallState(), "task_id": externalNullable(v.Task), "context_id": externalNullable(v.Context),
-		"output": v.Outputs["result"], "reason": externalNullable(v.Error), "action": nil, "can_supplement": false,
-		"version": v.Version, "execution_state": externalNullable(v.Remote),
+		"output": v.Outputs["result"], "reason": externalNullable(v.Error), "action": v.Job["agent_call_action"], "can_supplement": v.Job["agent_call_can_supplement"] == true,
+		"version": v.CallActionVersion(), "execution_state": externalNullable(v.Remote),
 	}
+}
+
+func (v *ExternalRun) CallActionVersion() int {
+	switch n := v.Job["agent_call_action_version"].(type) {
+	case int:
+		return n
+	case float64:
+		return int(n)
+	}
+	return v.Version
+}
+
+func (v *ExternalRun) ApplyCallReceipt(receipt ExternalReceipt) {
+	if v.Job == nil {
+		v.Job = map[string]any{}
+	}
+	if receipt.Action == nil {
+		delete(v.Job, "agent_call_action")
+		delete(v.Job, "agent_call_can_supplement")
+		delete(v.Job, "agent_call_action_version")
+	} else if v.Remote != receipt.State || !reflect.DeepEqual(v.Job["agent_call_action"], receipt.Action) || v.Job["agent_call_can_supplement"] != receipt.CanSupplement {
+		// Repeated GetTask results must not create another actionable prompt.
+		v.Job["agent_call_action"] = receipt.Action
+		v.Job["agent_call_can_supplement"] = receipt.CanSupplement
+		v.Job["agent_call_action_version"] = v.Version + 1
+	}
+	output, quarantined := ExternalCallOutput(receipt.Parts)
+	if output != nil {
+		v.Outputs = map[string]any{"result": output}
+	}
+	if quarantined {
+		v.Issue = "external_files_quarantined"
+	}
+}
+
+func (v *ExternalRun) CallPosts() (run.ExternalCallEvent, error) {
+	event := run.ExternalCallEvent{State: v.Remote}
+	if value := v.Outputs["result"]; value != nil {
+		digest, err := run.CallFingerprint(value)
+		if err != nil {
+			return event, err
+		}
+		event.Posts = append(event.Posts, run.CallPost{Kind: "progress", Key: "external-progress:" + digest, Payload: value})
+	}
+	if action, ok := v.Job["agent_call_action"].(map[string]any); ok {
+		body := maps.Clone(action)
+		switch {
+		case v.Remote == "auth_required":
+			body["kind"] = "authorization_required"
+			event.Blocked = "external_auth_required"
+		case v.Job["agent_call_can_supplement"] != true:
+			body["kind"] = "input_unavailable"
+			event.Blocked = "external_input_unsupported"
+		default:
+			body["kind"] = "input_required"
+		}
+		event.Posts = append(event.Posts, run.CallPost{Kind: "needs_input", Key: fmt.Sprintf("external-action:%d", v.CallActionVersion()), Payload: body})
+	}
+	return event, nil
 }

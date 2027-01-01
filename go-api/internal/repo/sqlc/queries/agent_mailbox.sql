@@ -12,7 +12,7 @@ SELECT x.* FROM agent_call_contexts x
 SELECT p.* FROM agent_call_parent_runs p JOIN agent_calls c
  ON p.id=c.parent_run_id AND p.tenant_id=c.tenant_id AND p.root_run_id=c.root_run_id
 WHERE c.id=sqlc.arg(call_id)::text::uuid AND c.dispatch_token=sqlc.arg(token)::text::uuid
- AND c.target_kind IN ('dify','temporary','external');
+ AND c.target_kind IN ('dify','temporary');
 
 -- name: AgentCallMessageByKey :one
 SELECT m.* FROM agent_call_messages m
@@ -49,3 +49,12 @@ UPDATE agent_calls SET input_closed_at=coalesce(input_closed_at,timezone('UTC',c
  input_closed_sequence=nullif(sqlc.arg(question)::int,0)
 WHERE tenant_id=sqlc.arg(tenant)::text::uuid AND id=sqlc.arg(call_id)::text::uuid
  AND (input_closed_sequence IS NULL OR input_closed_sequence=sqlc.arg(question)::int);
+
+-- name: RecordExternalCallState :execrows
+UPDATE agent_calls SET last_execution_state=sqlc.arg(remote_state)::text,
+ wait_ended_at=CASE WHEN sqlc.arg(blocked)::text<>'' THEN coalesce(wait_ended_at,timezone('UTC',clock_timestamp())) ELSE wait_ended_at END,
+ wait_ended_reason=coalesce(wait_ended_reason,nullif(sqlc.arg(blocked)::text,'')),
+ stop_requested_at=CASE WHEN sqlc.arg(blocked)::text<>'' THEN coalesce(stop_requested_at,timezone('UTC',clock_timestamp())) ELSE stop_requested_at END,
+ stop_requested_reason=coalesce(stop_requested_reason,nullif(sqlc.arg(blocked)::text,''))
+WHERE id=sqlc.arg(call_id)::text::uuid AND tenant_id=sqlc.arg(tenant)::text::uuid
+ AND dispatch_token=sqlc.arg(token)::text::uuid AND target_kind='external' AND terminal_at IS NULL;
