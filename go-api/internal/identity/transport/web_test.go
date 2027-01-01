@@ -77,10 +77,15 @@ func TestAnonymousPassportAdmission(t *testing.T) {
 		t.Fatal(w.Body.String(), w.Header())
 	}
 	pgtest.Exec(t, db, "INSERT INTO app_model_configs(id,app_id) VALUES($1,$2)", appC, appA)
-	if d, _ := call("webapp/access-mode?appCode=hello", "", "", "", 200); d["access_mode"] != "public" {
-		t.Fatal(d)
+	// The SPA document preflight only accepts the 1.21.1 accessMode field.
+	for _, query := range []string{"appCode=hello", "appId=" + appA} {
+		if d, _ := call("webapp/access-mode?"+query, "", "", "", 200); d["accessMode"] != "public" || len(d) != 1 {
+			t.Fatal(query, d)
+		}
 	}
-	call("webapp/access-mode?appCode=nope", "", "", "", 404)
+	if _, w := call("webapp/access-mode?appCode=nope", "", "", "", 404); w.Body.String() != notFound {
+		t.Fatal(w.Body.String())
+	}
 	status := func(query, token, cookie string, public, valid bool) {
 		t.Helper()
 		d, w := call("passport/status?"+query, "hello", token, cookie, 200)
@@ -119,6 +124,9 @@ func TestAnonymousPassportAdmission(t *testing.T) {
 	f.auth.Enterprise = policy
 	for _, mode := range []string{"private", "private_all", "sso_verified"} {
 		policy.mode = mode
+		if d, _ := call("webapp/access-mode?appCode=hello", "", "", "", 200); d["accessMode"] != mode {
+			t.Fatal(mode, d)
+		}
 		for _, path := range []string{"site", "passport"} {
 			denied, _ := call(path, "hello", token, "", 401)
 			if denied["code"] != "web_sso_auth_required" || denied["access_token"] != nil {
@@ -130,7 +138,7 @@ func TestAnonymousPassportAdmission(t *testing.T) {
 	}
 	for _, mode := range []string{"", "unknown-private-policy"} {
 		policy.mode = mode
-		for _, path := range []string{"site", "passport", "passport/status"} {
+		for _, path := range []string{"site", "passport", "passport/status", "webapp/access-mode?appCode=hello"} {
 			blocked, _ := call(path, "hello", token, "", 503)
 			if blocked["code"] != "web_app_access_unavailable" || blocked["message"] != "Web app access service is unavailable." || len(blocked) != 3 {
 				t.Fatal(mode, path, blocked)

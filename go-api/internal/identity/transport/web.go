@@ -30,7 +30,7 @@ func (c Console) registerWeb(mux *http.ServeMux) {
 			c.WebError(w, r, err)
 			return
 		}
-		httpserver.WriteJSON(w, 200, map[string]string{"access_mode": mode})
+		httpserver.WriteJSON(w, 200, map[string]string{"accessMode": mode})
 	})
 	mux.HandleFunc("GET /api/webapp/permission", func(w http.ResponseWriter, r *http.Request) {
 		app, code := r.URL.Query().Get("appId"), r.Header.Get("X-App-Code")
